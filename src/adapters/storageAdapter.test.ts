@@ -128,6 +128,35 @@ describe('storageAdapter', () => {
         }),
       ).ok,
     ).toBe(false);
+
+    // I1: workout log missing estimated1RM must be rejected (cannot crash HistoryView)
+    expect(
+      parseAndValidateBackup(
+        JSON.stringify({
+          app: 'KineticForge',
+          schemaVersion: SCHEMA_VERSION,
+          exportedAtIso: '2026-12-08T00:00:00.000Z',
+          excludesVideos: true,
+          state: {
+            ...createDefaultState(),
+            workoutLogs: [
+              {
+                id: 'bad-1',
+                clientToken: 'tok-bad',
+                timestampIso: '2026-12-08T01:00:00.000Z',
+                dateKey: '2026-12-08',
+                exerciseId: 'barbell_squat',
+                loadMode: 'bb_total',
+                enteredWeightKg: 50,
+                reps: 5,
+                volumeKg: 250,
+                // estimated1RM missing!
+              },
+            ],
+          },
+        }),
+      ).ok,
+    ).toBe(false);
   });
 
   it('triggers backup reminders at 10+ unsaved sets or >7 days elapsed since last backup', () => {

@@ -23,7 +23,7 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'prompt',
         injectRegister: 'auto',
-        includeAssets: ['icons/icon-192.svg', 'icons/icon-512.svg', 'mediapipe/**/*'],
+        includeAssets: ['mediapipe/assets-manifest.json'],
         workbox: {
           globPatterns: ['**/*.{js,css,html,svg,png,wasm,task}'],
           maximumFileSizeToCacheInBytes: 25 * 1024 * 1024,

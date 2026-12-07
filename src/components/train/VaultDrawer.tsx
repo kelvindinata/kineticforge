@@ -53,7 +53,8 @@ export function VaultDrawer({ open, onClose }: VaultDrawerProps) {
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    // Delay revocation so Android Chrome's async download manager can finish reading the blob
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
   return (

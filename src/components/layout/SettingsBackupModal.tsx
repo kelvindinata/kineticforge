@@ -2,12 +2,14 @@ import { useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Cpu,
   Download,
   Palette,
   Upload,
   Volume2,
   X,
 } from 'lucide-react';
+import { PoseEngineController } from '../../adapters/poseEngine';
 import { useAppStore } from '../../state/useAppStore';
 import type { AppState, ArchetypeId, BackupPreview, PerformanceMode } from '../../types/domain';
 
@@ -39,8 +41,49 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
     preview: BackupPreview;
   } | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [diagRunning, setDiagRunning] = useState(false);
+  const [diagResult, setDiagResult] = useState<string | null>(null);
 
   if (!open) return null;
+
+  const handleRunPoseSelfTest = async () => {
+    setDiagRunning(true);
+    setDiagResult(null);
+    const runProbe = async (forceFallback: boolean) => {
+      const ctrl = new PoseEngineController();
+      try {
+        const status = await ctrl.initPoseBackend({ forceMainThreadFallback: forceFallback });
+        if (status.modelState !== 'ready') {
+          return { mode: forceFallback ? 'fallback' : 'worker', ok: false, status };
+        }
+        const canvas = document.createElement('canvas');
+        canvas.width = 320;
+        canvas.height = 240;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#090D16';
+          ctx.fillRect(0, 0, 320, 240);
+        }
+        const bitmap = await createImageBitmap(canvas);
+        const probe = await ctrl.runSingleBitmapProbe(bitmap);
+        return { mode: status.workerMode, delegate: status.delegate, ok: !probe.error, probe };
+      } finally {
+        ctrl.dispose();
+      }
+    };
+
+    try {
+      const workerRes = await runProbe(false);
+      const fallbackRes = await runProbe(true);
+      setDiagResult(
+        `Worker: ${workerRes.ok ? `PASS (${workerRes.mode}/${workerRes.delegate ?? 'CPU'})` : `FAIL (${JSON.stringify(workerRes)})`} | Fallback: ${fallbackRes.ok ? `PASS (${fallbackRes.mode}/${fallbackRes.delegate ?? 'CPU'})` : `FAIL (${JSON.stringify(fallbackRes)})`}`,
+      );
+    } catch (err) {
+      setDiagResult(`Self-test error: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setDiagRunning(false);
+    }
+  };
 
   const handleExport = () => {
     const { json, filename, persistOk, error } = exportBackup();
@@ -52,7 +95,7 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
 
     setStatusMsg(
       persistOk
@@ -100,7 +143,7 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
     document.body.appendChild(a);
     a.click();
     a.remove();
-    URL.revokeObjectURL(url);
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
 
   return (
@@ -310,9 +353,26 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
               <option value="mirror_only">Mirror Only (No AI inference)</option>
             </select>
           </label>
+          <div className="pt-1">
+            <button
+              type="button"
+              disabled={diagRunning}
+              onClick={() => void handleRunPoseSelfTest()}
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 disabled:opacity-50"
+            >
+              <Cpu className="h-4 w-4" />
+              {diagRunning ? 'Testing Local MediaPipe Worker + Fallback…' : 'Run Offline Pose Self-Test (Worker + Fallback)'}
+            </button>
+            {diagResult && (
+              <p
+                data-testid="pose-selftest-result"
+                className="mt-2 rounded-lg border border-white/10 bg-[#111827] px-2.5 py-2 font-mono text-[11px] text-slate-200"
+              >
+                {diagResult}
+              </p>
+            )}
+          </div>
         </section>
-
-        {/* Accent Theme Preview */}
         <section className="rounded-xl border border-white/10 bg-[#090D16] p-3.5">
           <h3 className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-slate-100">
             <Palette className="h-4 w-4 text-amber-400" />

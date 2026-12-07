@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Check, CheckCircle2, Minus, Plus, Trash2 } from 'lucide-react';
 import type { ExerciseDefinition } from '../../data/exercises';
 import { formatWeightKg, parseDecimalWeight } from '../../engines/workoutPlanner';
@@ -10,23 +10,37 @@ interface ConfirmSetBarProps {
 }
 
 export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
-  const { pendingSet, updatePendingSet, discardPendingSet, confirmSavePendingSet } = useAppStore();
+  const { pendingSet, isSavingSet, updatePendingSet, discardPendingSet, confirmSavePendingSet } =
+    useAppStore();
   const [validationError, setValidationError] = useState<string | null>(null);
+  const [repsDraft, setRepsDraft] = useState<string>(() => String(pendingSet?.reps ?? 1));
+
+  useEffect(() => {
+    if (pendingSet) {
+      setRepsDraft(String(pendingSet.reps));
+    }
+  }, [pendingSet?.clientToken, pendingSet?.reps]);
 
   if (!pendingSet) return null;
 
+  const commitRepsDraft = (raw: string): number => {
+    const parsed = Number.parseInt(raw, 10);
+    const valid = Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+    setRepsDraft(String(valid));
+    updatePendingSet({ reps: valid });
+    return valid;
+  };
+
   const handleSave = () => {
+    if (isSavingSet) return;
     const parsed = parseDecimalWeight(pendingSet.enteredWeightRaw, exercise.loadMode);
     if (!parsed.ok) {
       setValidationError(parsed.error);
       return;
     }
-    if (!Number.isFinite(pendingSet.reps) || pendingSet.reps < 1) {
-      setValidationError('Enter at least 1 completed rep.');
-      return;
-    }
+    const finalReps = commitRepsDraft(repsDraft);
     setValidationError(null);
-    const res = confirmSavePendingSet(parsed.valueKg, pendingSet.reps);
+    const res = confirmSavePendingSet(parsed.valueKg, finalReps);
     if (res.ok && !res.duplicateIgnored) {
       onSaved({ isNewPR: res.isNewPR, prReason: res.prReason });
     }
@@ -127,11 +141,12 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
               <Minus className="h-4 w-4" />
             </button>
             <input
-              type="number"
-              min={1}
+              type="text"
+              inputMode="numeric"
               aria-label="Confirm reps"
-              value={pendingSet.reps}
-              onChange={(e) => updatePendingSet({ reps: Math.max(1, Number(e.target.value) || 1) })}
+              value={repsDraft}
+              onChange={(e) => setRepsDraft(e.target.value.replace(/[^\d]/g, ''))}
+              onBlur={() => commitRepsDraft(repsDraft)}
               className="min-h-[44px] w-full rounded-xl border border-white/15 bg-[#090D16] text-center font-mono text-base font-bold text-slate-100 tabular-nums"
             />
             <button
@@ -165,7 +180,8 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
         <button
           type="button"
           onClick={handleSave}
-          className="flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-500 px-5 text-sm font-bold text-[#090D16] hover:bg-emerald-400"
+          disabled={isSavingSet}
+          className="flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-500 px-5 text-sm font-bold text-[#090D16] hover:bg-emerald-400 disabled:opacity-50"
         >
           <Check className="h-4 w-4" />
           {pendingSet.saveError ? 'Retry Save Set' : 'Save Set'}

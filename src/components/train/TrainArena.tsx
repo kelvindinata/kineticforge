@@ -46,6 +46,7 @@ interface TrainArenaProps {
 export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProps) {
   const {
     state,
+    updateGuard,
     pendingSet,
     openPendingSet,
     setGuardFlag,
@@ -63,7 +64,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     const last = state.lastUsedWeightsKg['barbell_squat'];
     return last !== undefined ? last.toFixed(2) : '20.00';
   });
-  const [manualReps, setManualReps] = useState<number>(8);
+  const [manualRepsDraft, setManualRepsDraft] = useState<string>('8');
+  const manualReps = Math.max(1, Number.parseInt(manualRepsDraft, 10) || 8);
   const [manageWeights, setManageWeights] = useState(false);
 
   const [focusMode, setFocusMode] = useState(false);
@@ -115,8 +117,19 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     voiceRef.current = state.settings.voiceCuesEnabled;
   }, [state.settings.voiceCuesEnabled]);
 
-  // Sync Wake Lock with active camera/set/countdown
-  const needsWakeLock = cameraActive || isSetRunning || walkBackTimer?.status === 'running';
+  const walkBackRef = useRef<WallClockTimer | null>(null);
+
+  const handleTimerRunningChange = useCallback(
+    (running: boolean) => setGuardFlag({ isTimerRunning: running }),
+    [setGuardFlag],
+  );
+
+  // Sync Wake Lock with active camera, active set, countdown, OR running Rest/Interval timer (I4)
+  const needsWakeLock =
+    cameraActive ||
+    isSetRunning ||
+    walkBackTimer?.status === 'running' ||
+    updateGuard.isTimerRunning;
   useEffect(() => {
     if (needsWakeLock) {
       void acquireWakeLock();
@@ -132,6 +145,19 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       isSetActive: isSetRunning,
     });
   }, [walkBackTimer?.status, isSetRunning, setGuardFlag]);
+
+  // Defense-in-depth cleanup on unmount (C1)
+  useEffect(() => {
+    return () => {
+      setGuardFlag({
+        isCountingDown: false,
+        isSetActive: false,
+        isFinalizingRecording: false,
+        isTimerRunning: false,
+      });
+      void releaseWakeLock();
+    };
+  }, [setGuardFlag]);
 
   // Instantiate PoseEngine once
   useEffect(() => {
@@ -252,26 +278,27 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     }
   }, [cameraActive, cameraMode, setBanner]);
 
-  // Walk-back wall-clock countdown
+  // Walk-back wall-clock countdown (StrictMode-safe: side effects outside React state updater)
+  const isWalkBackRunning = walkBackTimer?.status === 'running';
   useEffect(() => {
-    if (!walkBackTimer || walkBackTimer.status !== 'running') return;
+    if (!isWalkBackRunning) return;
     const interval = window.setInterval(() => {
+      const current = walkBackRef.current;
+      if (!current || current.status !== 'running') return;
       const hidden = document.visibilityState === 'hidden';
-      setWalkBackTimer((prev) => {
-        if (!prev || prev.status !== 'running') return prev;
-        const step = tickTimer(prev, Date.now(), hidden);
-        if (step.audioCue) playAudioCue(step.audioCue);
-        if (step.nextTimer.status === 'completed') {
-          window.setTimeout(() => {
-            setWalkBackTimer(null);
-            beginLiveSet();
-          }, 0);
-        }
-        return step.nextTimer;
-      });
+      const step = tickTimer(current, Date.now(), hidden);
+      walkBackRef.current = step.nextTimer;
+      setWalkBackTimer(step.nextTimer);
+
+      if (step.audioCue) playAudioCue(step.audioCue);
+      if (step.nextTimer.status === 'completed') {
+        walkBackRef.current = null;
+        setWalkBackTimer(null);
+        beginLiveSet();
+      }
     }, 150);
     return () => window.clearInterval(interval);
-  }, [walkBackTimer?.status, beginLiveSet]);
+  }, [isWalkBackRunning, beginLiveSet]);
 
   const handleToggleCamera = async (nextFacing: CameraFacingMode = facingMode) => {
     const engine = engineRef.current;
@@ -294,9 +321,13 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   };
 
   const handleStartSet = () => {
-    if (isSetRunning || walkBackTimer?.status === 'running') return;
+    if (isSetRunning || walkBackTimer?.status === 'running' || pendingSet !== null) return;
     if (state.settings.walkBackSeconds > 0 && cameraActive) {
-      setWalkBackTimer(createCountdownTimer('walkback', state.settings.walkBackSeconds, Date.now()));
+      // Warm up Web Audio inside user gesture so mobile autoplay permits countdown & start tones
+      playAudioCue('tick');
+      const next = createCountdownTimer('walkback', state.settings.walkBackSeconds, Date.now());
+      walkBackRef.current = next;
+      setWalkBackTimer(next);
     } else {
       beginLiveSet();
     }
@@ -418,7 +449,10 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
           exercise={getExerciseById(pendingSet.exerciseId) ?? exercise}
           onSaved={({ isNewPR }) => {
             if (isNewPR) playAudioCue('pr');
-            setRestTrigger({ id: Date.now(), seconds: exercise.defaultRestSec });
+            setRestTrigger({
+              id: Date.now(),
+              seconds: state.settings.defaultRestSeconds,
+            });
           }}
         />
       )}
@@ -434,8 +468,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                 aria-label="Select exercise"
                 value={exercise.id}
                 onChange={(e) => setSelectedExerciseId(e.target.value)}
-                disabled={isSetRunning}
-                className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#090D16] px-3 text-sm font-semibold text-slate-100"
+                disabled={isSetRunning || pendingSet !== null}
+                className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#090D16] px-3 text-sm font-semibold text-slate-100 disabled:opacity-50"
               >
                 {EXERCISES.map((ex) => (
                   <option key={ex.id} value={ex.id}>
@@ -510,11 +544,12 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                 <label className="w-20 space-y-1">
                   <span className="block text-[11px] text-slate-400">Reps</span>
                   <input
-                    type="number"
-                    min={1}
+                    type="text"
+                    inputMode="numeric"
                     aria-label="Target reps"
-                    value={manualReps}
-                    onChange={(e) => setManualReps(Math.max(1, Number(e.target.value) || 1))}
+                    value={manualRepsDraft}
+                    onChange={(e) => setManualRepsDraft(e.target.value.replace(/[^\d]/g, ''))}
+                    onBlur={() => setManualRepsDraft(String(Math.max(1, Number.parseInt(manualRepsDraft, 10) || 1)))}
                     className="min-h-[44px] w-full rounded-xl border border-white/15 bg-[#111827] text-center font-mono text-base font-bold text-slate-100 tabular-nums"
                   />
                 </label>
@@ -591,8 +626,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                 <button
                   type="button"
                   onClick={handleQuickManualLog}
-                  disabled={isSetRunning}
-                  className="rounded-lg bg-[#1E293B] px-3 py-1.5 font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-40"
+                  disabled={isSetRunning || pendingSet !== null || walkBackSec !== null}
+                  className="min-h-[40px] rounded-lg bg-[#1E293B] px-3 py-1.5 font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-40"
                 >
                   Quick Manual Log
                 </button>
@@ -600,14 +635,13 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             </div>
           </div>
 
-          {!focusMode && (
-            <WorkoutTimerBar
-              defaultRestSeconds={exercise.defaultRestSec || state.settings.defaultRestSeconds}
-              voiceCuesEnabled={state.settings.voiceCuesEnabled}
-              externalRestTrigger={restTrigger}
-              onRunningChange={(running) => setGuardFlag({ isTimerRunning: running })}
-            />
-          )}
+          <WorkoutTimerBar
+            defaultRestSeconds={state.settings.defaultRestSeconds}
+            voiceCuesEnabled={state.settings.voiceCuesEnabled}
+            externalRestTrigger={restTrigger}
+            compactHidden={focusMode}
+            onRunningChange={handleTimerRunningChange}
+          />
         </section>
 
         {/* BOTTOM / RIGHT PANEL: Live Camera, Worker MediaPipe Pose & Composited Vault Rec */}
@@ -617,8 +651,9 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
+                disabled={isSetRunning || isRecordingClip || walkBackSec !== null}
                 onClick={() => void handleToggleCamera()}
-                className={`flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold ${
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold disabled:opacity-40 ${
                   cameraActive
                     ? 'border border-rose-500/40 bg-rose-500/15 text-rose-200'
                     : 'bg-amber-500 text-[#090D16]'
@@ -631,9 +666,10 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
               {cameraActive && (
                 <button
                   type="button"
+                  disabled={isSetRunning || isRecordingClip || walkBackSec !== null}
                   onClick={() => void handleToggleCamera(facingMode === 'user' ? 'environment' : 'user')}
                   aria-label="Switch front and rear camera"
-                  className="flex min-h-[40px] items-center gap-1 rounded-xl border border-white/15 bg-[#1E293B] px-2.5 text-xs text-slate-200"
+                  className="flex min-h-[44px] items-center gap-1 rounded-xl border border-white/15 bg-[#1E293B] px-2.5 text-xs text-slate-200 disabled:opacity-40"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   {facingMode === 'user' ? 'Front' : 'Rear'}
@@ -644,7 +680,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             <div className="flex rounded-lg border border-white/10 bg-[#090D16] p-0.5 text-[11px]">
               <button
                 type="button"
-                disabled={isSetRunning}
+                disabled={isSetRunning || walkBackSec !== null}
                 onClick={() => setCameraMode('mirror')}
                 className={`rounded-md px-2.5 py-1 font-semibold ${
                   cameraMode === 'mirror' ? 'bg-[#1E293B] text-white' : 'text-slate-400'
@@ -654,7 +690,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
               </button>
               <button
                 type="button"
-                disabled={isSetRunning}
+                disabled={isSetRunning || walkBackSec !== null}
                 onClick={() => setCameraMode('vault_rec')}
                 className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold ${
                   cameraMode === 'vault_rec' ? 'bg-rose-500/25 text-rose-200' : 'text-slate-400'
@@ -669,10 +705,16 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
           {/* Camera Viewport */}
           <div
             className={`relative overflow-hidden rounded-xl border border-white/10 bg-[#090D16] ${
-              focusMode ? 'min-h-[58vh]' : 'min-h-[260px] flex-1'
+              focusMode ? 'min-h-[60vh]' : 'aspect-[3/4] min-h-[340px] sm:aspect-auto sm:min-h-[360px] flex-1'
             }`}
           >
-            <video ref={videoRef} className="hidden" playsInline muted />
+            {/* Avoid display:none so mobile browsers never pause video decoding */}
+            <video
+              ref={videoRef}
+              className="pointer-events-none absolute h-px w-px opacity-0"
+              playsInline
+              muted
+            />
             <canvas ref={canvasRef} className="h-full w-full object-cover" />
 
             {!cameraActive && (
@@ -724,7 +766,11 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
           {/* Model Status & Live Tracking Message */}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <span className={liveHud.trackingOk ? 'text-emerald-300' : 'text-amber-300'}>
-              {cameraActive ? liveHud.statusMessage : 'Local MediaPipe assets bundled offline'}
+              {poseStatus.modelState === 'error'
+                ? `Pose AI error: ${poseStatus.error ?? 'Failed to load local model'}`
+                : cameraActive
+                  ? liveHud.statusMessage
+                  : 'Local MediaPipe assets bundled offline'}
             </span>
             <span className="font-mono">
               AI: {poseStatus.modelState}
@@ -737,8 +783,9 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             {!isSetRunning && walkBackSec === null ? (
               <button
                 type="button"
+                disabled={pendingSet !== null}
                 onClick={handleStartSet}
-                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-bold text-[#090D16] hover:bg-emerald-400"
+                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-bold text-[#090D16] hover:bg-emerald-400 disabled:opacity-40"
               >
                 <Play className="h-4 w-4" />
                 Start Set {cameraMode === 'vault_rec' && cameraActive ? '(+ Vault Rec)' : ''}
@@ -748,6 +795,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                 type="button"
                 onClick={() => {
                   if (walkBackSec !== null) {
+                    walkBackRef.current = null;
                     setWalkBackTimer(null);
                   } else {
                     void handleFinishSet();

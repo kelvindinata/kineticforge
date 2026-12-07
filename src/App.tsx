@@ -1,19 +1,33 @@
 import { useState } from 'react';
-import { Dumbbell, HardDrive, History, Settings } from 'lucide-react';
+import { AlertTriangle, Dumbbell, HardDrive, History, Settings } from 'lucide-react';
 import { SafeUpdateBanner } from './components/layout/SafeUpdateBanner';
 import { SettingsBackupModal } from './components/layout/SettingsBackupModal';
 import { TopHudBar } from './components/layout/TopHudBar';
 import { HistoryView } from './components/history/HistoryView';
 import { TrainArena } from './components/train/TrainArena';
 import { VaultDrawer } from './components/train/VaultDrawer';
-import { AppStoreProvider } from './state/useAppStore';
+import { AppStoreProvider, useAppStore } from './state/useAppStore';
 
 type TabId = 'train' | 'history';
 
 function KineticForgeShell() {
+  const { corruptRecovery } = useAppStore();
   const [activeTab, setActiveTab] = useState<TabId>('train');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+
+  const handleDownloadCorruptRaw = () => {
+    if (!corruptRecovery.rawSnapshot) return;
+    const blob = new Blob([corruptRecovery.rawSnapshot], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'kineticforge-corrupt-raw-recovery.txt';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  };
 
   return (
     <div className="flex min-h-screen flex-col bg-[#090D16] text-slate-100">
@@ -23,8 +37,50 @@ function KineticForgeShell() {
       />
       <SafeUpdateBanner />
 
+      {/* C4: Prominent main-screen recovery banner so corrupt JSON is never hidden or silently overwritten */}
+      {corruptRecovery.recovered && (
+        <div
+          role="alert"
+          className="mx-auto mt-2 flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 border border-rose-500/40 bg-rose-500/15 px-3 py-2.5 text-xs text-rose-100"
+        >
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+            <span>
+              <strong>Corrupt local data detected on startup.</strong> Your original stored data is preserved and writes are paused until you download/restore or dismiss.
+            </span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadCorruptRaw}
+              className="min-h-[36px] rounded-lg bg-rose-500 px-3 font-semibold text-white"
+            >
+              Download Raw
+            </button>
+            <button
+              type="button"
+              onClick={() => setSettingsOpen(true)}
+              className="min-h-[36px] rounded-lg border border-white/20 px-3 font-semibold text-slate-100"
+            >
+              Restore Backup
+            </button>
+            <button
+              type="button"
+              onClick={corruptRecovery.dismiss}
+              className="min-h-[36px] rounded-lg border border-white/15 px-3 text-slate-200"
+            >
+              Dismiss & Start Fresh
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* C1: Keep TrainArena mounted across tab switches so active timers, camera & Vault recordings never die */}
       <main className="flex-1">
-        {activeTab === 'train' ? <TrainArena /> : <HistoryView />}
+        <div className={activeTab === 'train' ? '' : 'hidden'}>
+          <TrainArena />
+        </div>
+        {activeTab === 'history' && <HistoryView />}
       </main>
 
       {/* Bottom Mobile Navigation (4 items, >=44px targets, safe-area padding) */}

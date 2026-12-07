@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Play, RotateCcw, Square, Timer } from 'lucide-react';
 import { playAudioCue, speakCoachCue } from '../../adapters/audioCoach';
 import {
@@ -12,31 +12,50 @@ interface WorkoutTimerBarProps {
   defaultRestSeconds: number;
   voiceCuesEnabled: boolean;
   externalRestTrigger?: { id: number; seconds: number } | null;
+  compactHidden?: boolean;
   onRunningChange: (running: boolean) => void;
+}
+
+function clampInt(raw: string, min: number, fallback: number): number {
+  const n = Number.parseInt(raw, 10);
+  return Number.isFinite(n) ? Math.max(min, n) : fallback;
 }
 
 export function WorkoutTimerBar({
   defaultRestSeconds,
   voiceCuesEnabled,
   externalRestTrigger,
+  compactHidden = false,
   onRunningChange,
 }: WorkoutTimerBarProps) {
   const [tab, setTab] = useState<'rest' | 'interval'>('rest');
   const [restDuration, setRestDuration] = useState(defaultRestSeconds);
-  const [workSec, setWorkSec] = useState(40);
-  const [intervalRestSec, setIntervalRestSec] = useState(20);
-  const [rounds, setRounds] = useState(4);
+  const [workDraft, setWorkDraft] = useState('40');
+  const [intervalRestDraft, setIntervalRestDraft] = useState('20');
+  const [roundsDraft, setRoundsDraft] = useState('4');
   const [timer, setTimer] = useState<WallClockTimer | null>(null);
+
+  const timerRef = useRef<WallClockTimer | null>(null);
+  const voiceRef = useRef(voiceCuesEnabled);
+
+  useEffect(() => {
+    voiceRef.current = voiceCuesEnabled;
+  }, [voiceCuesEnabled]);
 
   useEffect(() => {
     setRestDuration(defaultRestSeconds);
   }, [defaultRestSeconds]);
 
+  const setTimerSynced = (next: WallClockTimer | null) => {
+    timerRef.current = next;
+    setTimer(next);
+  };
+
   useEffect(() => {
     if (externalRestTrigger) {
       setTab('rest');
       setRestDuration(externalRestTrigger.seconds);
-      setTimer(createCountdownTimer('rest', externalRestTrigger.seconds, Date.now()));
+      setTimerSynced(createCountdownTimer('rest', externalRestTrigger.seconds, Date.now()));
     }
   }, [externalRestTrigger]);
 
@@ -46,22 +65,30 @@ export function WorkoutTimerBar({
   }, [isRunning, onRunningChange]);
 
   useEffect(() => {
-    if (!timer || timer.status !== 'running') return;
+    return () => {
+      onRunningChange(false);
+    };
+  }, [onRunningChange]);
+
+  // StrictMode-safe ref-backed timer loop: side effects run outside React state updaters
+  useEffect(() => {
+    if (!isRunning) return;
 
     const advance = () => {
+      const current = timerRef.current;
+      if (!current || current.status !== 'running') return;
       const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-      setTimer((prev) => {
-        if (!prev || prev.status !== 'running') return prev;
-        const step = tickTimer(prev, Date.now(), hidden);
-        if (step.audioCue) {
-          playAudioCue(step.audioCue);
-          if (step.audioCue === 'rest_done') speakCoachCue('Rest complete. Next set.', voiceCuesEnabled);
-          if (step.audioCue === 'work_start') speakCoachCue('Work!', voiceCuesEnabled);
-          if (step.audioCue === 'rest_start') speakCoachCue('Rest.', voiceCuesEnabled);
-          if (step.audioCue === 'interval_done') speakCoachCue('Interval complete!', voiceCuesEnabled);
-        }
-        return step.nextTimer;
-      });
+      const step = tickTimer(current, Date.now(), hidden);
+      timerRef.current = step.nextTimer;
+      setTimer(step.nextTimer);
+
+      if (step.audioCue) {
+        playAudioCue(step.audioCue);
+        if (step.audioCue === 'rest_done') speakCoachCue('Rest complete. Next set.', voiceRef.current);
+        if (step.audioCue === 'work_start') speakCoachCue('Work!', voiceRef.current);
+        if (step.audioCue === 'rest_start') speakCoachCue('Rest.', voiceRef.current);
+        if (step.audioCue === 'interval_done') speakCoachCue('Interval complete!', voiceRef.current);
+      }
     };
 
     const interval = window.setInterval(advance, 200);
@@ -71,8 +98,9 @@ export function WorkoutTimerBar({
       window.clearInterval(interval);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [timer?.status, voiceCuesEnabled]);
+  }, [isRunning]);
 
+  const workSec = clampInt(workDraft, 5, 40);
   const remainingSec = timer ? Math.ceil(timer.remainingMs / 1000) : tab === 'rest' ? restDuration : workSec;
   const mins = Math.floor(remainingSec / 60);
   const secs = remainingSec % 60;
@@ -80,12 +108,42 @@ export function WorkoutTimerBar({
 
   const handleStart = () => {
     if (tab === 'rest') {
-      setTimer(createCountdownTimer('rest', restDuration, Date.now()));
+      playAudioCue('tick');
+      setTimerSynced(createCountdownTimer('rest', restDuration, Date.now()));
     } else {
+      const w = clampInt(workDraft, 5, 40);
+      const r = clampInt(intervalRestDraft, 5, 20);
+      const rds = clampInt(roundsDraft, 1, 4);
+      setWorkDraft(String(w));
+      setIntervalRestDraft(String(r));
+      setRoundsDraft(String(rds));
       playAudioCue('work_start');
-      setTimer(createIntervalTimer(workSec, intervalRestSec, rounds, Date.now()));
+      setTimerSynced(createIntervalTimer(w, r, rds, Date.now()));
     }
   };
+
+  // In Focus Mode stay mounted so running timers survive toggling Focus on/off!
+  if (compactHidden) {
+    if (!isRunning) return null;
+    return (
+      <div className="flex items-center justify-between rounded-xl border border-amber-500/30 bg-[#111827] px-3 py-2 text-xs">
+        <span className="flex items-center gap-1.5 font-semibold text-amber-300">
+          <Timer className="h-4 w-4" />
+          {timer?.mode === 'interval' ? `${timer.phase.toUpperCase()} R${timer.currentRound}/${timer.totalRounds}` : 'REST'}
+        </span>
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-lg font-bold text-white tabular-nums">{display}</span>
+          <button
+            type="button"
+            onClick={() => setTimerSynced(null)}
+            className="rounded-lg bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200"
+          >
+            Stop
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="rounded-2xl border border-white/10 bg-[#111827] p-3">
@@ -96,7 +154,7 @@ export function WorkoutTimerBar({
             <button
               type="button"
               onClick={() => {
-                setTimer(null);
+                setTimerSynced(null);
                 setTab('rest');
               }}
               className={`rounded-md px-2.5 py-1 font-semibold ${
@@ -108,7 +166,7 @@ export function WorkoutTimerBar({
             <button
               type="button"
               onClick={() => {
-                setTimer(null);
+                setTimerSynced(null);
                 setTab('interval');
               }}
               className={`rounded-md px-2.5 py-1 font-semibold ${
@@ -145,31 +203,34 @@ export function WorkoutTimerBar({
           <label className="space-y-0.5">
             <span className="text-slate-400">Work (s)</span>
             <input
-              type="number"
-              min={5}
-              value={workSec}
-              onChange={(e) => setWorkSec(Math.max(5, Number(e.target.value) || 30))}
-              className="min-h-[38px] w-full rounded-lg border border-white/10 bg-[#090D16] px-2 font-mono text-slate-100 tabular-nums"
+              type="text"
+              inputMode="numeric"
+              value={workDraft}
+              onChange={(e) => setWorkDraft(e.target.value.replace(/[^\d]/g, ''))}
+              onBlur={() => setWorkDraft(String(clampInt(workDraft, 5, 40)))}
+              className="min-h-[40px] w-full rounded-lg border border-white/10 bg-[#090D16] px-2 font-mono text-slate-100 tabular-nums"
             />
           </label>
           <label className="space-y-0.5">
             <span className="text-slate-400">Rest (s)</span>
             <input
-              type="number"
-              min={5}
-              value={intervalRestSec}
-              onChange={(e) => setIntervalRestSec(Math.max(5, Number(e.target.value) || 15))}
-              className="min-h-[38px] w-full rounded-lg border border-white/10 bg-[#090D16] px-2 font-mono text-slate-100 tabular-nums"
+              type="text"
+              inputMode="numeric"
+              value={intervalRestDraft}
+              onChange={(e) => setIntervalRestDraft(e.target.value.replace(/[^\d]/g, ''))}
+              onBlur={() => setIntervalRestDraft(String(clampInt(intervalRestDraft, 5, 20)))}
+              className="min-h-[40px] w-full rounded-lg border border-white/10 bg-[#090D16] px-2 font-mono text-slate-100 tabular-nums"
             />
           </label>
           <label className="space-y-0.5">
             <span className="text-slate-400">Rounds</span>
             <input
-              type="number"
-              min={1}
-              value={rounds}
-              onChange={(e) => setRounds(Math.max(1, Number(e.target.value) || 3))}
-              className="min-h-[38px] w-full rounded-lg border border-white/10 bg-[#090D16] px-2 font-mono text-slate-100 tabular-nums"
+              type="text"
+              inputMode="numeric"
+              value={roundsDraft}
+              onChange={(e) => setRoundsDraft(e.target.value.replace(/[^\d]/g, ''))}
+              onBlur={() => setRoundsDraft(String(clampInt(roundsDraft, 1, 4)))}
+              className="min-h-[40px] w-full rounded-lg border border-white/10 bg-[#090D16] px-2 font-mono text-slate-100 tabular-nums"
             />
           </label>
         </div>
@@ -180,7 +241,7 @@ export function WorkoutTimerBar({
           <button
             type="button"
             onClick={handleStart}
-            className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1E293B] px-3 text-xs font-semibold text-slate-100 hover:bg-slate-700"
+            className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[#1E293B] px-3 text-xs font-semibold text-slate-100 hover:bg-slate-700"
           >
             <Play className="h-3.5 w-3.5" />
             {tab === 'rest' ? `Start ${restDuration}s Rest` : 'Start Intervals'}
@@ -188,8 +249,8 @@ export function WorkoutTimerBar({
         ) : (
           <button
             type="button"
-            onClick={() => setTimer(null)}
-            className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-500/20 px-3 text-xs font-semibold text-rose-200 border border-rose-500/30"
+            onClick={() => setTimerSynced(null)}
+            className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/20 px-3 text-xs font-semibold text-rose-200"
           >
             <Square className="h-3.5 w-3.5" />
             Stop Timer
@@ -199,8 +260,8 @@ export function WorkoutTimerBar({
           <button
             type="button"
             aria-label="Reset timer"
-            onClick={() => setTimer(null)}
-            className="flex h-[42px] w-[42px] items-center justify-center rounded-xl border border-white/10 bg-[#090D16] text-slate-300"
+            onClick={() => setTimerSynced(null)}
+            className="flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/10 bg-[#090D16] text-slate-300"
           >
             <RotateCcw className="h-4 w-4" />
           </button>

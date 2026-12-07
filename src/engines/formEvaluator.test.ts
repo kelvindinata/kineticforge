@@ -115,7 +115,7 @@ function runRepSequence(
   let cur = state;
   let t = startMs;
   for (const step of angles) {
-    t += step.dtMs ?? 80;
+    t += step.dtMs ?? 110;
     const lms = step.isNull ? null : makeSideViewSquatLandmarks(step.knee, step.lean, dims, step.vis ?? 0.95);
     cur = evaluateSquatFrame(cur, lms, dims, t).nextState;
   }
@@ -344,15 +344,40 @@ describe('formEvaluator (Squat)', () => {
       portraitDims,
     ));
 
-    // Brief 240ms dip -> should NOT count a rep
+    // Brief 500ms dip (< 600ms spec threshold) -> should NOT count a rep
     const jitter = [
-      { knee: 140, lean: 20, dtMs: 60 },
-      { knee: 110, lean: 25, dtMs: 60 },
-      { knee: 145, lean: 18, dtMs: 60 },
-      { knee: 170, lean: 10, dtMs: 60 },
+      { knee: 148, lean: 18, dtMs: 100 },
+      { knee: 120, lean: 24, dtMs: 100 },
+      { knee: 108, lean: 26, dtMs: 100 },
+      { knee: 138, lean: 20, dtMs: 100 },
+      { knee: 165, lean: 12, dtMs: 100 },
     ];
     ({ state, endMs: t } = runRepSequence(state, t, jitter, portraitDims));
     expect(summarizeSquatSet(state).repsCounted).toBe(0);
+
+    // Standing sideways first, then turning front-facing with 0 reps -> must still emit side-view tip
+    let mixedAngleState = createSquatTrackerState();
+    let mt = 0;
+    ({ state: mixedAngleState, endMs: mt } = runRepSequence(
+      mixedAngleState,
+      mt,
+      Array.from({ length: 12 }, () => ({ knee: 172, lean: 10 })),
+      portraitDims,
+    ));
+    for (let i = 0; i < 6; i++) {
+      mt += 80;
+      mixedAngleState = evaluateSquatFrame(
+        mixedAngleState,
+        makeFrontFacingLandmarks(portraitDims, 0.96),
+        portraitDims,
+        mt,
+      ).nextState;
+    }
+    const mixedAngleSummary = summarizeSquatSet(mixedAngleState);
+    expect(mixedAngleSummary.status).toBe('unable_to_assess');
+    if (mixedAngleSummary.status === 'unable_to_assess') {
+      expect(mixedAngleSummary.reason.toLowerCase()).toMatch(/front-facing/);
+    }
 
     // Rep with excessive torso lean -> honest 2D wording
     const forwardLeanRep = [

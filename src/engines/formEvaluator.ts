@@ -67,7 +67,7 @@ export interface LiveSquatHud {
 const MIN_VISIBILITY = 0.6;
 const EMA_ALPHA = 0.55;
 const MAX_FRAME_GAP_MS = 350;
-const MIN_REP_DURATION_MS = 450;
+const MIN_REP_DURATION_MS = 600;
 const FRONT_FACING_SPAN_RATIO = 0.6;
 
 const DESCENT_ENTRY_DEG = 152;
@@ -438,7 +438,10 @@ export function summarizeSquatSet(state: SquatTrackerState): FormAssessmentResul
   const reliableReps = state.completedReps.filter((r) => r.bottomPhaseReliable);
   const unreliableReps = totalReps - reliableReps.length;
 
-  if (state.frontFacingFrames > state.validFrames && reliableReps.length === 0) {
+  if (
+    reliableReps.length === 0 &&
+    ((totalReps === 0 && state.frontFacingFrames >= 5) || state.frontFacingFrames > state.validFrames)
+  ) {
     return {
       status: 'unable_to_assess',
       repsCounted: totalReps,

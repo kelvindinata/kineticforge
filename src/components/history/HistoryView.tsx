@@ -9,7 +9,7 @@ export function HistoryView() {
   const { state, prMap, editLoggedSet, removeLoggedSet } = useAppStore();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editWeight, setEditWeight] = useState('');
-  const [editReps, setEditReps] = useState(8);
+  const [editRepsDraft, setEditRepsDraft] = useState('8');
   const [editError, setEditError] = useState<string | null>(null);
 
   const sortedLogs = [...state.workoutLogs].sort((a, b) =>
@@ -19,7 +19,7 @@ export function HistoryView() {
   const startEdit = (log: WorkoutSetLog) => {
     setEditingId(log.id);
     setEditWeight(log.enteredWeightKg.toFixed(2));
-    setEditReps(log.reps);
+    setEditRepsDraft(String(log.reps));
     setEditError(null);
   };
 
@@ -29,7 +29,8 @@ export function HistoryView() {
       setEditError(parsed.error);
       return;
     }
-    const res = editLoggedSet(log.id, parsed.valueKg, editReps);
+    const parsedReps = Math.max(1, Number.parseInt(editRepsDraft, 10) || 1);
+    const res = editLoggedSet(log.id, parsed.valueKg, parsedReps);
     if (!res.ok) {
       setEditError(res.error ?? 'Failed to update set.');
       return;
@@ -124,7 +125,7 @@ export function HistoryView() {
                     {log.volumeKg > 0 && (
                       <span className="text-slate-400">Vol: {log.volumeKg.toFixed(2)} kg</span>
                     )}
-                    {log.estimated1RM !== null && (
+                    {typeof log.estimated1RM === 'number' && (
                       <span className="text-cyan-300">Est 1RM: {log.estimated1RM.toFixed(2)} kg</span>
                     )}
                   </div>
@@ -144,10 +145,11 @@ export function HistoryView() {
                       <label className="space-y-1 text-[11px]">
                         <span className="text-slate-400">Reps</span>
                         <input
-                          type="number"
-                          min={1}
-                          value={editReps}
-                          onChange={(e) => setEditReps(Math.max(1, Number(e.target.value) || 1))}
+                          type="text"
+                          inputMode="numeric"
+                          value={editRepsDraft}
+                          onChange={(e) => setEditRepsDraft(e.target.value.replace(/[^\d]/g, ''))}
+                          onBlur={() => setEditRepsDraft(String(Math.max(1, Number.parseInt(editRepsDraft, 10) || 1)))}
                           className="min-h-[40px] w-full rounded-lg border border-white/15 bg-[#111827] px-2.5 font-mono text-sm text-slate-100"
                         />
                       </label>

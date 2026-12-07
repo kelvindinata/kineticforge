@@ -14,6 +14,16 @@ export function MotionAnimator({ pattern, compact = false }: MotionAnimatorProps
   const [phase, setPhase] = useState(0); // 0 = top/start, 1 = bottom/peak
 
   useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof navigator === 'undefined' ||
+      /jsdom/i.test(navigator.userAgent)
+    ) {
+      return;
+    }
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) return;
+
     let raf = 0;
     const start = performance.now();
     const loop = (now: number) => {

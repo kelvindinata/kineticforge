@@ -42,8 +42,34 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function validateFormAssessment(fa: unknown): boolean {
+  if (fa === undefined) return true;
+  if (!isPlainObject(fa)) return false;
+  if (fa.status === 'assessed') {
+    return (
+      typeof fa.score === 'number' &&
+      Number.isFinite(fa.score) &&
+      typeof fa.repsCounted === 'number' &&
+      typeof fa.assessedReps === 'number' &&
+      typeof fa.praise === 'string' &&
+      typeof fa.correction === 'string'
+    );
+  }
+  if (fa.status === 'unable_to_assess') {
+    return (
+      typeof fa.repsCounted === 'number' &&
+      typeof fa.reason === 'string' &&
+      typeof fa.positioningTip === 'string'
+    );
+  }
+  return false;
+}
+
 function validateWorkoutSetLog(item: unknown): item is WorkoutSetLog {
   if (!isPlainObject(item)) return false;
+  const estValid =
+    item.estimated1RM === null ||
+    (typeof item.estimated1RM === 'number' && Number.isFinite(item.estimated1RM));
   return (
     typeof item.id === 'string' &&
     typeof item.clientToken === 'string' &&
@@ -56,7 +82,9 @@ function validateWorkoutSetLog(item: unknown): item is WorkoutSetLog {
     typeof item.reps === 'number' &&
     Number.isFinite(item.reps) &&
     typeof item.volumeKg === 'number' &&
-    Number.isFinite(item.volumeKg)
+    Number.isFinite(item.volumeKg) &&
+    estValid &&
+    validateFormAssessment(item.formAssessment)
   );
 }
 

@@ -89,6 +89,7 @@ interface AppStoreContextValue {
   backupReminder: { show: boolean; reason: string | null };
   updateGuard: UpdateGuardState;
   isUpdateBlocked: boolean;
+  isSavingSet: boolean;
   setGuardFlag: (patch: Partial<Omit<UpdateGuardState, 'hasPendingSetConfirmation' | 'isSavingSet'>>) => void;
   pendingSet: PendingSetConfirmation | null;
   openPendingSet: (draft: Omit<PendingSetConfirmation, 'saveError'>) => void;
@@ -137,6 +138,8 @@ export function AppStoreProvider({
   const [corruptDismissed, setCorruptDismissed] = useState(false);
   const [pendingSet, setPendingSet] = useState<PendingSetConfirmation | null>(null);
   const [isSavingSet, setIsSavingSet] = useState(false);
+  const savingLockRef = useRef(false);
+  const committedTokensRef = useRef<Set<string>>(new Set());
   const [lastBanner, setBanner] = useState<{ kind: 'success' | 'warning' | 'error'; text: string } | null>(null);
 
   const [activityFlags, setActivityFlags] = useState({
@@ -177,16 +180,25 @@ export function AppStoreProvider({
     }
   }, [state.settings.archetype]);
 
+  const corruptRecoveryActive = initialLoadRef.current.recoveredFromCorruptData && !corruptDismissed;
+
   const persistNextState = useCallback(
-    (next: AppState): { ok: true } | { ok: false; error: string } => {
+    (next: AppState, options?: { allowDuringCorruptRecovery?: boolean }): { ok: true } | { ok: false; error: string } => {
+      if (corruptRecoveryActive && !options?.allowDuringCorruptRecovery) {
+        const msg =
+          'Corrupt local data was detected on startup. Download the raw recovery snapshot or dismiss the warning before saving new changes.';
+        setBanner({ kind: 'error', text: msg });
+        return { ok: false, error: msg };
+      }
       const res = saveState(next, storageOverride);
       if (!res.ok) {
+        setBanner({ kind: 'error', text: `Local storage save failed (${res.error}).` });
         return res;
       }
       setState(next);
       return { ok: true };
     },
-    [storageOverride],
+    [storageOverride, corruptRecoveryActive],
   );
 
   const setGuardFlag = useCallback(
@@ -223,8 +235,11 @@ export function AppStoreProvider({
 
   const confirmSavePendingSet = useCallback(
     (weightKg: number, reps: number): SavePendingResult => {
-      if (!pendingSet || isSavingSet) {
+      if (!pendingSet || isSavingSet || savingLockRef.current) {
         return { ok: false, error: 'No pending set to save.' };
+      }
+      if (committedTokensRef.current.has(pendingSet.clientToken)) {
+        return { ok: true, duplicateIgnored: true };
       }
       const exercise = getExerciseById(pendingSet.exerciseId);
       if (!exercise) {
@@ -234,6 +249,7 @@ export function AppStoreProvider({
         return { ok: false, error: 'Reps must be at least 1.' };
       }
 
+      savingLockRef.current = true;
       setIsSavingSet(true);
       try {
         const metrics = computeSetMetrics(exercise, weightKg, reps);
@@ -256,6 +272,7 @@ export function AppStoreProvider({
 
         const committed = commitSetLog(state.workoutLogs, candidate);
         if (committed.duplicateIgnored) {
+          committedTokensRef.current.add(pendingSet.clientToken);
           setPendingSet(null);
           return { ok: true, duplicateIgnored: true };
         }
@@ -279,6 +296,7 @@ export function AppStoreProvider({
           return { ok: false, error: errMsg };
         }
 
+        committedTokensRef.current.add(pendingSet.clientToken);
         setPendingSet(null);
         setBanner(
           committed.isNewPR
@@ -292,6 +310,7 @@ export function AppStoreProvider({
           prReason: committed.prReason,
         };
       } finally {
+        savingLockRef.current = false;
         setIsSavingSet(false);
       }
     },
@@ -378,11 +397,15 @@ export function AppStoreProvider({
 
   const applyBackupReplace = useCallback(
     (restoredState: AppState) => {
-      const res = persistNextState({
-        ...restoredState,
-        setsSinceBackup: 0,
-      });
+      const res = persistNextState(
+        {
+          ...restoredState,
+          setsSinceBackup: 0,
+        },
+        { allowDuringCorruptRecovery: true },
+      );
       if (!res.ok) return { ok: false, error: res.error };
+      setCorruptDismissed(true);
       setPendingSet(null);
       setBanner({
         kind: 'success',
@@ -413,13 +436,14 @@ export function AppStoreProvider({
     state,
     prMap,
     corruptRecovery: {
-      recovered: initialLoadRef.current.recoveredFromCorruptData && !corruptDismissed,
+      recovered: corruptRecoveryActive,
       rawSnapshot: initialLoadRef.current.corruptRawSnapshot,
       dismiss: () => setCorruptDismissed(true),
     },
     backupReminder,
     updateGuard,
     isUpdateBlocked,
+    isSavingSet,
     setGuardFlag,
     pendingSet,
     openPendingSet,

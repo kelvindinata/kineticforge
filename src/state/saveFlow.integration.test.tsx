@@ -75,6 +75,9 @@ function Harness({
   );
 }
 
+import { App } from '../App';
+import { STORAGE_KEY } from '../adapters/storageAdapter';
+
 describe('Milestone 1 Save Flow & Update Guard Integration', () => {
   afterEach(() => {
     cleanup();
@@ -156,5 +159,91 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /save set/i }));
     expect(screen.getByTestId('update-blocked').textContent).toBe('false');
     expect(screen.getByRole('button', { name: /reload/i })).toBeTruthy();
+  });
+
+  it('C2: blocks synchronous rapid double-tap on Save Set so only one set is saved and onSaved fires once', () => {
+    const storage = createMemoryStorage();
+    const onSaved = vi.fn();
+    const squat = getExerciseById('barbell_squat')!;
+
+    function DoubleTapHarness() {
+      const { openPendingSet, state } = useAppStore();
+      return (
+        <div>
+          <span data-testid="log-count">{state.workoutLogs.length}</span>
+          <button
+            type="button"
+            onClick={() =>
+              openPendingSet({
+                clientToken: 'tok-double-tap',
+                exerciseId: squat.id,
+                enteredWeightRaw: '50.00',
+                reps: 6,
+              })
+            }
+          >
+            Open Pending
+          </button>
+          <ConfirmSetBar exercise={squat} onSaved={onSaved} />
+        </div>
+      );
+    }
+
+    render(
+      <AppStoreProvider storageOverride={storage}>
+        <DoubleTapHarness />
+      </AppStoreProvider>,
+    );
+
+    fireEvent.click(screen.getByText('Open Pending'));
+    const saveBtn = screen.getByRole('button', { name: /save set/i });
+    // Two synchronous clicks in same tick
+    fireEvent.click(saveBtn);
+    fireEvent.click(saveBtn);
+
+    expect(screen.getByTestId('log-count').textContent).toBe('1');
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('C4: surfaces corrupt JSON recovery banner on main screen and refuses to overwrite raw storage until acknowledged', () => {
+    const rawCorrupt = '{"schemaVersion":1, corrupted';
+    window.localStorage.setItem(STORAGE_KEY, rawCorrupt);
+
+    render(<App />);
+
+    // Visible immediately on main screen without opening Settings
+    expect(screen.getByRole('alert').textContent).toMatch(/corrupt local data/i);
+    // Attempting to save a quick weight must NOT silently destroy the raw corrupt snapshot
+    fireEvent.click(screen.getByRole('button', { name: /save weight/i }));
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawCorrupt);
+
+    window.localStorage.removeItem(STORAGE_KEY);
+  });
+
+  it('C1 & I5: keeps WorkoutTimerBar alive across Focus Mode & tab switches and disables Quick Manual Log while pendingSet is open', () => {
+    window.localStorage.removeItem(STORAGE_KEY);
+    render(<App />);
+
+    // Start Rest Timer
+    fireEvent.click(screen.getByRole('button', { name: /start .* rest/i }));
+    expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
+
+    // Toggle Focus Mode on and off -> timer MUST stay running (not unmounted!)
+    fireEvent.click(screen.getByRole('button', { name: /enter focus mode/i }));
+    fireEvent.click(screen.getByRole('button', { name: /exit focus mode/i }));
+    expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
+
+    // Switch to History tab and back -> timer MUST still be running
+    fireEvent.click(screen.getByRole('button', { name: /^history$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^train$/i }));
+    expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
+
+    // Stop timer cleanly
+    fireEvent.click(screen.getByRole('button', { name: /stop timer/i }));
+
+    // Open Quick Manual Log -> Quick Manual Log & Start Set must be disabled while pendingSet is open
+    const quickLogBtn = screen.getByRole('button', { name: /quick manual log/i }) as HTMLButtonElement;
+    fireEvent.click(quickLogBtn);
+    expect(quickLogBtn.disabled).toBe(true);
   });
 });

@@ -1,4 +1,4 @@
-import { FilesetResolver, PoseLandmarker } from '@mediapipe/tasks-vision';
+import type { PoseLandmarker } from '@mediapipe/tasks-vision';
 import type { FrameDimensions, NormalizedLandmark } from '../engines/formEvaluator';
 import type { PerformanceMode } from '../types/domain';
 import { probeSupportedRecorderMimeType } from './vaultDB';
@@ -118,7 +118,6 @@ export class PoseEngineController {
   private recorder: MediaRecorder | null = null;
   private recordedChunks: Blob[] = [];
   private recordingStartMs = 0;
-  private requestedMimeType = '';
 
   private onFrameCallback: ((data: PoseFrameCallbackData) => void) | null = null;
   private onStatusChange: ((status: PoseEngineStatus) => void) | null = null;
@@ -148,6 +147,11 @@ export class PoseEngineController {
     this.performanceMode = mode;
     if (mode === 'mirror_only') {
       this.latestLandmarks = null;
+    } else if (
+      this.stream &&
+      (this.status.modelState === 'idle' || this.status.modelState === 'error')
+    ) {
+      void this.initPoseBackend();
     }
   }
 
@@ -165,13 +169,16 @@ export class PoseEngineController {
       if (workerOk) return this.status;
     }
 
-    // Fallback to main-thread MediaPipe PoseLandmarker
+    // Fallback to main-thread MediaPipe PoseLandmarker (lazy-imported so bundle/tests stay fast)
     try {
+      const { FilesetResolver, PoseLandmarker: PoseLandmarkerCtor } = await import(
+        '@mediapipe/tasks-vision'
+      );
       const vision = await FilesetResolver.forVisionTasks(`${baseUrl}mediapipe/wasm`);
       const modelAssetPath = `${baseUrl}mediapipe/pose_landmarker_lite.task`;
       let usedDelegate: 'GPU' | 'CPU' = 'GPU';
       try {
-        this.mainThreadLandmarker = await PoseLandmarker.createFromOptions(vision, {
+        this.mainThreadLandmarker = await PoseLandmarkerCtor.createFromOptions(vision, {
           baseOptions: { modelAssetPath, delegate: 'GPU' },
           runningMode: 'VIDEO',
           numPoses: 1,
@@ -181,7 +188,7 @@ export class PoseEngineController {
         });
       } catch {
         usedDelegate = 'CPU';
-        this.mainThreadLandmarker = await PoseLandmarker.createFromOptions(vision, {
+        this.mainThreadLandmarker = await PoseLandmarkerCtor.createFromOptions(vision, {
           baseOptions: { modelAssetPath, delegate: 'CPU' },
           runningMode: 'VIDEO',
           numPoses: 1,
@@ -256,6 +263,12 @@ export class PoseEngineController {
             });
           } else if (msg?.type === 'error') {
             this.workerBusy = false;
+            this.latestLandmarks = null;
+            this.emitStatus({
+              modelState: 'error',
+              workerMode: 'worker',
+              error: msg.message || 'Pose worker frame error',
+            });
           }
         };
 
@@ -386,14 +399,19 @@ export class PoseEngineController {
       return;
     }
 
-    // Keep backing canvas crisp while bounded for Android thermal safety (max 720px on shorter edge)
-    const rect = canvas.getBoundingClientRect();
-    const targetW = Math.max(320, Math.min(960, Math.round(rect.width || 480)));
-    const targetH = Math.max(240, Math.min(960, Math.round(rect.height || 480)));
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
+    // Keep backing canvas crisp while bounded for Android thermal safety — NEVER resize mid-recording
+    const isActivelyRecording = this.recorder?.state === 'recording';
+    if (!isActivelyRecording) {
+      const rect = canvas.getBoundingClientRect();
+      const targetW = Math.max(320, Math.min(960, Math.round(rect.width || 480)));
+      const targetH = Math.max(240, Math.min(960, Math.round(rect.height || 480)));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
     }
+    const targetW = canvas.width || 480;
+    const targetH = canvas.height || 480;
 
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
@@ -549,7 +567,6 @@ export class PoseEngineController {
       const fps = Math.max(15, fpsForMode(this.performanceMode) || 15);
       const canvasStream = this.canvasEl.captureStream(fps);
       this.recordedChunks = [];
-      this.requestedMimeType = mimeType;
       const recorder = new MediaRecorder(canvasStream, {
         mimeType,
         videoBitsPerSecond: 1_200_000,
@@ -579,14 +596,24 @@ export class PoseEngineController {
     }
 
     return new Promise((resolve) => {
+      let settled = false;
       const finish = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timeoutId);
         const durationMs = Math.max(500, Date.now() - this.recordingStartMs);
-        const actualMime = rec.mimeType || this.recordedChunks[0]?.type || this.requestedMimeType || '';
+        // Report actual recorder/blob MIME honestly (never fabricate a format if both are empty)
+        const actualMime = rec.mimeType || this.recordedChunks[0]?.type || '';
         const blob = new Blob(this.recordedChunks, actualMime ? { type: actualMime } : undefined);
         this.recorder = null;
         this.recordedChunks = [];
+        if (blob.size === 0) {
+          resolve(null);
+          return;
+        }
         resolve({ blob, mimeType: actualMime, durationMs });
       };
+      const timeoutId = window.setTimeout(finish, 3000);
       rec.onstop = finish;
       try {
         rec.stop();

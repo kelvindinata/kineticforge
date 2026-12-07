@@ -27,27 +27,32 @@ async function initLandmarker(baseUrl: string): Promise<'GPU' | 'CPU'> {
 
   const vision = await FilesetResolver.forVisionTasks(wasmRoot);
 
-  for (const delegate of ['GPU', 'CPU'] as const) {
+  // Use WASM SIMD CPU delegate inside the Web Worker to avoid OffscreenCanvas WebGL stalls,
+  // and verify with a real 1-frame warmup inference before reporting 'ready'.
+  landmarker = await PoseLandmarker.createFromOptions(vision, {
+    baseOptions: {
+      modelAssetPath,
+      delegate: 'CPU',
+    },
+    runningMode: 'VIDEO',
+    numPoses: 1,
+    minPoseDetectionConfidence: 0.5,
+    minPosePresenceConfidence: 0.5,
+    minTrackingConfidence: 0.5,
+  });
+
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const warmupCanvas = new OffscreenCanvas(64, 64);
+    const warmupBitmap = warmupCanvas.transferToImageBitmap();
     try {
-      landmarker = await PoseLandmarker.createFromOptions(vision, {
-        baseOptions: {
-          modelAssetPath,
-          delegate,
-        },
-        runningMode: 'VIDEO',
-        numPoses: 1,
-        minPoseDetectionConfidence: 0.5,
-        minPosePresenceConfidence: 0.5,
-        minTrackingConfidence: 0.5,
-      });
-      return delegate;
-    } catch {
-      if (delegate === 'CPU') {
-        throw new Error('Failed to initialize MediaPipe PoseLandmarker on both GPU and CPU.');
-      }
+      lastVideoTimeMs = 1;
+      landmarker.detectForVideo(warmupBitmap, lastVideoTimeMs);
+    } finally {
+      warmupBitmap.close();
     }
   }
-  throw new Error('Unreachable MediaPipe init state');
+
+  return 'CPU';
 }
 
 self.onmessage = async (event: MessageEvent<IncomingMessage>) => {
@@ -59,6 +64,8 @@ self.onmessage = async (event: MessageEvent<IncomingMessage>) => {
       const out: OutgoingMessage = { type: 'ready', delegate };
       self.postMessage(out);
     } catch (err) {
+      landmarker?.close();
+      landmarker = null;
       const out: OutgoingMessage = {
         type: 'error',
         message: err instanceof Error ? err.message : String(err),
@@ -74,7 +81,6 @@ self.onmessage = async (event: MessageEvent<IncomingMessage>) => {
       if (!landmarker) {
         return;
       }
-      // MediaPipe requires strictly increasing timestamps in VIDEO mode
       const safeTs = timestampMs > lastVideoTimeMs ? timestampMs : lastVideoTimeMs + 1;
       lastVideoTimeMs = safeTs;
 

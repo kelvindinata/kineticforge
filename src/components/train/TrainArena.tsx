@@ -1,0 +1,767 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  BookmarkPlus,
+  Camera,
+  CameraOff,
+  CheckCircle2,
+  Maximize2,
+  Minimize2,
+  Play,
+  RefreshCw,
+  Square,
+  Video,
+  X,
+} from 'lucide-react';
+import { playAudioCue, speakCoachCue } from '../../adapters/audioCoach';
+import {
+  PoseEngineController,
+  type CameraFacingMode,
+  type PoseEngineStatus,
+} from '../../adapters/poseEngine';
+import { saveVaultClip, type SaveVaultClipInput } from '../../adapters/vaultDB';
+import {
+  acquireWakeLock,
+  bindWakeLockVisibility,
+  releaseWakeLock,
+} from '../../adapters/wakeLock';
+import { EXERCISES, getExerciseById } from '../../data/exercises';
+import {
+  createSquatTrackerState,
+  evaluateSquatFrame,
+  summarizeSquatSet,
+  type SquatTrackerState,
+} from '../../engines/formEvaluator';
+import { createCountdownTimer, tickTimer, type WallClockTimer } from '../../engines/timerEngine';
+import { formatWeightKg, parseDecimalWeight } from '../../engines/workoutPlanner';
+import { useAppStore } from '../../state/useAppStore';
+import { ConfirmSetBar } from './ConfirmSetBar';
+import { MotionAnimator } from './MotionAnimator';
+import { WorkoutTimerBar } from './WorkoutTimerBar';
+
+interface TrainArenaProps {
+  /** Optional dependency injection for integration tests simulating vault failure */
+  saveVaultClipImpl?: typeof saveVaultClip;
+}
+
+export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProps) {
+  const {
+    state,
+    pendingSet,
+    openPendingSet,
+    setGuardFlag,
+    saveQuickWeight,
+    deleteQuickWeight,
+    refreshVault,
+    lastBanner,
+    setBanner,
+  } = useAppStore();
+
+  const [selectedExerciseId, setSelectedExerciseId] = useState<string>('barbell_squat');
+  const exercise = getExerciseById(selectedExerciseId) ?? EXERCISES[0];
+
+  const [weightInput, setWeightInput] = useState<string>(() => {
+    const last = state.lastUsedWeightsKg['barbell_squat'];
+    return last !== undefined ? last.toFixed(2) : '20.00';
+  });
+  const [manualReps, setManualReps] = useState<number>(8);
+  const [manageWeights, setManageWeights] = useState(false);
+
+  const [focusMode, setFocusMode] = useState(false);
+  const [cameraMode, setCameraMode] = useState<'mirror' | 'vault_rec'>('mirror');
+  const [facingMode, setFacingMode] = useState<CameraFacingMode>('user');
+  const [cameraActive, setCameraActive] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [poseStatus, setPoseStatus] = useState<PoseEngineStatus>({
+    modelState: 'idle',
+    workerMode: 'none',
+  });
+
+  // Unified set lifecycle state
+  const [walkBackTimer, setWalkBackTimer] = useState<WallClockTimer | null>(null);
+  const [isSetRunning, setIsSetRunning] = useState(false);
+  const [isRecordingClip, setIsRecordingClip] = useState(false);
+  const [liveHud, setLiveHud] = useState({
+    repCount: 0,
+    kneeAngleDeg: null as number | null,
+    torsoLeanDeg: null as number | null,
+    trackingOk: false,
+    statusMessage: 'Camera idle',
+  });
+  const [restTrigger, setRestTrigger] = useState<{ id: number; seconds: number } | null>(null);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const engineRef = useRef<PoseEngineController | null>(null);
+  const trackerRef = useRef<SquatTrackerState>(createSquatTrackerState());
+  const isSetRunningRef = useRef(false);
+  const exerciseRef = useRef(exercise);
+  const voiceRef = useRef(state.settings.voiceCuesEnabled);
+
+  useEffect(() => {
+    isSetRunningRef.current = isSetRunning;
+  }, [isSetRunning]);
+
+  useEffect(() => {
+    exerciseRef.current = exercise;
+    const last = state.lastUsedWeightsKg[exercise.id];
+    if (last !== undefined) {
+      setWeightInput(last.toFixed(2));
+    } else if (exercise.loadMode === 'bw_tiered') {
+      setWeightInput('0.00');
+    }
+  }, [exercise, state.lastUsedWeightsKg]);
+
+  useEffect(() => {
+    voiceRef.current = state.settings.voiceCuesEnabled;
+  }, [state.settings.voiceCuesEnabled]);
+
+  // Sync Wake Lock with active camera/set/countdown
+  const needsWakeLock = cameraActive || isSetRunning || walkBackTimer?.status === 'running';
+  useEffect(() => {
+    if (needsWakeLock) {
+      void acquireWakeLock();
+    } else {
+      void releaseWakeLock();
+    }
+    return bindWakeLockVisibility(() => needsWakeLock);
+  }, [needsWakeLock]);
+
+  useEffect(() => {
+    setGuardFlag({
+      isCountingDown: walkBackTimer?.status === 'running',
+      isSetActive: isSetRunning,
+    });
+  }, [walkBackTimer?.status, isSetRunning, setGuardFlag]);
+
+  // Instantiate PoseEngine once
+  useEffect(() => {
+    const controller = new PoseEngineController({
+      onStatusChange: (status) => setPoseStatus(status),
+      onFrame: ({ landmarks, dims, timestampMs }) => {
+        if (!exerciseRef.current.formScoringEnabled) {
+          setLiveHud((prev) => ({
+            ...prev,
+            trackingOk: landmarks !== null,
+            statusMessage: landmarks ? 'Live skeleton active' : 'Step into frame',
+          }));
+          return;
+        }
+        if (!isSetRunningRef.current) {
+          // Preview angle/positioning feedback before set starts without accumulating reps
+          const preview = evaluateSquatFrame(createSquatTrackerState(), landmarks, dims, timestampMs);
+          setLiveHud({
+            repCount: 0,
+            kneeAngleDeg: preview.liveHud.kneeAngleDeg,
+            torsoLeanDeg: preview.liveHud.torsoLeanDeg,
+            trackingOk: preview.liveHud.trackingOk,
+            statusMessage: preview.liveHud.statusMessage,
+          });
+          return;
+        }
+
+        const step = evaluateSquatFrame(trackerRef.current, landmarks, dims, timestampMs);
+        trackerRef.current = step.nextState;
+        setLiveHud({
+          repCount: step.liveHud.repCount,
+          kneeAngleDeg: step.liveHud.kneeAngleDeg,
+          torsoLeanDeg: step.liveHud.torsoLeanDeg,
+          trackingOk: step.liveHud.trackingOk,
+          statusMessage: step.liveHud.statusMessage,
+        });
+        if (step.completedRep) {
+          playAudioCue('rep');
+          if (step.completedRep.bottomPhaseReliable) {
+            const cueText =
+              step.completedRep.minKneeAngleDeg > 105
+                ? `Rep ${step.completedRep.repIndex}, go lower`
+                : `Rep ${step.completedRep.repIndex}`;
+            speakCoachCue(cueText, voiceRef.current);
+          } else {
+            speakCoachCue(`Rep ${step.completedRep.repIndex}, stay in frame`, voiceRef.current);
+          }
+        }
+      },
+    });
+    engineRef.current = controller;
+
+    // Expose production-build smoke-probe helper on window (for verifying Worker + Fallback)
+    (window as unknown as Record<string, unknown>).__KF_POSE_PROBE__ = async (
+      forceMainThreadFallback = false,
+    ) => {
+      const probeCtrl = new PoseEngineController();
+      try {
+        const status = await probeCtrl.initPoseBackend({ forceMainThreadFallback });
+        if (status.modelState !== 'ready') {
+          return { status, probe: null };
+        }
+        const testCanvas = document.createElement('canvas');
+        testCanvas.width = 320;
+        testCanvas.height = 240;
+        const c = testCanvas.getContext('2d');
+        if (c) {
+          c.fillStyle = '#090D16';
+          c.fillRect(0, 0, 320, 240);
+        }
+        const bitmap = await createImageBitmap(testCanvas);
+        const probe = await probeCtrl.runSingleBitmapProbe(bitmap);
+        return { status, probe };
+      } finally {
+        probeCtrl.dispose();
+      }
+    };
+
+    return () => {
+      controller.dispose();
+      engineRef.current = null;
+    };
+  }, []);
+
+  // Keep canvas HUD synced with live state so composited recordings show guides & REC badge
+  useEffect(() => {
+    engineRef.current?.setPerformanceMode(state.settings.performanceMode);
+  }, [state.settings.performanceMode]);
+
+  useEffect(() => {
+    engineRef.current?.setHudSnapshot({
+      repCount: liveHud.repCount,
+      kneeAngleDeg: liveHud.kneeAngleDeg,
+      statusMessage: liveHud.statusMessage,
+      trackingOk: liveHud.trackingOk,
+      isRecording: isRecordingClip,
+    });
+  }, [liveHud, isRecordingClip]);
+
+  const beginLiveSet = useCallback(() => {
+    trackerRef.current = createSquatTrackerState();
+    setLiveHud((prev) => ({ ...prev, repCount: 0 }));
+    setIsSetRunning(true);
+    playAudioCue('work_start');
+    speakCoachCue('Start set', voiceRef.current);
+
+    if (cameraActive && cameraMode === 'vault_rec' && engineRef.current) {
+      const recRes = engineRef.current.startRecording();
+      if (recRes.ok) {
+        setIsRecordingClip(true);
+      } else {
+        setIsRecordingClip(false);
+        setBanner({
+          kind: 'warning',
+          text: `Recording could not start (${recRes.error}). Tracking & workout logging still work.`,
+        });
+      }
+    }
+  }, [cameraActive, cameraMode, setBanner]);
+
+  // Walk-back wall-clock countdown
+  useEffect(() => {
+    if (!walkBackTimer || walkBackTimer.status !== 'running') return;
+    const interval = window.setInterval(() => {
+      const hidden = document.visibilityState === 'hidden';
+      setWalkBackTimer((prev) => {
+        if (!prev || prev.status !== 'running') return prev;
+        const step = tickTimer(prev, Date.now(), hidden);
+        if (step.audioCue) playAudioCue(step.audioCue);
+        if (step.nextTimer.status === 'completed') {
+          window.setTimeout(() => {
+            setWalkBackTimer(null);
+            beginLiveSet();
+          }, 0);
+        }
+        return step.nextTimer;
+      });
+    }, 150);
+    return () => window.clearInterval(interval);
+  }, [walkBackTimer?.status, beginLiveSet]);
+
+  const handleToggleCamera = async (nextFacing: CameraFacingMode = facingMode) => {
+    const engine = engineRef.current;
+    if (!engine || !videoRef.current || !canvasRef.current) return;
+    if (cameraActive && nextFacing === facingMode) {
+      engine.stopCamera();
+      setCameraActive(false);
+      setIsRecordingClip(false);
+      return;
+    }
+    setCameraError(null);
+    const res = await engine.startCamera(videoRef.current, canvasRef.current, nextFacing);
+    if (!res.ok) {
+      setCameraActive(false);
+      setCameraError(res.error);
+      return;
+    }
+    setFacingMode(nextFacing);
+    setCameraActive(true);
+  };
+
+  const handleStartSet = () => {
+    if (isSetRunning || walkBackTimer?.status === 'running') return;
+    if (state.settings.walkBackSeconds > 0 && cameraActive) {
+      setWalkBackTimer(createCountdownTimer('walkback', state.settings.walkBackSeconds, Date.now()));
+    } else {
+      beginLiveSet();
+    }
+  };
+
+  const handleFinishSet = async () => {
+    setIsSetRunning(false);
+    setGuardFlag({ isFinalizingRecording: true });
+
+    let formAssessment = undefined;
+    let detectedReps = manualReps;
+
+    if (cameraActive && exercise.formScoringEnabled && state.settings.performanceMode !== 'mirror_only') {
+      formAssessment = summarizeSquatSet(trackerRef.current);
+      if (formAssessment.repsCounted > 0) {
+        detectedReps = formAssessment.repsCounted;
+      }
+    }
+
+    let vaultClipId: string | undefined;
+    let vaultError: string | null = null;
+
+    if (isRecordingClip && engineRef.current) {
+      try {
+        const rec = await engineRef.current.stopRecording();
+        setIsRecordingClip(false);
+        if (rec) {
+          const clipId = `clip_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+          const input: SaveVaultClipInput = {
+            id: clipId,
+            exerciseId: exercise.id,
+            exerciseName: exercise.name,
+            createdAtMs: Date.now(),
+            pinned: false,
+            mimeType: rec.mimeType,
+            durationMs: rec.durationMs,
+            formAssessment,
+            blob: rec.blob,
+          };
+          const saved = await saveVaultClipImpl(input);
+          if (saved.ok) {
+            vaultClipId = saved.clip.id;
+            void refreshVault();
+          } else {
+            vaultError = saved.error;
+          }
+        }
+      } catch (err) {
+        setIsRecordingClip(false);
+        vaultError = err instanceof Error ? err.message : 'Video recording failed, but your set can still be saved.';
+      }
+    }
+
+    setGuardFlag({ isFinalizingRecording: false });
+
+    openPendingSet({
+      clientToken: `tok_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      exerciseId: exercise.id,
+      enteredWeightRaw: weightInput,
+      reps: detectedReps,
+      formAssessment,
+      vaultClipId,
+      vaultError,
+    });
+  };
+
+  const handleQuickManualLog = () => {
+    openPendingSet({
+      clientToken: `tok_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      exerciseId: exercise.id,
+      enteredWeightRaw: weightInput,
+      reps: manualReps,
+    });
+  };
+
+  const handleSaveCurrentWeight = () => {
+    const parsed = parseDecimalWeight(weightInput, exercise.loadMode);
+    if (!parsed.ok) {
+      setBanner({ kind: 'error', text: parsed.error });
+      return;
+    }
+    const res = saveQuickWeight(parsed.valueKg);
+    if (res.ok) {
+      setWeightInput(parsed.valueKg.toFixed(2));
+      setBanner({ kind: 'success', text: `Saved ${parsed.valueKg.toFixed(2)} kg to quick-pick chips.` });
+    }
+  };
+
+  const walkBackSec = walkBackTimer?.status === 'running' ? Math.ceil(walkBackTimer.remainingMs / 1000) : null;
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-3 px-3 pb-24 pt-3">
+      {lastBanner && (
+        <div
+          role="status"
+          className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
+            lastBanner.kind === 'success'
+              ? 'border-emerald-500/35 bg-emerald-500/15 text-emerald-100'
+              : lastBanner.kind === 'warning'
+                ? 'border-amber-500/35 bg-amber-500/15 text-amber-100'
+                : 'border-rose-500/40 bg-rose-500/15 text-rose-100'
+          }`}
+        >
+          <span>{lastBanner.text}</span>
+          <button
+            type="button"
+            aria-label="Dismiss notification"
+            onClick={() => setBanner(null)}
+            className="p-1 text-current opacity-70 hover:opacity-100"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Pending Set Confirmation Bar (Protected from PWA reload updates) */}
+      {pendingSet && (
+        <ConfirmSetBar
+          exercise={getExerciseById(pendingSet.exerciseId) ?? exercise}
+          onSaved={({ isNewPR }) => {
+            if (isNewPR) playAudioCue('pr');
+            setRestTrigger({ id: Date.now(), seconds: exercise.defaultRestSec });
+          }}
+        />
+      )}
+
+      {/* Main Responsive Arena (50/50 Portrait/Landscape Split OR 1-Tap Focus Mode) */}
+      <div className={focusMode ? 'arena-focus' : 'arena-split'}>
+        {/* TOP / LEFT PANEL: Guide, Load Logger & Timers */}
+        <section className="space-y-3">
+          <div className="rounded-2xl border border-white/10 bg-[#111827] p-3">
+            {/* Exercise Selector + Focus Toggle */}
+            <div className="mb-2.5 flex items-center justify-between gap-2">
+              <select
+                aria-label="Select exercise"
+                value={exercise.id}
+                onChange={(e) => setSelectedExerciseId(e.target.value)}
+                disabled={isSetRunning}
+                className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#090D16] px-3 text-sm font-semibold text-slate-100"
+              >
+                {EXERCISES.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.name} {ex.formScoringEnabled ? '· Pose AI' : ''}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => setFocusMode((v) => !v)}
+                aria-label={focusMode ? 'Exit Focus Mode' : 'Enter Focus Mode'}
+                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/15 bg-[#1E293B] px-3 text-xs font-semibold text-slate-100"
+              >
+                {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
+                <span>{focusMode ? 'Split' : 'Focus'}</span>
+              </button>
+            </div>
+
+            {/* Guide & Badges (Compact in Focus Mode) */}
+            {!focusMode && (
+              <div className="mb-3 space-y-2">
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="rounded-md bg-white/10 px-2 py-0.5 font-semibold uppercase text-slate-200">
+                    {exercise.category}
+                  </span>
+                  <span className="rounded-md bg-cyan-500/15 px-2 py-0.5 font-medium text-cyan-300">
+                    Camera: {exercise.cameraAngleHint}
+                  </span>
+                  {exercise.formScoringEnabled ? (
+                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-300">
+                      Squat Pose Coach Active
+                    </span>
+                  ) : (
+                    <span className="rounded-md bg-slate-700/60 px-2 py-0.5 text-slate-300">
+                      Live Skeleton + Manual Log
+                    </span>
+                  )}
+                </div>
+
+                <MotionAnimator pattern={exercise.movementPattern} />
+
+                <ul className="space-y-1 text-xs text-slate-300">
+                  {exercise.cues.map((cue) => (
+                    <li key={cue} className="flex items-start gap-1.5">
+                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                      <span>{cue}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {/* 2-Decimal Weight Input & Saved Quick-Pick Chips */}
+            <div className="space-y-2 rounded-xl border border-white/10 bg-[#090D16] p-2.5">
+              <div className="flex items-end gap-2">
+                <label className="flex-1 space-y-1">
+                  <span className="block text-[11px] text-slate-400">
+                    Weight ({exercise.loadMode === 'db_per_hand' ? 'kg / hand' : exercise.loadMode === 'bw_tiered' ? '-kg assisted / 0 BW / +kg' : 'kg total'})
+                  </span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Weight input kg"
+                    value={weightInput}
+                    onChange={(e) => setWeightInput(e.target.value)}
+                    placeholder="0.00"
+                    className="min-h-[44px] w-full rounded-xl border border-white/15 bg-[#111827] px-3 font-mono text-base font-bold text-slate-100 tabular-nums"
+                  />
+                </label>
+
+                <label className="w-20 space-y-1">
+                  <span className="block text-[11px] text-slate-400">Reps</span>
+                  <input
+                    type="number"
+                    min={1}
+                    aria-label="Target reps"
+                    value={manualReps}
+                    onChange={(e) => setManualReps(Math.max(1, Number(e.target.value) || 1))}
+                    className="min-h-[44px] w-full rounded-xl border border-white/15 bg-[#111827] text-center font-mono text-base font-bold text-slate-100 tabular-nums"
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleSaveCurrentWeight}
+                  title="Save current weight to quick-pick chips"
+                  aria-label="Save weight"
+                  className="flex h-[44px] items-center gap-1 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3 text-xs font-semibold text-amber-300 hover:bg-amber-500/25"
+                >
+                  <BookmarkPlus className="h-4 w-4" />
+                  <span className="hidden sm:inline">Save</span>
+                </button>
+              </div>
+
+              {/* Saved Weight Chips */}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setWeightInput('0.00')}
+                  className={`min-h-[34px] rounded-lg border px-2.5 font-mono text-xs tabular-nums ${
+                    weightInput === '0.00'
+                      ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                      : 'border-white/10 bg-[#111827] text-slate-300'
+                  }`}
+                >
+                  BW
+                </button>
+                {state.savedWeightsKg.map((w) => {
+                  const formatted = w.toFixed(2);
+                  return (
+                    <span key={formatted} className="inline-flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => setWeightInput(formatted)}
+                        className={`min-h-[34px] rounded-lg border px-2.5 font-mono text-xs tabular-nums ${
+                          weightInput === formatted
+                            ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                            : 'border-white/10 bg-[#111827] text-slate-300'
+                        }`}
+                      >
+                        {formatted} kg
+                      </button>
+                      {manageWeights && (
+                        <button
+                          type="button"
+                          aria-label={`Remove saved weight ${formatted}`}
+                          onClick={() => deleteQuickWeight(w)}
+                          className="ml-0.5 rounded bg-rose-500/20 p-1 text-rose-300"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      )}
+                    </span>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setManageWeights((m) => !m)}
+                  className="ml-auto text-[11px] text-slate-400 underline hover:text-slate-200"
+                >
+                  {manageWeights ? 'Done' : 'Edit chips'}
+                </button>
+              </div>
+
+              <div className="flex items-center justify-between pt-1 text-[11px] text-slate-400">
+                <span className="font-mono tabular-nums">
+                  {(() => {
+                    const p = parseDecimalWeight(weightInput, exercise.loadMode);
+                    return p.ok ? formatWeightKg(p.valueKg, exercise.loadMode) : p.error;
+                  })()}
+                </span>
+                <button
+                  type="button"
+                  onClick={handleQuickManualLog}
+                  disabled={isSetRunning}
+                  className="rounded-lg bg-[#1E293B] px-3 py-1.5 font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-40"
+                >
+                  Quick Manual Log
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {!focusMode && (
+            <WorkoutTimerBar
+              defaultRestSeconds={exercise.defaultRestSec || state.settings.defaultRestSeconds}
+              voiceCuesEnabled={state.settings.voiceCuesEnabled}
+              externalRestTrigger={restTrigger}
+              onRunningChange={(running) => setGuardFlag({ isTimerRunning: running })}
+            />
+          )}
+        </section>
+
+        {/* BOTTOM / RIGHT PANEL: Live Camera, Worker MediaPipe Pose & Composited Vault Rec */}
+        <section className="flex flex-col rounded-2xl border border-white/10 bg-[#111827] p-3">
+          {/* Camera Controls Header */}
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleToggleCamera()}
+                className={`flex min-h-[40px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold ${
+                  cameraActive
+                    ? 'border border-rose-500/40 bg-rose-500/15 text-rose-200'
+                    : 'bg-amber-500 text-[#090D16]'
+                }`}
+              >
+                {cameraActive ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
+                {cameraActive ? 'Stop Cam' : 'Start Camera'}
+              </button>
+
+              {cameraActive && (
+                <button
+                  type="button"
+                  onClick={() => void handleToggleCamera(facingMode === 'user' ? 'environment' : 'user')}
+                  aria-label="Switch front and rear camera"
+                  className="flex min-h-[40px] items-center gap-1 rounded-xl border border-white/15 bg-[#1E293B] px-2.5 text-xs text-slate-200"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  {facingMode === 'user' ? 'Front' : 'Rear'}
+                </button>
+              )}
+            </div>
+
+            <div className="flex rounded-lg border border-white/10 bg-[#090D16] p-0.5 text-[11px]">
+              <button
+                type="button"
+                disabled={isSetRunning}
+                onClick={() => setCameraMode('mirror')}
+                className={`rounded-md px-2.5 py-1 font-semibold ${
+                  cameraMode === 'mirror' ? 'bg-[#1E293B] text-white' : 'text-slate-400'
+                }`}
+              >
+                Live Mirror (0 MB)
+              </button>
+              <button
+                type="button"
+                disabled={isSetRunning}
+                onClick={() => setCameraMode('vault_rec')}
+                className={`flex items-center gap-1 rounded-md px-2.5 py-1 font-semibold ${
+                  cameraMode === 'vault_rec' ? 'bg-rose-500/25 text-rose-200' : 'text-slate-400'
+                }`}
+              >
+                <Video className="h-3 w-3" />
+                Vault Rec
+              </button>
+            </div>
+          </div>
+
+          {/* Camera Viewport */}
+          <div
+            className={`relative overflow-hidden rounded-xl border border-white/10 bg-[#090D16] ${
+              focusMode ? 'min-h-[58vh]' : 'min-h-[260px] flex-1'
+            }`}
+          >
+            <video ref={videoRef} className="hidden" playsInline muted />
+            <canvas ref={canvasRef} className="h-full w-full object-cover" />
+
+            {!cameraActive && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center">
+                <Camera className="mb-2 h-8 w-8 text-slate-500" />
+                <p className="text-sm font-semibold text-slate-200">On-Device Squat Pose Coach</p>
+                <p className="mt-1 max-w-xs text-xs text-slate-400">
+                  Start camera for offline skeleton tracking ({exercise.cameraAngleHint}), or use Quick Manual Log anytime without camera.
+                </p>
+                {cameraError && (
+                  <p className="mt-3 rounded-lg border border-rose-500/35 bg-rose-500/15 px-3 py-2 text-xs text-rose-200">
+                    {cameraError}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Walk-Back Countdown Overlay */}
+            {walkBackSec !== null && (
+              <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/65 backdrop-blur-xs">
+                <span className="text-xs font-bold uppercase tracking-widest text-amber-300">
+                  Step Back Into Side View
+                </span>
+                <span className="font-mono text-7xl font-black text-white tabular-nums">
+                  {walkBackSec}
+                </span>
+              </div>
+            )}
+
+            {/* Giant Distance-Readable HUD Overlay in Focus Mode */}
+            {cameraActive && focusMode && (
+              <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex items-end justify-between">
+                <div className="rounded-xl border border-white/15 bg-black/75 px-3 py-2 backdrop-blur-sm">
+                  <span className="block text-[10px] uppercase text-slate-400">Reps</span>
+                  <span className="font-mono text-4xl font-black text-emerald-400 tabular-nums">
+                    {liveHud.repCount}
+                  </span>
+                </div>
+                <div className="rounded-xl border border-white/15 bg-black/75 px-3 py-2 text-right backdrop-blur-sm">
+                  <span className="block text-[10px] uppercase text-slate-400">Knee / Lean</span>
+                  <span className="font-mono text-xl font-bold text-slate-100 tabular-nums">
+                    {liveHud.kneeAngleDeg ?? '--'}° / {liveHud.torsoLeanDeg ?? '--'}°
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Model Status & Live Tracking Message */}
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+            <span className={liveHud.trackingOk ? 'text-emerald-300' : 'text-amber-300'}>
+              {cameraActive ? liveHud.statusMessage : 'Local MediaPipe assets bundled offline'}
+            </span>
+            <span className="font-mono">
+              AI: {poseStatus.modelState}
+              {poseStatus.workerMode !== 'none' ? ` (${poseStatus.workerMode}/${poseStatus.delegate ?? 'CPU'})` : ''}
+            </span>
+          </div>
+
+          {/* Unified Start Set / Finish Set CTA */}
+          <div className="mt-2.5 flex gap-2">
+            {!isSetRunning && walkBackSec === null ? (
+              <button
+                type="button"
+                onClick={handleStartSet}
+                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-bold text-[#090D16] hover:bg-emerald-400"
+              >
+                <Play className="h-4 w-4" />
+                Start Set {cameraMode === 'vault_rec' && cameraActive ? '(+ Vault Rec)' : ''}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  if (walkBackSec !== null) {
+                    setWalkBackTimer(null);
+                  } else {
+                    void handleFinishSet();
+                  }
+                }}
+                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 text-sm font-bold text-white hover:bg-rose-400"
+              >
+                <Square className="h-4 w-4" />
+                {walkBackSec !== null ? 'Cancel Countdown' : 'Finish Set & Review'}
+              </button>
+            )}
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

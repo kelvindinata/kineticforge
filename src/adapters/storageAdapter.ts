@@ -1,0 +1,268 @@
+import {
+  SCHEMA_VERSION,
+  type AppSettings,
+  type AppState,
+  type ArchetypeId,
+  type BackupEnvelope,
+  type BackupPreview,
+  type PerformanceMode,
+  type WorkoutSetLog,
+} from '../types/domain';
+
+export const STORAGE_KEY = 'kineticforge_state_v1';
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const SETS_REMINDER_THRESHOLD = 10;
+
+const VALID_ARCHETYPES: ArchetypeId[] = ['iron_vanguard', 'all_rounder', 'court_striker'];
+const VALID_PERF_MODES: PerformanceMode[] = ['smooth_15', 'battery_10', 'mirror_only'];
+
+export function createDefaultSettings(): AppSettings {
+  return {
+    archetype: 'iron_vanguard',
+    voiceCuesEnabled: true,
+    walkBackSeconds: 5,
+    defaultRestSeconds: 90,
+    performanceMode: 'smooth_15',
+  };
+}
+
+export function createDefaultState(): AppState {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    settings: createDefaultSettings(),
+    savedWeightsKg: [2, 5, 10, 15, 20],
+    lastUsedWeightsKg: {},
+    workoutLogs: [],
+    lastBackupAtIso: null,
+    setsSinceBackup: 0,
+  };
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function validateWorkoutSetLog(item: unknown): item is WorkoutSetLog {
+  if (!isPlainObject(item)) return false;
+  return (
+    typeof item.id === 'string' &&
+    typeof item.clientToken === 'string' &&
+    typeof item.timestampIso === 'string' &&
+    typeof item.dateKey === 'string' &&
+    typeof item.exerciseId === 'string' &&
+    (item.loadMode === 'db_per_hand' || item.loadMode === 'bb_total' || item.loadMode === 'bw_tiered') &&
+    typeof item.enteredWeightKg === 'number' &&
+    Number.isFinite(item.enteredWeightKg) &&
+    typeof item.reps === 'number' &&
+    Number.isFinite(item.reps) &&
+    typeof item.volumeKg === 'number' &&
+    Number.isFinite(item.volumeKg)
+  );
+}
+
+function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'State payload must be a JSON object.' };
+  }
+  const version = raw.schemaVersion;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+    return { ok: false, error: 'Missing or invalid schemaVersion.' };
+  }
+  if (version > SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: `Backup schemaVersion ${version} is newer than this app supports (v${SCHEMA_VERSION}).`,
+    };
+  }
+  if (!Array.isArray(raw.workoutLogs) || !raw.workoutLogs.every(validateWorkoutSetLog)) {
+    return { ok: false, error: 'Invalid workoutLogs array in state.' };
+  }
+  if (
+    !Array.isArray(raw.savedWeightsKg) ||
+    !raw.savedWeightsKg.every((n) => typeof n === 'number' && Number.isFinite(n))
+  ) {
+    return { ok: false, error: 'Invalid savedWeightsKg array in state.' };
+  }
+  const defaults = createDefaultSettings();
+  const rawSettings = isPlainObject(raw.settings) ? raw.settings : {};
+  const settings: AppSettings = {
+    archetype: VALID_ARCHETYPES.includes(rawSettings.archetype as ArchetypeId)
+      ? (rawSettings.archetype as ArchetypeId)
+      : defaults.archetype,
+    voiceCuesEnabled:
+      typeof rawSettings.voiceCuesEnabled === 'boolean'
+        ? rawSettings.voiceCuesEnabled
+        : defaults.voiceCuesEnabled,
+    walkBackSeconds:
+      typeof rawSettings.walkBackSeconds === 'number' && rawSettings.walkBackSeconds >= 0
+        ? rawSettings.walkBackSeconds
+        : defaults.walkBackSeconds,
+    defaultRestSeconds:
+      typeof rawSettings.defaultRestSeconds === 'number' && rawSettings.defaultRestSeconds >= 10
+        ? rawSettings.defaultRestSeconds
+        : defaults.defaultRestSeconds,
+    performanceMode: VALID_PERF_MODES.includes(rawSettings.performanceMode as PerformanceMode)
+      ? (rawSettings.performanceMode as PerformanceMode)
+      : defaults.performanceMode,
+  };
+
+  const lastUsedWeightsKg: Record<string, number> = {};
+  if (isPlainObject(raw.lastUsedWeightsKg)) {
+    for (const [k, v] of Object.entries(raw.lastUsedWeightsKg)) {
+      if (typeof v === 'number' && Number.isFinite(v)) {
+        lastUsedWeightsKg[k] = v;
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    state: {
+      schemaVersion: SCHEMA_VERSION,
+      settings,
+      savedWeightsKg: raw.savedWeightsKg,
+      lastUsedWeightsKg,
+      workoutLogs: raw.workoutLogs,
+      lastBackupAtIso: typeof raw.lastBackupAtIso === 'string' ? raw.lastBackupAtIso : null,
+      setsSinceBackup:
+        typeof raw.setsSinceBackup === 'number' && Number.isFinite(raw.setsSinceBackup) && raw.setsSinceBackup >= 0
+          ? raw.setsSinceBackup
+          : 0,
+    },
+  };
+}
+
+function resolveStorage(storage?: Storage): Storage | null {
+  if (storage) return storage;
+  if (typeof window !== 'undefined' && window.localStorage) {
+    return window.localStorage;
+  }
+  return null;
+}
+
+export interface LoadStateResult {
+  state: AppState;
+  recoveredFromCorruptData: boolean;
+  corruptRawSnapshot: string | null;
+}
+
+export function loadState(storage?: Storage): LoadStateResult {
+  const store = resolveStorage(storage);
+  if (!store) {
+    return { state: createDefaultState(), recoveredFromCorruptData: false, corruptRawSnapshot: null };
+  }
+  let raw: string | null = null;
+  try {
+    raw = store.getItem(STORAGE_KEY);
+  } catch {
+    return { state: createDefaultState(), recoveredFromCorruptData: false, corruptRawSnapshot: null };
+  }
+  if (!raw) {
+    return { state: createDefaultState(), recoveredFromCorruptData: false, corruptRawSnapshot: null };
+  }
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const validated = validateAppState(parsed);
+    if (validated.ok) {
+      return { state: validated.state, recoveredFromCorruptData: false, corruptRawSnapshot: null };
+    }
+    return { state: createDefaultState(), recoveredFromCorruptData: true, corruptRawSnapshot: raw };
+  } catch {
+    // Preserve original raw data in storage without overwriting it automatically
+    return { state: createDefaultState(), recoveredFromCorruptData: true, corruptRawSnapshot: raw };
+  }
+}
+
+export function saveState(
+  state: AppState,
+  storage?: Storage,
+): { ok: true } | { ok: false; error: string } {
+  const store = resolveStorage(storage);
+  if (!store) {
+    return { ok: false, error: 'Local storage is unavailable in this browser environment.' };
+  }
+  try {
+    store.setItem(STORAGE_KEY, JSON.stringify(state));
+    return { ok: true };
+  } catch (err) {
+    const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    return { ok: false, error: message };
+  }
+}
+
+export function createBackupJson(state: AppState, nowIso = new Date().toISOString()): string {
+  const envelope: BackupEnvelope = {
+    app: 'KineticForge',
+    schemaVersion: SCHEMA_VERSION,
+    exportedAtIso: nowIso,
+    excludesVideos: true,
+    state,
+  };
+  return JSON.stringify(envelope, null, 2);
+}
+
+export function parseAndValidateBackup(
+  rawJson: string,
+): { ok: true; state: AppState; preview: BackupPreview } | { ok: false; error: string } {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    return { ok: false, error: 'File is not valid JSON.' };
+  }
+
+  if (!isPlainObject(parsed)) {
+    return { ok: false, error: 'Backup root must be a JSON object.' };
+  }
+  if (parsed.app !== 'KineticForge') {
+    return { ok: false, error: 'This JSON file is not a KineticForge backup.' };
+  }
+  if (typeof parsed.schemaVersion !== 'number' || parsed.schemaVersion > SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: `Unsupported backup schema version (${String(parsed.schemaVersion)}).`,
+    };
+  }
+  const validatedState = validateAppState(parsed.state);
+  if (!validatedState.ok) {
+    return { ok: false, error: validatedState.error };
+  }
+
+  const exportedAtIso =
+    typeof parsed.exportedAtIso === 'string' ? parsed.exportedAtIso : new Date().toISOString();
+
+  return {
+    ok: true,
+    state: validatedState.state,
+    preview: {
+      exportedAtIso,
+      schemaVersion: parsed.schemaVersion,
+      workoutLogCount: validatedState.state.workoutLogs.length,
+      savedWeightCount: validatedState.state.savedWeightsKg.length,
+      excludesVideos: true,
+    },
+  };
+}
+
+export function shouldShowBackupReminder(
+  state: AppState,
+  nowMs = Date.now(),
+): { show: boolean; reason: string | null } {
+  if (state.setsSinceBackup >= SETS_REMINDER_THRESHOLD) {
+    return {
+      show: true,
+      reason: `${state.setsSinceBackup} sets logged since your last JSON backup.`,
+    };
+  }
+  if (state.workoutLogs.length === 0) {
+    return { show: false, reason: null };
+  }
+  if (!state.lastBackupAtIso) {
+    return { show: true, reason: 'You have workout logs with no JSON backup exported yet.' };
+  }
+  const lastMs = Date.parse(state.lastBackupAtIso);
+  if (!Number.isFinite(lastMs) || nowMs - lastMs >= SEVEN_DAYS_MS) {
+    return { show: true, reason: 'More than 7 days since your last JSON backup.' };
+  }
+  return { show: false, reason: null };
+}

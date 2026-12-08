@@ -1,3 +1,4 @@
+import { createDefaultPlanState } from '../engines/planEngine';
 import {
   SCHEMA_VERSION,
   type AppSettings,
@@ -5,10 +6,14 @@ import {
   type ArchetypeId,
   type BackupEnvelope,
   type BackupPreview,
+  type MealsState,
   type PerformanceMode,
+  type PlanState,
   type VoiceCoachMode,
   type VoiceLanguage,
+  type VoiceTone,
   type WorkoutSetLog,
+  type ZeppState,
 } from '../types/domain';
 
 export const STORAGE_KEY = 'kineticforge_state_v1';
@@ -19,6 +24,7 @@ const VALID_ARCHETYPES: ArchetypeId[] = ['iron_vanguard', 'all_rounder', 'court_
 const VALID_PERF_MODES: PerformanceMode[] = ['smooth_15', 'battery_10', 'mirror_only'];
 const VALID_VOICE_MODES: VoiceCoachMode[] = ['off', 'essential', 'full'];
 const VALID_VOICE_LANGS: VoiceLanguage[] = ['en-US', 'id-ID'];
+const VALID_VOICE_TONES: VoiceTone[] = ['upbeat', 'calm'];
 
 export function createDefaultSettings(): AppSettings {
   return {
@@ -26,12 +32,47 @@ export function createDefaultSettings(): AppSettings {
     voiceCuesEnabled: true,
     voiceCoachMode: 'essential',
     voiceLanguage: 'en-US',
+    voiceTone: 'upbeat',
     voiceUri: null,
     voiceRate: 1.0,
     voiceRepCountingEnabled: true,
     walkBackSeconds: 5,
     defaultRestSeconds: 90,
     performanceMode: 'smooth_15',
+  };
+}
+
+export function createDefaultMealsState(): MealsState {
+  return {
+    goal: 'recomp',
+    activityMultiplier: 1.4,
+    physioAge: null,
+    physioSex: null,
+    manualTargets: null,
+    customFoods: [],
+    presets: [
+      {
+        id: 'preset_taichan_nasi_merah',
+        name: '10 Tusuk Sate Taichan + Nasi Merah',
+        rawText: '10 tusuk sate taichan + 1 porsi nasi merah',
+        macros: { calories: 475, proteinG: 56, carbsG: 41.4, fatG: 8.5 },
+      },
+      {
+        id: 'preset_whey_pisang',
+        name: 'Post-Workout Whey + Pisang',
+        rawText: '1 scoop whey + 1 buah pisang',
+        macros: { calories: 215, proteinG: 25.2, carbsG: 27.5, fatG: 1.5 },
+      },
+    ],
+    logs: [],
+  };
+}
+
+export function createDefaultZeppState(): ZeppState {
+  return {
+    heightCm: null,
+    baselineEntryId: null,
+    entries: [],
   };
 }
 
@@ -42,6 +83,9 @@ export function createDefaultState(): AppState {
     savedWeightsKg: [2, 5, 10, 15, 20],
     lastUsedWeightsKg: {},
     workoutLogs: [],
+    plan: createDefaultPlanState(),
+    meals: createDefaultMealsState(),
+    zepp: createDefaultZeppState(),
     lastBackupAtIso: null,
     setsSinceBackup: 0,
   };
@@ -97,6 +141,75 @@ function validateWorkoutSetLog(item: unknown): item is WorkoutSetLog {
   );
 }
 
+function hydratePlanState(raw: unknown): PlanState {
+  const def = createDefaultPlanState();
+  if (!isPlainObject(raw)) return def;
+  const cap = raw.sessionMinutesCap;
+  return {
+    selectedSplitId: typeof raw.selectedSplitId === 'string' ? raw.selectedSplitId : def.selectedSplitId,
+    difficultyLevel:
+      raw.difficultyLevel === 'beginner' ||
+      raw.difficultyLevel === 'intermediate' ||
+      raw.difficultyLevel === 'expert'
+        ? raw.difficultyLevel
+        : def.difficultyLevel,
+    ownedToolIds: Array.isArray(raw.ownedToolIds)
+      ? raw.ownedToolIds.filter((x): x is string => typeof x === 'string')
+      : def.ownedToolIds,
+    customTools: Array.isArray(raw.customTools) ? (raw.customTools as PlanState['customTools']) : [],
+    customExercises: Array.isArray(raw.customExercises)
+      ? (raw.customExercises as PlanState['customExercises'])
+      : [],
+    sessionMinutesCap: cap === 20 || cap === 35 || cap === 45 || cap === 60 ? cap : def.sessionMinutesCap,
+    maxHomeWeightKg:
+      typeof raw.maxHomeWeightKg === 'number' && Number.isFinite(raw.maxHomeWeightKg) && raw.maxHomeWeightKg > 0
+        ? raw.maxHomeWeightKg
+        : null,
+    excludedExerciseIds: Array.isArray(raw.excludedExerciseIds)
+      ? raw.excludedExerciseIds.filter((x): x is string => typeof x === 'string')
+      : [],
+    dateOverrides: isPlainObject(raw.dateOverrides)
+      ? (raw.dateOverrides as PlanState['dateOverrides'])
+      : {},
+  };
+}
+
+function hydrateMealsState(raw: unknown): MealsState {
+  const def = createDefaultMealsState();
+  if (!isPlainObject(raw)) return def;
+  return {
+    goal: raw.goal === 'cut' || raw.goal === 'recomp' || raw.goal === 'bulk' ? raw.goal : def.goal,
+    activityMultiplier:
+      typeof raw.activityMultiplier === 'number' && raw.activityMultiplier >= 1.1 && raw.activityMultiplier <= 2.2
+        ? raw.activityMultiplier
+        : def.activityMultiplier,
+    physioAge:
+      typeof raw.physioAge === 'number' && Number.isFinite(raw.physioAge) && raw.physioAge >= 12 && raw.physioAge <= 110
+        ? raw.physioAge
+        : null,
+    physioSex: raw.physioSex === 'male' || raw.physioSex === 'female' ? raw.physioSex : null,
+    manualTargets: isPlainObject(raw.manualTargets)
+      ? (raw.manualTargets as unknown as MealsState['manualTargets'])
+      : null,
+    customFoods: Array.isArray(raw.customFoods) ? (raw.customFoods as MealsState['customFoods']) : [],
+    presets: Array.isArray(raw.presets) ? (raw.presets as MealsState['presets']) : def.presets,
+    logs: Array.isArray(raw.logs) ? (raw.logs as MealsState['logs']) : [],
+  };
+}
+
+function hydrateZeppState(raw: unknown): ZeppState {
+  const def = createDefaultZeppState();
+  if (!isPlainObject(raw)) return def;
+  return {
+    heightCm:
+      typeof raw.heightCm === 'number' && Number.isFinite(raw.heightCm) && raw.heightCm >= 100
+        ? raw.heightCm
+        : null,
+    baselineEntryId: typeof raw.baselineEntryId === 'string' ? raw.baselineEntryId : null,
+    entries: Array.isArray(raw.entries) ? (raw.entries as ZeppState['entries']) : [],
+  };
+}
+
 function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: false; error: string } {
   if (!isPlainObject(raw)) {
     return { ok: false, error: 'State payload must be a JSON object.' };
@@ -120,10 +233,10 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
   ) {
     return { ok: false, error: 'Invalid savedWeightsKg array in state.' };
   }
+
   const defaults = createDefaultSettings();
   const rawSettings = isPlainObject(raw.settings) ? raw.settings : {};
 
-  // Migrate legacy voiceCuesEnabled -> voiceCoachMode when voiceCoachMode is absent
   let voiceCoachMode: VoiceCoachMode = defaults.voiceCoachMode;
   if (VALID_VOICE_MODES.includes(rawSettings.voiceCoachMode as VoiceCoachMode)) {
     voiceCoachMode = rawSettings.voiceCoachMode as VoiceCoachMode;
@@ -136,6 +249,10 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
   )
     ? (rawSettings.voiceLanguage as VoiceLanguage)
     : defaults.voiceLanguage;
+
+  const voiceTone: VoiceTone = VALID_VOICE_TONES.includes(rawSettings.voiceTone as VoiceTone)
+    ? (rawSettings.voiceTone as VoiceTone)
+    : defaults.voiceTone;
 
   const voiceRate =
     typeof rawSettings.voiceRate === 'number' &&
@@ -152,9 +269,11 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
     voiceCuesEnabled: voiceCoachMode !== 'off',
     voiceCoachMode,
     voiceLanguage,
-    voiceUri: typeof rawSettings.voiceUri === 'string' && rawSettings.voiceUri.trim() !== ''
-      ? rawSettings.voiceUri
-      : null,
+    voiceTone,
+    voiceUri:
+      typeof rawSettings.voiceUri === 'string' && rawSettings.voiceUri.trim() !== ''
+        ? rawSettings.voiceUri
+        : null,
     voiceRate,
     voiceRepCountingEnabled:
       typeof rawSettings.voiceRepCountingEnabled === 'boolean'
@@ -190,6 +309,9 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
       savedWeightsKg: raw.savedWeightsKg,
       lastUsedWeightsKg,
       workoutLogs: raw.workoutLogs,
+      plan: hydratePlanState(raw.plan),
+      meals: hydrateMealsState(raw.meals),
+      zepp: hydrateZeppState(raw.zepp),
       lastBackupAtIso: typeof raw.lastBackupAtIso === 'string' ? raw.lastBackupAtIso : null,
       setsSinceBackup:
         typeof raw.setsSinceBackup === 'number' && Number.isFinite(raw.setsSinceBackup) && raw.setsSinceBackup >= 0
@@ -235,7 +357,6 @@ export function loadState(storage?: Storage): LoadStateResult {
     }
     return { state: createDefaultState(), recoveredFromCorruptData: true, corruptRawSnapshot: raw };
   } catch {
-    // Preserve original raw data in storage without overwriting it automatically
     return { state: createDefaultState(), recoveredFromCorruptData: true, corruptRawSnapshot: raw };
   }
 }
@@ -306,6 +427,8 @@ export function parseAndValidateBackup(
       schemaVersion: parsed.schemaVersion,
       workoutLogCount: validatedState.state.workoutLogs.length,
       savedWeightCount: validatedState.state.savedWeightsKg.length,
+      mealLogCount: validatedState.state.meals.logs.length,
+      bodyMetricCount: validatedState.state.zepp.entries.length,
       excludesVideos: true,
     },
   };
@@ -321,11 +444,11 @@ export function shouldShowBackupReminder(
       reason: `${state.setsSinceBackup} sets logged since your last JSON backup.`,
     };
   }
-  if (state.workoutLogs.length === 0) {
+  if (state.workoutLogs.length === 0 && state.meals.logs.length === 0 && state.zepp.entries.length === 0) {
     return { show: false, reason: null };
   }
   if (!state.lastBackupAtIso) {
-    return { show: true, reason: 'You have workout logs with no JSON backup exported yet.' };
+    return { show: true, reason: 'You have tracked logs with no JSON backup exported yet.' };
   }
   const lastMs = Date.parse(state.lastBackupAtIso);
   if (!Number.isFinite(lastMs) || nowMs - lastMs >= SEVEN_DAYS_MS) {

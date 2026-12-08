@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#090D16"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <rect x="90" y="274" width="460" height="10" rx="5" fill="#1E293B"/>
+  <line x1="70" y1="286" x2="570" y2="286" stroke="#334155" stroke-width="3"/>
+  <!-- Alignment guide line -->
+  <line x1="150" y1="212" x2="475" y2="178" stroke="#10B981" stroke-width="2" stroke-dasharray="6 6" opacity="0.65"/>
+  <!-- Forearm Plank Start Silhouette -->
+  <circle cx="484" cy="176" r="19" fill="#E2E8F0"/>
+  <path d="M452 188 L330 202" stroke="#F59E0B" stroke-width="22" stroke-linecap="round"/>
+  <path d="M330 202 L238 226 L152 268" stroke="#38BDF8" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M452 192 L450 264 L495 264" stroke="#CBD5E1" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="452" cy="190" r="6" fill="#F43F5E"/>
+  <circle cx="330" cy="202" r="7" fill="#10B981"/>
+  <text x="150" y="148" fill="#10B981" font-family="system-ui, sans-serif" font-size="14" font-weight="600">STRAIGHT SHOULDER → HIP → ANKLE LINE</text>
+  <text x="390" y="314" fill="#F59E0B" font-family="system-ui, sans-serif" font-size="14" font-weight="600">ELBOWS UNDER SHOULDERS</text>
+</svg>

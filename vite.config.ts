@@ -25,7 +25,7 @@ export default defineConfig(({ mode }) => {
         injectRegister: 'auto',
         includeAssets: ['mediapipe/assets-manifest.json'],
         workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,png,wasm,task}'],
+          globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,wasm,task}'],
           maximumFileSizeToCacheInBytes: 25 * 1024 * 1024,
           cleanupOutdatedCaches: true,
         },

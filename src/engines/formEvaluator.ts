@@ -510,3 +510,355 @@ export function summarizeSquatSet(state: SquatTrackerState): FormAssessmentResul
     },
   };
 }
+
+// --- Unified Multi-Movement Form Evaluator (Milestone 2: Squat, Push-up, Hinge/RDL, Overhead Press) ---
+
+export type TrackedMovementKind = 'squat' | 'pushup' | 'hinge' | 'press';
+
+const LEFT_ELBOW = 13;
+const RIGHT_ELBOW = 14;
+const LEFT_WRIST = 15;
+const RIGHT_WRIST = 16;
+
+interface GenericRepRecord {
+  repIndex: number;
+  peakAngleDeg: number; // min elbow (pushup), min hip (hinge), max elbow (press)
+  secondaryDeg: number; // plank line deviation (pushup), min knee (hinge), symmetry diff (press)
+  lockoutDeg: number;
+  durationMs: number;
+  bottomPhaseReliable: boolean;
+}
+
+interface GenericActiveRep {
+  startMs: number;
+  enteredTargetZone: boolean;
+  peakAngleDeg: number;
+  secondaryWorstDeg: number;
+  validFrames: number;
+  unreliableFrames: number;
+  targetZoneValidFrames: number;
+  hadMissingInZone: boolean;
+  hadGap: boolean;
+}
+
+export interface GenericMovementTrackerState {
+  kind: 'pushup' | 'hinge' | 'press';
+  phase: RepPhase;
+  lastTimestampMs: number | null;
+  activeRep: GenericActiveRep | null;
+  completedReps: GenericRepRecord[];
+}
+
+export type MovementTrackerState =
+  | { kind: 'squat'; squat: SquatTrackerState }
+  | { kind: 'pushup' | 'hinge' | 'press'; generic: GenericMovementTrackerState };
+
+export function createMovementTrackerState(kind: TrackedMovementKind): MovementTrackerState {
+  if (kind === 'squat') {
+    return { kind: 'squat', squat: createSquatTrackerState() };
+  }
+  return {
+    kind,
+    generic: {
+      kind,
+      phase: 'ready',
+      lastTimestampMs: null,
+      activeRep: null,
+      completedReps: [],
+    },
+  };
+}
+
+function pickBestSideIndices(
+  landmarks: NormalizedLandmark[],
+  leftIds: number[],
+  rightIds: number[],
+): { ids: number[]; minVis: number } | null {
+  const maxIdx = Math.max(...leftIds, ...rightIds);
+  if (landmarks.length <= maxIdx) return null;
+  const lMin = Math.min(...leftIds.map((i) => vis(landmarks[i])));
+  const rMin = Math.min(...rightIds.map((i) => vis(landmarks[i])));
+  if (lMin >= rMin) return { ids: leftIds, minVis: lMin };
+  return { ids: rightIds, minVis: rMin };
+}
+
+export function evaluateMovementFrame(
+  state: MovementTrackerState,
+  landmarks: NormalizedLandmark[] | null,
+  dims: FrameDimensions,
+  timestampMs: number,
+): { nextState: MovementTrackerState; liveHud: LiveSquatHud; completedRep?: { repIndex: number; minKneeAngleDeg: number; maxTorsoLeanDeg: number; bottomPhaseReliable: boolean } } {
+  if (state.kind === 'squat') {
+    const res = evaluateSquatFrame(state.squat, landmarks, dims, timestampMs);
+    return {
+      nextState: { kind: 'squat', squat: res.nextState },
+      liveHud: res.liveHud,
+      completedRep: res.completedRep,
+    };
+  }
+
+  const g = state.generic;
+  const dtMs = g.lastTimestampMs !== null ? timestampMs - g.lastTimestampMs : 0;
+  const hadGap = g.lastTimestampMs !== null && dtMs > MAX_FRAME_GAP_MS;
+
+  const failFrame = (msg: string) => {
+    const nextActive = g.activeRep
+      ? {
+          ...g.activeRep,
+          unreliableFrames: g.activeRep.unreliableFrames + 1,
+          hadMissingInZone: g.activeRep.hadMissingInZone || g.phase === 'descending' || g.phase === 'bottom',
+          hadGap: g.activeRep.hadGap || hadGap,
+        }
+      : null;
+    const nextG: GenericMovementTrackerState = {
+      ...g,
+      lastTimestampMs: timestampMs,
+      activeRep: nextActive,
+    };
+    return {
+      nextState: { kind: g.kind, generic: nextG } as MovementTrackerState,
+      liveHud: {
+        phase: nextG.phase,
+        kneeAngleDeg: null,
+        torsoLeanDeg: null,
+        trackingOk: false,
+        statusMessage: msg,
+        repCount: nextG.completedReps.length,
+      },
+    };
+  };
+
+  if (!landmarks || dims.width <= 0 || dims.height <= 0) {
+    return failFrame('Step fully into frame');
+  }
+
+  let primaryDeg = 180;
+  let secondaryDeg = 0;
+
+  if (g.kind === 'pushup') {
+    const side = pickBestSideIndices(
+      landmarks,
+      [LEFT_SHOULDER, LEFT_ELBOW, LEFT_WRIST, LEFT_HIP, LEFT_ANKLE],
+      [RIGHT_SHOULDER, RIGHT_ELBOW, RIGHT_WRIST, RIGHT_HIP, RIGHT_ANKLE],
+    );
+    if (!side || side.minVis < MIN_VISIBILITY) {
+      return failFrame('Keep side profile (shoulder, elbow, wrist, hip & ankle) visible');
+    }
+    const [s, e, w, h, a] = side.ids.map((idx) => landmarks[idx]);
+    primaryDeg = computeJointAngleDeg(s, e, w, dims);
+    const bodyLineDeg = computeJointAngleDeg(s, h, a, dims);
+    secondaryDeg = Math.abs(180 - bodyLineDeg); // plank sag/pike deviation
+  } else if (g.kind === 'hinge') {
+    const side = pickBestSideIndices(
+      landmarks,
+      [LEFT_SHOULDER, LEFT_HIP, LEFT_KNEE, LEFT_ANKLE],
+      [RIGHT_SHOULDER, RIGHT_HIP, RIGHT_KNEE, RIGHT_ANKLE],
+    );
+    if (!side || side.minVis < MIN_VISIBILITY) {
+      return failFrame('Stand sideways so shoulder, hip, knee & ankle stay visible');
+    }
+    const [s, h, k, a] = side.ids.map((idx) => landmarks[idx]);
+    primaryDeg = computeJointAngleDeg(s, h, k, dims); // hip hinge angle
+    secondaryDeg = computeJointAngleDeg(h, k, a, dims); // knee stability angle (ideal 145..175)
+  } else {
+    // Overhead Press (Front / 45° View — bilateral elbows & symmetry)
+    const ids = [LEFT_SHOULDER, LEFT_ELBOW, LEFT_WRIST, RIGHT_SHOULDER, RIGHT_ELBOW, RIGHT_WRIST];
+    const minV = landmarks.length > RIGHT_WRIST ? Math.min(...ids.map((i) => vis(landmarks[i]))) : 0;
+    if (minV < MIN_VISIBILITY) {
+      return failFrame('Face front/45° so both shoulders, elbows & wrists stay visible');
+    }
+    const leftElbow = computeJointAngleDeg(landmarks[LEFT_SHOULDER], landmarks[LEFT_ELBOW], landmarks[LEFT_WRIST], dims);
+    const rightElbow = computeJointAngleDeg(landmarks[RIGHT_SHOULDER], landmarks[RIGHT_ELBOW], landmarks[RIGHT_WRIST], dims);
+    primaryDeg = (leftElbow + rightElbow) / 2;
+    secondaryDeg = Math.abs(leftElbow - rightElbow); // symmetry delta
+  }
+
+  let phase: RepPhase = g.phase;
+  let active = g.activeRep ? { ...g.activeRep, hadGap: g.activeRep.hadGap || hadGap } : null;
+  let completedReps = g.completedReps;
+  let completedOut: { repIndex: number; minKneeAngleDeg: number; maxTorsoLeanDeg: number; bottomPhaseReliable: boolean } | undefined;
+
+  const isPress = g.kind === 'press';
+  const entryTriggered = isPress ? primaryDeg > 110 : primaryDeg < 150;
+  const inPeakZone = isPress ? primaryDeg >= 152 : g.kind === 'pushup' ? primaryDeg <= 125 : primaryDeg <= 130;
+  const finishTriggered = isPress ? primaryDeg <= 98 : primaryDeg >= 158;
+
+  if (phase === 'ready') {
+    if (entryTriggered) {
+      phase = inPeakZone ? 'bottom' : 'descending';
+      active = {
+        startMs: timestampMs,
+        enteredTargetZone: inPeakZone,
+        peakAngleDeg: primaryDeg,
+        secondaryWorstDeg: g.kind === 'hinge' ? secondaryDeg : secondaryDeg,
+        validFrames: 1,
+        unreliableFrames: 0,
+        targetZoneValidFrames: inPeakZone ? 1 : 0,
+        hadMissingInZone: false,
+        hadGap: false,
+      };
+    }
+  } else if (active) {
+    active.validFrames += 1;
+    if (isPress) {
+      if (primaryDeg > active.peakAngleDeg) active.peakAngleDeg = primaryDeg;
+      if (secondaryDeg > active.secondaryWorstDeg) active.secondaryWorstDeg = secondaryDeg;
+    } else {
+      if (primaryDeg < active.peakAngleDeg) active.peakAngleDeg = primaryDeg;
+      if (g.kind === 'hinge') {
+        if (secondaryDeg < active.secondaryWorstDeg) active.secondaryWorstDeg = secondaryDeg;
+      } else if (secondaryDeg > active.secondaryWorstDeg) {
+        active.secondaryWorstDeg = secondaryDeg;
+      }
+    }
+
+    if (inPeakZone) {
+      active.enteredTargetZone = true;
+      active.targetZoneValidFrames += 1;
+      phase = 'bottom';
+    } else if (phase === 'bottom') {
+      phase = 'ascending';
+    }
+
+    if (finishTriggered) {
+      const durationMs = timestampMs - active.startMs;
+      if ((active.enteredTargetZone || active.hadMissingInZone) && durationMs >= MIN_REP_DURATION_MS) {
+        const total = active.validFrames + active.unreliableFrames;
+        const cov = total > 0 ? active.validFrames / total : 0;
+        const reliable =
+          active.enteredTargetZone &&
+          !active.hadMissingInZone &&
+          !active.hadGap &&
+          active.targetZoneValidFrames >= 2 &&
+          cov >= 0.75;
+
+        const repRec: GenericRepRecord = {
+          repIndex: completedReps.length + 1,
+          peakAngleDeg: Math.round(active.peakAngleDeg * 10) / 10,
+          secondaryDeg: Math.round(active.secondaryWorstDeg * 10) / 10,
+          lockoutDeg: Math.round(primaryDeg * 10) / 10,
+          durationMs,
+          bottomPhaseReliable: reliable,
+        };
+        completedReps = [...completedReps, repRec];
+        completedOut = {
+          repIndex: repRec.repIndex,
+          minKneeAngleDeg: repRec.peakAngleDeg,
+          maxTorsoLeanDeg: repRec.secondaryDeg,
+          bottomPhaseReliable: reliable,
+        };
+      }
+      phase = 'ready';
+      active = null;
+    }
+  }
+
+  const nextG: GenericMovementTrackerState = {
+    ...g,
+    phase,
+    lastTimestampMs: timestampMs,
+    activeRep: active,
+    completedReps,
+  };
+
+  return {
+    nextState: { kind: g.kind, generic: nextG },
+    liveHud: {
+      phase,
+      kneeAngleDeg: Math.round(primaryDeg),
+      torsoLeanDeg: Math.round(secondaryDeg),
+      trackingOk: true,
+      statusMessage:
+        g.kind === 'pushup'
+          ? `Elbow ${Math.round(primaryDeg)}° · Plank dev ${Math.round(secondaryDeg)}°`
+          : g.kind === 'hinge'
+            ? `Hip hinge ${Math.round(primaryDeg)}° · Knee ${Math.round(secondaryDeg)}°`
+            : `Press ${Math.round(primaryDeg)}° · Sym Δ${Math.round(secondaryDeg)}°`,
+      repCount: completedReps.length,
+    },
+    completedRep: completedOut,
+  };
+}
+
+export function summarizeMovementSet(state: MovementTrackerState): FormAssessmentResult {
+  if (state.kind === 'squat') {
+    return summarizeSquatSet(state.squat);
+  }
+  const g = state.generic;
+  const totalReps = g.completedReps.length;
+  const reliable = g.completedReps.filter((r) => r.bottomPhaseReliable);
+  const unreliable = totalReps - reliable.length;
+
+  if (reliable.length === 0) {
+    return {
+      status: 'unable_to_assess',
+      repsCounted: totalReps,
+      reason:
+        unreliable > 0
+          ? 'Tracking dropped out during the key phase of the movement.'
+          : 'No full, reliably tracked reps were detected.',
+      positioningTip:
+        g.kind === 'press'
+          ? 'Face front/45° with both arms visible from shoulder rack to full overhead lockout.'
+          : 'Stand 2–3m sideways in good lighting so all tracked joints stay visible throughout each rep.',
+    };
+  }
+
+  const avgPrimary =
+    Math.round((reliable.reduce((s, r) => s + r.peakAngleDeg, 0) / reliable.length) * 10) / 10;
+  const avgSecondary =
+    Math.round((reliable.reduce((s, r) => s + r.secondaryDeg, 0) / reliable.length) * 10) / 10;
+
+  let score = 85;
+  let praise = `Completed ${reliable.length} reliably tracked rep${reliable.length === 1 ? '' : 's'}.`;
+  let correction = 'Maintain smooth controlled tempo as load progresses.';
+
+  if (g.kind === 'pushup') {
+    const depthPts = avgPrimary <= 95 ? 55 : Math.max(0, Math.round(55 * ((130 - avgPrimary) / 35)));
+    const plankPts = avgSecondary <= 12 ? 45 : Math.max(0, Math.round(45 * ((32 - avgSecondary) / 20)));
+    score = Math.min(100, depthPts + plankPts);
+    praise = avgPrimary <= 95 ? `Crisp push-up depth (avg elbow ${avgPrimary}°).` : praise;
+    correction =
+      plankPts < 35
+        ? `2D plank-line estimate deviated ${avgSecondary}° — brace glutes & abs to prevent hip sag.`
+        : depthPts < 45
+          ? `Lower chest slightly deeper (avg elbow ${avgPrimary}°; target ≤ 95°).`
+          : 'Solid plank stability and full lockout — ready for harder progression or +reps.';
+  } else if (g.kind === 'hinge') {
+    const hingePts = avgPrimary <= 112 ? 55 : Math.max(0, Math.round(55 * ((140 - avgPrimary) / 28)));
+    const kneePts = avgSecondary >= 145 ? 45 : Math.max(0, Math.round(45 * ((avgSecondary - 115) / 30)));
+    score = Math.min(100, hingePts + kneePts);
+    praise = avgSecondary >= 145 ? `Clean hip hinge with steady soft knees (avg ${avgSecondary}°).` : praise;
+    correction =
+      kneePts < 35
+        ? `Knees bent to ${avgSecondary}° — keep shins more vertical so it stays a hip hinge, not a squat.`
+        : hingePts < 45
+          ? `Push hips slightly further back to deepen the hamstring stretch (avg hip ${avgPrimary}°).`
+          : 'Clean 2D hinge alignment and controlled lockout.';
+  } else {
+    const lockPts = avgPrimary >= 162 ? 60 : Math.max(0, Math.round(60 * ((avgPrimary - 130) / 32)));
+    const symPts = avgSecondary <= 10 ? 40 : Math.max(0, Math.round(40 * ((30 - avgSecondary) / 20)));
+    score = Math.min(100, lockPts + symPts);
+    praise = avgPrimary >= 162 ? `Full overhead lockout (avg elbow ${avgPrimary}°).` : praise;
+    correction =
+      symPts < 30
+        ? `Left/right elbow symmetry differed by ${avgSecondary}° — press both hands evenly.`
+        : lockPts < 48
+          ? `Extend fully overhead at the top (avg elbow ${avgPrimary}°; target ≥ 162°).`
+          : 'Balanced overhead symmetry and lockout — great set!';
+  }
+
+  return {
+    status: 'assessed',
+    score,
+    repsCounted: totalReps,
+    assessedReps: reliable.length,
+    unreliableReps: unreliable,
+    praise,
+    correction,
+    metricsSummary: {
+      avgDepthAngleDeg: avgPrimary,
+      avgTorsoLeanDeg: avgSecondary,
+    },
+  };
+}

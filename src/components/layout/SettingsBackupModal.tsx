@@ -13,6 +13,7 @@ import {
   buildVoiceScripts,
   isSpeechSupported,
   listAvailableVoices,
+  scoreVoiceNaturalness,
   selectBestVoice,
   subscribeVoicesChanged,
   voiceCoach,
@@ -28,6 +29,7 @@ import type {
   PerformanceMode,
   VoiceCoachMode,
   VoiceLanguage,
+  VoiceTone,
 } from '../../types/domain';
 
 interface SettingsBackupModalProps {
@@ -85,7 +87,7 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
   const handleTestVoice = () => {
     const cfg = voiceConfigFromSettings(state.settings);
     const effectiveCfg = cfg.mode === 'off' ? { ...cfg, mode: 'essential' as const } : cfg;
-    const scripts = buildVoiceScripts(effectiveCfg.language);
+    const scripts = buildVoiceScripts(effectiveCfg.language, effectiveCfg.tone);
     const chosen = selectBestVoice(voices, effectiveCfg.language, effectiveCfg.voiceUri);
     const outcome = voiceCoach.announce(
       {
@@ -319,6 +321,7 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
                 <li>• Exported: {new Date(importCandidate.preview.exportedAtIso).toLocaleString()}</li>
                 <li>• Workout sets: {importCandidate.preview.workoutLogCount}</li>
                 <li>• Saved weights: {importCandidate.preview.savedWeightCount}</li>
+                <li>• Meal logs: {importCandidate.preview.mealLogCount} · Weigh-ins: {importCandidate.preview.bodyMetricCount}</li>
                 <li>• Mode: Replace all current local data (videos untouched)</li>
               </ul>
               <div className="mt-3 flex gap-2">
@@ -404,6 +407,29 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
             </p>
           </div>
 
+          {/* Coaching Tone: Upbeat vs Calm */}
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            {(
+              [
+                { id: 'upbeat', label: 'Upbeat & Motivating' },
+                { id: 'calm', label: 'Calm & Concise' },
+              ] as Array<{ id: VoiceTone; label: string }>
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => updateSettings({ voiceTone: opt.id })}
+                className={`min-h-[40px] rounded-xl border font-semibold ${
+                  state.settings.voiceTone === opt.id
+                    ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                    : 'border-white/10 bg-[#111827] text-slate-300'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
           {/* Language & Rep Counting */}
           <div className="grid grid-cols-2 gap-3 text-xs">
             <label className="space-y-1">
@@ -450,7 +476,8 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
               <option value="">Auto (Prefer Local Voice)</option>
               {sortedVoices.map((v) => (
                 <option key={v.voiceURI} value={v.voiceURI}>
-                  {v.name} ({v.lang}) [{v.localService ? 'Local' : 'Online'}]
+                  {v.name} ({v.lang}) [{v.localService ? 'Local' : 'Online'}
+                  {scoreVoiceNaturalness(v) >= 25 ? ' · Natural' : ''}]
                 </option>
               ))}
             </select>
@@ -600,7 +627,7 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
             })}
           </div>
           <p className="mt-3 text-[11px] text-slate-500">
-            Milestone 1 Core Build — Calendar/Meals/Zepp (Milestone 2) and Evolving Hero RPG (Milestone 3) unlock after real-phone acceptance checks pass.
+            Milestone 2 Tracking Build — Cartoonish Male/Female Evolving Hero RPG & Bosses ship in Milestone 3 after device checks.
           </p>
         </section>
       </div>

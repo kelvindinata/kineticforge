@@ -1,14 +1,24 @@
 import { useState } from 'react';
-import { AlertTriangle, Dumbbell, HardDrive, History, Settings } from 'lucide-react';
+import {
+  AlertTriangle,
+  Calendar,
+  Dumbbell,
+  History,
+  Scale,
+  Utensils,
+} from 'lucide-react';
 import { SafeUpdateBanner } from './components/layout/SafeUpdateBanner';
 import { SettingsBackupModal } from './components/layout/SettingsBackupModal';
 import { TopHudBar } from './components/layout/TopHudBar';
 import { HistoryView } from './components/history/HistoryView';
+import { MealsView } from './components/meals/MealsView';
+import { PlanView } from './components/plan/PlanView';
 import { TrainArena } from './components/train/TrainArena';
 import { VaultDrawer } from './components/train/VaultDrawer';
+import { ZeppView } from './components/zepp/ZeppView';
 import { AppStoreProvider, useAppStore } from './state/useAppStore';
 
-type TabId = 'train' | 'history';
+type TabId = 'train' | 'plan' | 'meals' | 'zepp' | 'history';
 
 function KineticForgeShell() {
   const { corruptRecovery } = useAppStore();
@@ -37,7 +47,6 @@ function KineticForgeShell() {
       />
       <SafeUpdateBanner />
 
-      {/* C4: Prominent main-screen recovery banner so corrupt JSON is never hidden or silently overwritten */}
       {corruptRecovery.recovered && (
         <div
           role="alert"
@@ -75,56 +84,44 @@ function KineticForgeShell() {
         </div>
       )}
 
-      {/* C1: Keep TrainArena mounted across tab switches so active timers, camera & Vault recordings never die */}
+      {/* Keep TrainArena mounted across all tab switches so active timers, camera & Vault recordings never die */}
       <main className="flex-1">
         <div className={activeTab === 'train' ? '' : 'hidden'}>
           <TrainArena />
         </div>
+        {activeTab === 'plan' && <PlanView onLaunchTrain={() => setActiveTab('train')} />}
+        {activeTab === 'meals' && <MealsView />}
+        {activeTab === 'zepp' && <ZeppView />}
         {activeTab === 'history' && <HistoryView />}
       </main>
 
-      {/* Bottom Mobile Navigation (4 items, >=44px targets, safe-area padding) */}
+      {/* Bottom Mobile Navigation (5 tabs, >=44px targets, safe-area padding; Vault & Backup stay in TopHudBar) */}
       <nav
         aria-label="Primary Navigation"
         className="safe-bottom fixed bottom-0 left-0 right-0 z-30 border-t border-white/10 bg-[#090D16]/95 backdrop-blur-md"
       >
-        <div className="mx-auto grid max-w-5xl grid-cols-4 gap-1 px-2 pt-1.5">
-          <button
-            type="button"
-            onClick={() => setActiveTab('train')}
-            className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
-              activeTab === 'train' ? 'text-amber-400' : 'text-slate-400'
-            }`}
-          >
-            <Dumbbell className="mb-0.5 h-5 w-5" />
-            Train
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('history')}
-            className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
-              activeTab === 'history' ? 'text-amber-400' : 'text-slate-400'
-            }`}
-          >
-            <History className="mb-0.5 h-5 w-5" />
-            History
-          </button>
-          <button
-            type="button"
-            onClick={() => setVaultOpen(true)}
-            className="flex min-h-[48px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold text-slate-400 hover:text-cyan-300"
-          >
-            <HardDrive className="mb-0.5 h-5 w-5" />
-            Vault
-          </button>
-          <button
-            type="button"
-            onClick={() => setSettingsOpen(true)}
-            className="flex min-h-[48px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold text-slate-400 hover:text-slate-200"
-          >
-            <Settings className="mb-0.5 h-5 w-5" />
-            Backup
-          </button>
+        <div className="mx-auto grid max-w-5xl grid-cols-5 gap-1 px-1.5 pt-1.5">
+          {(
+            [
+              { id: 'train', label: 'Train', Icon: Dumbbell },
+              { id: 'plan', label: 'Plan', Icon: Calendar },
+              { id: 'meals', label: 'Meals', Icon: Utensils },
+              { id: 'zepp', label: 'Zepp', Icon: Scale },
+              { id: 'history', label: 'History', Icon: History },
+            ] as const
+          ).map(({ id, label, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActiveTab(id)}
+              className={`flex min-h-[48px] flex-col items-center justify-center rounded-xl text-[11px] font-semibold ${
+                activeTab === id ? 'text-amber-400' : 'text-slate-400'
+              }`}
+            >
+              <Icon className="mb-0.5 h-5 w-5" />
+              {label}
+            </button>
+          ))}
         </div>
       </nav>
 

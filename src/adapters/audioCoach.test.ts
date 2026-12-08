@@ -53,12 +53,17 @@ const fullEnConfig: VoiceCoachConfig = {
 };
 
 describe('Voice Coach (audioCoach)', () => {
-  it('prefers local TTS voices over network voices for the selected language, while respecting explicit voiceUri', () => {
+  it('prefers local natural voices over robotic legacy voices and network voices, while respecting explicit voiceUri', () => {
     const voices: VoiceDescriptor[] = [
+      { voiceURI: 'en-david', name: 'Microsoft David - English (United States)', lang: 'en-US', localService: true },
+      { voiceURI: 'en-aria', name: 'Microsoft Aria Natural - English (United States)', lang: 'en-US', localService: true },
       { voiceURI: 'id-net', name: 'Online ID', lang: 'id-ID', localService: false },
       { voiceURI: 'id-loc', name: 'Offline ID', lang: 'id-ID', localService: true },
-      { voiceURI: 'en-loc', name: 'Offline EN', lang: 'en-US', localService: true },
     ];
+
+    const autoEn = selectBestVoice(voices, 'en-US', null);
+    expect(autoEn.voice?.voiceURI).toBe('en-aria');
+    expect(autoEn.isLocal).toBe(true);
 
     const autoId = selectBestVoice(voices, 'id-ID', null);
     expect(autoId.voice?.voiceURI).toBe('id-loc');
@@ -313,7 +318,8 @@ describe('Voice Coach (audioCoach)', () => {
     const enScripts = buildVoiceScripts('en-US');
     expect(idScripts.countdownNumber(3)).toBe('Tiga');
     expect(enScripts.countdownNumber(3)).toBe('3');
-    expect(idScripts.repCount(5)).toBe('Repetisi 5');
+    expect(idScripts.repCount(5)).toMatch(/Repetisi 5.*Mantap/i);
+    expect(buildVoiceScripts('id-ID', 'calm').repCount(5)).toBe('Repetisi 5');
     expect(idScripts.restStart(90)).toMatch(/istirahat 90 detik/i);
     expect(idScripts.trackingGuidance('front_facing')).toMatch(/90 derajat|menyamping/i);
 

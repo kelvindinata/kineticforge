@@ -251,8 +251,8 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     window.localStorage.removeItem(STORAGE_KEY);
     render(<App />);
 
-    // Open Backup/Settings, switch to Full + Bahasa Indonesia + 1.15x speed, click Test Voice
-    fireEvent.click(screen.getByRole('button', { name: /^backup$/i }));
+    // Open Settings/Backup in TopHudBar, switch to Full + Bahasa Indonesia + 1.15x speed, click Test Voice
+    fireEvent.click(screen.getByRole('button', { name: /open settings and backup/i }));
     fireEvent.click(screen.getByRole('button', { name: /^full$/i }));
     fireEvent.change(screen.getByLabelText(/coach language/i), { target: { value: 'id-ID' } });
     fireEvent.change(screen.getByLabelText(/speech speed/i), { target: { value: '1.15' } });
@@ -264,12 +264,28 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     // Close settings and click Repeat Instructions -> Bahasa Indonesia caption appears on TrainArena
     fireEvent.click(screen.getByRole('button', { name: /close settings/i }));
     fireEvent.click(screen.getByRole('button', { name: /repeat instructions/i }));
-    expect(screen.getByTestId('voice-coach-caption').textContent).toMatch(/menyamping 90 derajat/i);
+    expect(screen.getByTestId('voice-coach-caption').textContent).toMatch(/dumbbell goblet squat/i);
+
+    // Verify Start Position photo renders by default on Train tab
+    expect(screen.getByAltText(/dumbbell goblet squat start position/i)).toBeTruthy();
 
     // Verify Voice Coach settings persisted to storage
     const saved = loadState(window.localStorage);
     expect(saved.state.settings.voiceCoachMode).toBe('full');
     expect(saved.state.settings.voiceLanguage).toBe('id-ID');
     expect(saved.state.settings.voiceRate).toBe(1.15);
+  });
+
+  it('Milestone 2 Plan -> Train Guided Queue: launching a day auto-populates Train with Exercise 1 and target sets', () => {
+    window.localStorage.removeItem(STORAGE_KEY);
+    render(<App />);
+
+    // Open Plan tab and pick Monday (guaranteed training day in default Upper/Lower split)
+    fireEvent.click(screen.getByRole('button', { name: /^plan$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /mon/i }));
+    fireEvent.click(screen.getByRole('button', { name: /start mon.*workout in train/i }));
+
+    // Guided daily workout queue banner should appear in Train with Exercise 1/4
+    expect(screen.getByTestId('active-queue-bar').textContent).toMatch(/exercise 1\//i);
   });
 });

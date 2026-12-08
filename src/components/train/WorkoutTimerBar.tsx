@@ -61,7 +61,7 @@ export function WorkoutTimerBar({
       setTab('rest');
       setRestDuration(externalRestTrigger.seconds);
       setTimerSynced(createCountdownTimer('rest', externalRestTrigger.seconds, Date.now()));
-      const scripts = buildVoiceScripts(voiceConfigRef.current.language);
+      const scripts = buildVoiceScripts(voiceConfigRef.current.language, voiceConfigRef.current.tone);
       voiceCoach.announce(
         {
           key: `rest_start:${externalRestTrigger.id}`,
@@ -100,7 +100,7 @@ export function WorkoutTimerBar({
 
       if (step.audioCue) {
         const cfg = voiceConfigRef.current;
-        const scripts = buildVoiceScripts(cfg.language);
+        const scripts = buildVoiceScripts(cfg.language, cfg.tone);
         playAudioCue(step.audioCue);
 
         if (step.audioCue === 'tick') {

@@ -25,7 +25,7 @@ import {
   togglePinVaultClip,
   type VaultClipSummary,
 } from '../adapters/vaultDB';
-import { getExerciseById } from '../data/exercises';
+import { getAllAvailableExercises, type ResolvedPlanExercise } from '../engines/planEngine';
 import {
   addSavedWeight,
   commitSetLog,
@@ -36,12 +36,20 @@ import {
   updateSetLog,
   type ExercisePRSummary,
 } from '../engines/workoutPlanner';
+import { mergeBodyMetrics } from '../engines/zeppImporter';
 import type {
   AppSettings,
   AppState,
   BackupPreview,
+  BodyMetricEntry,
+  FoodEntry,
   FormAssessmentResult,
+  MealLogEntry,
+  MealPreset,
+  MealsState,
+  PlanState,
   WorkoutSetLog,
+  ZeppState,
 } from '../types/domain';
 
 export interface PendingSetConfirmation {
@@ -53,6 +61,14 @@ export interface PendingSetConfirmation {
   vaultClipId?: string;
   vaultError?: string | null;
   saveError?: string | null;
+}
+
+export interface ActiveWorkoutQueue {
+  dateKey: string;
+  focusLabel: string;
+  items: ResolvedPlanExercise[];
+  currentIndex: number;
+  completedSetsByIndex: Record<number, number>;
 }
 
 export interface UpdateGuardState {
@@ -102,6 +118,22 @@ interface AppStoreContextValue {
   saveQuickWeight: (weightKg: number) => { ok: boolean; error?: string };
   deleteQuickWeight: (weightKg: number) => { ok: boolean; error?: string };
   updateSettings: (patch: Partial<AppSettings>) => { ok: boolean; error?: string };
+  updatePlan: (updater: (prev: PlanState) => PlanState) => { ok: boolean; error?: string };
+  updateMeals: (updater: (prev: MealsState) => MealsState) => { ok: boolean; error?: string };
+  addMealLog: (entry: Omit<MealLogEntry, 'id' | 'timestampIso'>) => { ok: boolean; error?: string };
+  deleteMealLog: (id: string) => { ok: boolean; error?: string };
+  addCustomFood: (food: FoodEntry) => { ok: boolean; error?: string };
+  addMealPreset: (preset: MealPreset) => { ok: boolean; error?: string };
+  deleteMealPreset: (id: string) => { ok: boolean; error?: string };
+  updateZepp: (updater: (prev: ZeppState) => ZeppState) => { ok: boolean; error?: string };
+  importBodyMetrics: (
+    entries: BodyMetricEntry[],
+    detectedHeightCm?: number | null,
+  ) => { ok: boolean; addedCount: number; duplicateCount: number; error?: string };
+  activeQueue: ActiveWorkoutQueue | null;
+  startWorkoutQueue: (queue: Omit<ActiveWorkoutQueue, 'currentIndex' | 'completedSetsByIndex'>) => void;
+  setQueueIndex: (index: number) => void;
+  clearWorkoutQueue: () => void;
   exportBackup: () => { json: string; filename: string; persistOk: boolean; error?: string };
   previewBackup: (rawJson: string) => { ok: true; state: AppState; preview: BackupPreview } | { ok: false; error: string };
   applyBackupReplace: (restoredState: AppState) => { ok: boolean; error?: string };
@@ -116,7 +148,7 @@ interface AppStoreContextValue {
 
 const AppStoreContext = createContext<AppStoreContextValue | null>(null);
 
-function todayDateKey(date = new Date()): string {
+export function todayDateKey(date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, '0');
   const d = String(date.getDate()).padStart(2, '0');
@@ -138,6 +170,7 @@ export function AppStoreProvider({
   const [state, setState] = useState<AppState>(() => initialLoadRef.current!.state);
   const [corruptDismissed, setCorruptDismissed] = useState(false);
   const [pendingSet, setPendingSet] = useState<PendingSetConfirmation | null>(null);
+  const [activeQueue, setActiveQueue] = useState<ActiveWorkoutQueue | null>(null);
   const [isSavingSet, setIsSavingSet] = useState(false);
   const savingLockRef = useRef(false);
   const committedTokensRef = useRef<Set<string>>(new Set());
@@ -169,7 +202,6 @@ export function AppStoreProvider({
   }, []);
 
   useEffect(() => {
-    // Cleanup expired unpinned clips on launch, then load list
     void cleanupExpiredClips()
       .catch(() => 0)
       .then(() => refreshVault());
@@ -242,7 +274,8 @@ export function AppStoreProvider({
       if (committedTokensRef.current.has(pendingSet.clientToken)) {
         return { ok: true, duplicateIgnored: true };
       }
-      const exercise = getExerciseById(pendingSet.exerciseId);
+      const allExercises = getAllAvailableExercises(state.plan);
+      const exercise = allExercises.find((e) => e.id === pendingSet.exerciseId);
       if (!exercise) {
         return { ok: false, error: 'Unknown exercise.' };
       }
@@ -290,7 +323,6 @@ export function AppStoreProvider({
 
         const persisted = persistNextState(nextState);
         if (!persisted.ok) {
-          // Retain pending set & show unsaved/retry error instead of reporting success
           const errMsg = `Could not save workout locally (${persisted.error}). Your set is still open — free storage or retry.`;
           setPendingSet((prev) => (prev ? { ...prev, saveError: errMsg } : prev));
           setBanner({ kind: 'error', text: errMsg });
@@ -299,6 +331,22 @@ export function AppStoreProvider({
 
         committedTokensRef.current.add(pendingSet.clientToken);
         setPendingSet(null);
+
+        // Advance active daily workout queue automatically if this set matches the active queue exercise
+        setActiveQueue((prev) => {
+          if (!prev) return prev;
+          const activeItem = prev.items[prev.currentIndex];
+          if (!activeItem || activeItem.exercise.id !== exercise.id) return prev;
+          const nextDone = (prev.completedSetsByIndex[prev.currentIndex] ?? 0) + 1;
+          const nextCompleted = { ...prev.completedSetsByIndex, [prev.currentIndex]: nextDone };
+          const shouldAdvance = nextDone >= activeItem.targetSets && prev.currentIndex < prev.items.length - 1;
+          return {
+            ...prev,
+            completedSetsByIndex: nextCompleted,
+            currentIndex: shouldAdvance ? prev.currentIndex + 1 : prev.currentIndex,
+          };
+        });
+
         setBanner(
           committed.isNewPR
             ? { kind: 'success', text: `${committed.prReason ?? 'New PR'} on ${exercise.name}!` }
@@ -322,7 +370,7 @@ export function AppStoreProvider({
     (setId: string, weightKg: number, reps: number) => {
       const existing = state.workoutLogs.find((l) => l.id === setId);
       if (!existing) return { ok: false, error: 'Set not found.' };
-      const exercise = getExerciseById(existing.exerciseId);
+      const exercise = getAllAvailableExercises(state.plan).find((e) => e.id === existing.exerciseId);
       if (!exercise) return { ok: false, error: 'Exercise not found.' };
       const nextLogs = updateSetLog(state.workoutLogs, setId, { enteredWeightKg: weightKg, reps }, exercise);
       const res = persistNextState({ ...state, workoutLogs: nextLogs });
@@ -381,6 +429,115 @@ export function AppStoreProvider({
     [state, persistNextState],
   );
 
+  const updatePlan = useCallback(
+    (updater: (prev: PlanState) => PlanState) => {
+      const nextPlan = updater(state.plan);
+      const res = persistNextState({ ...state, plan: nextPlan });
+      return res.ok ? { ok: true } : { ok: false, error: res.error };
+    },
+    [state, persistNextState],
+  );
+
+  const updateMeals = useCallback(
+    (updater: (prev: MealsState) => MealsState) => {
+      const nextMeals = updater(state.meals);
+      const res = persistNextState({ ...state, meals: nextMeals });
+      return res.ok ? { ok: true } : { ok: false, error: res.error };
+    },
+    [state, persistNextState],
+  );
+
+  const addMealLog = useCallback(
+    (entry: Omit<MealLogEntry, 'id' | 'timestampIso'>) => {
+      const now = new Date();
+      const full: MealLogEntry = {
+        ...entry,
+        id: `meal_${now.getTime()}_${Math.random().toString(36).slice(2, 6)}`,
+        timestampIso: now.toISOString(),
+      };
+      return updateMeals((prev) => ({ ...prev, logs: [full, ...prev.logs] }));
+    },
+    [updateMeals],
+  );
+
+  const deleteMealLog = useCallback(
+    (id: string) => updateMeals((prev) => ({ ...prev, logs: prev.logs.filter((l) => l.id !== id) })),
+    [updateMeals],
+  );
+
+  const addCustomFood = useCallback(
+    (food: FoodEntry) =>
+      updateMeals((prev) => ({
+        ...prev,
+        customFoods: [food, ...prev.customFoods.filter((f) => f.id !== food.id)],
+      })),
+    [updateMeals],
+  );
+
+  const addMealPreset = useCallback(
+    (preset: MealPreset) =>
+      updateMeals((prev) => ({
+        ...prev,
+        presets: [preset, ...prev.presets.filter((p) => p.id !== preset.id)],
+      })),
+    [updateMeals],
+  );
+
+  const deleteMealPreset = useCallback(
+    (id: string) => updateMeals((prev) => ({ ...prev, presets: prev.presets.filter((p) => p.id !== id) })),
+    [updateMeals],
+  );
+
+  const updateZepp = useCallback(
+    (updater: (prev: ZeppState) => ZeppState) => {
+      const nextZepp = updater(state.zepp);
+      const res = persistNextState({ ...state, zepp: nextZepp });
+      return res.ok ? { ok: true } : { ok: false, error: res.error };
+    },
+    [state, persistNextState],
+  );
+
+  const importBodyMetrics = useCallback(
+    (entries: BodyMetricEntry[], detectedHeightCm?: number | null) => {
+      const merged = mergeBodyMetrics(state.zepp.entries, entries);
+      const nextHeight = state.zepp.heightCm ?? detectedHeightCm ?? null;
+      const nextZepp: ZeppState = {
+        ...state.zepp,
+        heightCm: nextHeight,
+        entries: merged.entries,
+      };
+      const res = persistNextState({ ...state, zepp: nextZepp });
+      if (!res.ok) {
+        return { ok: false, addedCount: 0, duplicateCount: 0, error: res.error };
+      }
+      return { ok: true, addedCount: merged.addedCount, duplicateCount: merged.duplicateCount };
+    },
+    [state, persistNextState],
+  );
+
+  const startWorkoutQueue = useCallback(
+    (queue: Omit<ActiveWorkoutQueue, 'currentIndex' | 'completedSetsByIndex'>) => {
+      setActiveQueue({
+        ...queue,
+        currentIndex: 0,
+        completedSetsByIndex: {},
+      });
+    },
+    [],
+  );
+
+  const setQueueIndex = useCallback((index: number) => {
+    setActiveQueue((prev) => {
+      if (!prev) return prev;
+      const clamped = Math.max(0, Math.min(prev.items.length - 1, index));
+      return { ...prev, currentIndex: clamped };
+    });
+  }, []);
+
+  const clearWorkoutQueue = useCallback(() => {
+    setActiveQueue(null);
+  }, []);
+
   const exportBackup = useCallback(() => {
     const nowIso = new Date().toISOString();
     const updatedState: AppState = {
@@ -399,9 +556,7 @@ export function AppStoreProvider({
     };
   }, [state, persistNextState]);
 
-  const previewBackup = useCallback((rawJson: string) => {
-    return parseAndValidateBackup(rawJson);
-  }, []);
+  const previewBackup = useCallback((rawJson: string) => parseAndValidateBackup(rawJson), []);
 
   const applyBackupReplace = useCallback(
     (restoredState: AppState) => {
@@ -415,9 +570,10 @@ export function AppStoreProvider({
       if (!res.ok) return { ok: false, error: res.error };
       setCorruptDismissed(true);
       setPendingSet(null);
+      setActiveQueue(null);
       setBanner({
         kind: 'success',
-        text: `Restored ${restoredState.workoutLogs.length} workout sets from JSON backup.`,
+        text: `Restored ${restoredState.workoutLogs.length} sets, ${restoredState.meals.logs.length} meals, and ${restoredState.zepp.entries.length} weigh-ins.`,
       });
       return { ok: true };
     },
@@ -463,6 +619,19 @@ export function AppStoreProvider({
     saveQuickWeight,
     deleteQuickWeight,
     updateSettings,
+    updatePlan,
+    updateMeals,
+    addMealLog,
+    deleteMealLog,
+    addCustomFood,
+    addMealPreset,
+    deleteMealPreset,
+    updateZepp,
+    importBodyMetrics,
+    activeQueue,
+    startWorkoutQueue,
+    setQueueIndex,
+    clearWorkoutQueue,
     exportBackup,
     previewBackup,
     applyBackupReplace,

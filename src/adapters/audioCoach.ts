@@ -4,6 +4,7 @@ import type {
   FormAssessmentResult,
   VoiceCoachMode,
   VoiceLanguage,
+  VoiceTone,
 } from '../types/domain';
 
 export type BeepCueKind = TimerAudioCue | 'rep' | 'pr';
@@ -24,6 +25,7 @@ export type AnnouncementCategory =
 export interface VoiceCoachConfig {
   mode: VoiceCoachMode;
   language: VoiceLanguage;
+  tone?: VoiceTone;
   voiceUri: string | null;
   rate: number;
   repCountingEnabled: boolean;
@@ -40,6 +42,7 @@ export interface SpeechRequest {
   text: string;
   lang: VoiceLanguage;
   rate: number;
+  pitch: number;
   voice: VoiceDescriptor | null;
 }
 
@@ -154,6 +157,17 @@ export function playAudioCue(cue: BeepCueKind): void {
   }
 }
 
+export function scoreVoiceNaturalness(voice: VoiceDescriptor): number {
+  const n = `${voice.name} ${voice.voiceURI}`.toLowerCase();
+  let score = 0;
+  // Strongly prefer modern neural/natural/enhanced human-sounding voices over robotic legacy SAPI voices
+  if (/(natural|neural|enhanced|premium|wavenet|studio|chirp)/.test(n)) score += 40;
+  if (/(aria|jenny|guy|davis|samantha|ava|allison|gadis|ardi|damayanti|google)/.test(n)) score += 25;
+  if (/(zira|hazel|susan)/.test(n)) score += 10;
+  if (/(david|mark|george|espeak|robot|compact)/.test(n)) score -= 12;
+  return score;
+}
+
 export function selectBestVoice(
   voices: VoiceDescriptor[],
   language: VoiceLanguage,
@@ -163,43 +177,48 @@ export function selectBestVoice(
     return { voice: null, isLocal: false, isLanguageMatch: false };
   }
 
+  const targetLower = language.toLowerCase();
+  const targetPrefix = targetLower.slice(0, 2);
+
   if (preferredVoiceUri) {
     const exact = voices.find((v) => v.voiceURI === preferredVoiceUri);
     if (exact) {
-      const langPrefix = language.slice(0, 2).toLowerCase();
       return {
         voice: exact,
         isLocal: exact.localService,
-        isLanguageMatch: exact.lang.toLowerCase().startsWith(langPrefix),
+        isLanguageMatch: exact.lang.toLowerCase().startsWith(targetPrefix),
       };
     }
   }
 
-  const targetLower = language.toLowerCase();
-  const targetPrefix = targetLower.slice(0, 2);
+  // Prefer matching language + localService (offline readiness), then naturalness quality score
+  const ranked = [...voices].sort((a, b) => {
+    const aExact = a.lang.toLowerCase() === targetLower ? 1 : 0;
+    const bExact = b.lang.toLowerCase() === targetLower ? 1 : 0;
+    const aPref = a.lang.toLowerCase().startsWith(targetPrefix) ? 1 : 0;
+    const bPref = b.lang.toLowerCase().startsWith(targetPrefix) ? 1 : 0;
 
-  // Rank candidates: exact local > prefix local > exact remote > prefix remote > any local > first voice
-  const exactLocal = voices.find((v) => v.localService && v.lang.toLowerCase() === targetLower);
-  if (exactLocal) return { voice: exactLocal, isLocal: true, isLanguageMatch: true };
+    if (aPref !== bPref) return bPref - aPref;
+    if (a.localService !== b.localService) return a.localService ? -1 : 1;
+    const natDiff = scoreVoiceNaturalness(b) - scoreVoiceNaturalness(a);
+    if (natDiff !== 0) return natDiff;
+    if (aExact !== bExact) return bExact - aExact;
+    return a.name.localeCompare(b.name);
+  });
 
-  const prefixLocal = voices.find((v) => v.localService && v.lang.toLowerCase().startsWith(targetPrefix));
-  if (prefixLocal) return { voice: prefixLocal, isLocal: true, isLanguageMatch: true };
-
-  const exactRemote = voices.find((v) => v.lang.toLowerCase() === targetLower);
-  if (exactRemote) return { voice: exactRemote, isLocal: false, isLanguageMatch: true };
-
-  const prefixRemote = voices.find((v) => v.lang.toLowerCase().startsWith(targetPrefix));
-  if (prefixRemote) return { voice: prefixRemote, isLocal: false, isLanguageMatch: true };
-
-  const anyLocal = voices.find((v) => v.localService);
-  if (anyLocal) return { voice: anyLocal, isLocal: true, isLanguageMatch: false };
-
-  return { voice: voices[0], isLocal: voices[0].localService, isLanguageMatch: false };
+  const best = ranked[0];
+  return {
+    voice: best,
+    isLocal: best.localService,
+    isLanguageMatch: best.lang.toLowerCase().startsWith(targetPrefix),
+  };
 }
 
 export type TrackingGuidanceKind = 'front_facing' | 'occluded' | 'not_detected';
 
-export function buildVoiceScripts(language: VoiceLanguage) {
+export function buildVoiceScripts(language: VoiceLanguage, tone: VoiceTone = 'upbeat') {
+  const upbeat = tone === 'upbeat';
+
   if (language === 'id-ID') {
     const countWords: Record<number, string> = {
       1: 'Satu',
@@ -213,71 +232,97 @@ export function buildVoiceScripts(language: VoiceLanguage) {
     };
     return {
       countdownNumber: (sec: number) => countWords[sec] ?? String(sec),
-      startSet: () => 'Mulai set!',
-      repCount: (n: number) => `Repetisi ${n}`,
-      repDepthCue: () => 'Turunkan pinggul sedikit lebih rendah.',
-      repTorsoCue: () => 'Jaga dada tetap tegap saat naik.',
+      startSet: () => (upbeat ? 'Ayo gas! Mulai set sekarang!' : 'Mulai set!'),
+      repCount: (n: number) =>
+        upbeat && n > 0 && n % 5 === 0
+          ? `Repetisi ${n}! Mantap, terus dorong!`
+          : `Repetisi ${n}`,
+      repDepthCue: () =>
+        upbeat ? 'Bagus! Turunkan pinggul sedikit lagi!' : 'Turunkan pinggul sedikit lebih rendah.',
+      repTorsoCue: () =>
+        upbeat ? 'Dada tegap! Kamu kuat, dorong naik!' : 'Jaga dada tetap tegap saat naik.',
       repOcclusionCue: () => 'Tetap di dalam bingkai kamera.',
       trackingGuidance: (kind: TrackingGuidanceKind) => {
         if (kind === 'front_facing') {
-          return 'Putar badan 90 derajat menyamping agar squat dapat dinilai.';
+          return 'Putar badan 90 derajat menyamping agar gerakan dapat dinilai.';
         }
         if (kind === 'occluded') {
-          return 'Mundur sedikit agar bahu, pinggul, lutut, dan pergelangan kaki terlihat.';
+          return 'Mundur sedikit agar seluruh tubuh tetap terlihat di kamera.';
         }
         return 'Tubuh belum terdeteksi. Masuk penuh ke bingkai kamera.';
       },
-      restStart: (seconds: number) => `Istirahat ${seconds} detik.`,
-      restComplete: () => 'Istirahat selesai. Siap untuk set berikutnya.',
-      intervalWork: (round: number) => `Ronde ${round}. Mulai kerja!`,
-      intervalRest: () => 'Istirahat.',
-      intervalComplete: () => 'Interval selesai. Kerja bagus!',
+      restStart: (seconds: number) =>
+        upbeat
+          ? `Keren! Istirahat ${seconds} detik, atur napas!`
+          : `Istirahat ${seconds} detik.`,
+      restComplete: () =>
+        upbeat
+          ? 'Waktu istirahat selesai! Ayo hajar set berikutnya!'
+          : 'Istirahat selesai. Siap untuk set berikutnya.',
+      intervalWork: (round: number) =>
+        upbeat ? `Ronde ${round}! Ayo kerja maksimal!` : `Ronde ${round}. Mulai kerja!`,
+      intervalRest: () => (upbeat ? 'Istirahat sebentar, tarik napas!' : 'Istirahat.'),
+      intervalComplete: () =>
+        upbeat ? 'Interval selesai! Kerja luar biasa!' : 'Interval selesai. Kerja bagus!',
       formSummary: (assessment: FormAssessmentResult) => {
         if (assessment.status === 'unable_to_assess') {
           return `Bentuk gerakan tidak dapat dinilai. Posisikan ponsel menyamping dua sampai tiga meter agar seluruh tubuh tetap terlihat.`;
         }
+        const cheer = assessment.score >= 85 && upbeat ? 'Mantap banget! ' : '';
         const depthNote =
           assessment.metricsSummary.avgDepthAngleDeg > 105
             ? 'Turun sedikit lebih dalam di set berikutnya.'
             : assessment.metricsSummary.avgTorsoLeanDeg > 45
               ? 'Jaga dada lebih tegap di set berikutnya.'
               : 'Kedalaman dan kontrol sudah mantap.';
-        return `Skor teknik ${assessment.score} dari 100 untuk ${assessment.assessedReps} repetisi terukur. ${depthNote}`;
+        return `${cheer}Skor teknik ${assessment.score} dari 100 untuk ${assessment.assessedReps} repetisi terukur. ${depthNote}`;
       },
       testSample: () =>
-        'Halo! Ini suara pelatih KineticForge dalam Bahasa Indonesia. Siap untuk latihan kekuatan.',
+        upbeat
+          ? 'Halo juara! Ini pelatih suara KineticForge! Ayo siap bangun kekuatan hari ini!'
+          : 'Halo! Ini suara pelatih KineticForge dalam Bahasa Indonesia. Siap untuk latihan kekuatan.',
     };
   }
 
   return {
     countdownNumber: (sec: number) => String(sec),
-    startSet: () => 'Start set!',
-    repCount: (n: number) => `Rep ${n}`,
-    repDepthCue: () => 'Drop your hips slightly lower.',
-    repTorsoCue: () => 'Keep your chest tall out of the bottom.',
+    startSet: () => (upbeat ? "Let's go! Strong drive!" : 'Start set!'),
+    repCount: (n: number) =>
+      upbeat && n > 0 && n % 5 === 0 ? `Rep ${n}! Awesome pace, keep pushing!` : `Rep ${n}`,
+    repDepthCue: () =>
+      upbeat ? 'Almost there — drop your hips a touch lower!' : 'Drop your hips slightly lower.',
+    repTorsoCue: () =>
+      upbeat ? 'Chest tall! Own the drive up!' : 'Keep your chest tall out of the bottom.',
     repOcclusionCue: () => 'Stay fully inside the camera frame.',
     trackingGuidance: (kind: TrackingGuidanceKind) => {
       if (kind === 'front_facing') {
-        return 'Turn 90 degrees sideways so side-view squat depth can be measured.';
+        return 'Turn 90 degrees sideways so side-view depth can be measured.';
       }
       if (kind === 'occluded') {
         return 'Step back slightly so shoulder, hip, knee, and ankle stay visible.';
       }
       return 'Body not detected. Step fully into the camera frame.';
     },
-    restStart: (seconds: number) => `Rest ${seconds} seconds.`,
-    restComplete: () => 'Rest complete. Ready for your next set.',
-    intervalWork: (round: number) => `Round ${round}. Work!`,
-    intervalRest: () => 'Rest.',
-    intervalComplete: () => 'Interval complete. Great work!',
+    restStart: (seconds: number) =>
+      upbeat ? `Great set! Rest ${seconds} seconds and shake it out!` : `Rest ${seconds} seconds.`,
+    restComplete: () =>
+      upbeat ? "Time's up — let's crush the next set!" : 'Rest complete. Ready for your next set.',
+    intervalWork: (round: number) =>
+      upbeat ? `Round ${round} — let's work!` : `Round ${round}. Work!`,
+    intervalRest: () => (upbeat ? 'Quick breather — rest!' : 'Rest.'),
+    intervalComplete: () =>
+      upbeat ? 'Interval complete! You crushed it!' : 'Interval complete. Great work!',
     formSummary: (assessment: FormAssessmentResult) => {
       if (assessment.status === 'unable_to_assess') {
         return `Unable to assess form. ${assessment.positioningTip}`;
       }
-      return `Form score ${assessment.score} out of 100 across ${assessment.assessedReps} assessed rep${assessment.assessedReps === 1 ? '' : 's'}. ${assessment.correction}`;
+      const cheer = assessment.score >= 85 && upbeat ? 'Awesome form! ' : '';
+      return `${cheer}Form score ${assessment.score} out of 100 across ${assessment.assessedReps} assessed rep${assessment.assessedReps === 1 ? '' : 's'}. ${assessment.correction}`;
     },
     testSample: () =>
-      'Hello! This is KineticForge Voice Coach. Ready for your next strength set.',
+      upbeat
+        ? "Let's go! KineticForge Voice Coach is ready — time to crush your strength session!"
+        : 'Hello! This is KineticForge Voice Coach. Ready for your next strength set.',
   };
 }
 
@@ -470,12 +515,17 @@ export class VoiceCoachController {
       this.drainPending();
     };
 
+    const isUpbeat = (item.config.tone ?? 'upbeat') === 'upbeat';
+    const effectiveRate = Math.min(1.45, Math.max(0.75, item.config.rate + (isUpbeat ? 0.04 : 0)));
+    const effectivePitch = isUpbeat ? 1.09 : 1.0;
+
     try {
       this.speech.speak(
         {
           text: item.input.text,
           lang: item.config.language,
-          rate: item.config.rate,
+          rate: effectiveRate,
+          pitch: effectivePitch,
           voice: chosen.voice,
         },
         onFinish,
@@ -536,7 +586,7 @@ function createBrowserSpeechBackend(): SpeechBackend {
       const utter = new SpeechSynthesisUtterance(req.text);
       utter.lang = req.lang;
       utter.rate = Math.max(0.7, Math.min(1.5, req.rate));
-      utter.pitch = 1.0;
+      utter.pitch = Math.max(0.8, Math.min(1.3, req.pitch));
       utter.volume = 0.95;
 
       if (req.voice) {
@@ -583,6 +633,7 @@ export function voiceConfigFromSettings(settings: AppSettings): VoiceCoachConfig
   return {
     mode: settings.voiceCoachMode,
     language: settings.voiceLanguage,
+    tone: settings.voiceTone,
     voiceUri: settings.voiceUri,
     rate: settings.voiceRate,
     repCountingEnabled: settings.voiceRepCountingEnabled,

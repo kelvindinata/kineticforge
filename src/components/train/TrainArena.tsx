@@ -4,6 +4,9 @@ import {
   Camera,
   CameraOff,
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
+  Image as ImageIcon,
   Maximize2,
   Minimize2,
   Play,
@@ -32,13 +35,14 @@ import {
   bindWakeLockVisibility,
   releaseWakeLock,
 } from '../../adapters/wakeLock';
-import { EXERCISES, getExerciseById } from '../../data/exercises';
+import { EXERCISES } from '../../data/exercises';
 import {
-  createSquatTrackerState,
-  evaluateSquatFrame,
-  summarizeSquatSet,
-  type SquatTrackerState,
+  createMovementTrackerState,
+  evaluateMovementFrame,
+  summarizeMovementSet,
+  type MovementTrackerState,
 } from '../../engines/formEvaluator';
+import { getAllAvailableExercises } from '../../engines/planEngine';
 import { createCountdownTimer, tickTimer, type WallClockTimer } from '../../engines/timerEngine';
 import { formatWeightKg, parseDecimalWeight } from '../../engines/workoutPlanner';
 import { useAppStore } from '../../state/useAppStore';
@@ -61,20 +65,34 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     saveQuickWeight,
     deleteQuickWeight,
     refreshVault,
+    activeQueue,
+    setQueueIndex,
+    clearWorkoutQueue,
     lastBanner,
     setBanner,
   } = useAppStore();
 
-  const [selectedExerciseId, setSelectedExerciseId] = useState<string>('barbell_squat');
-  const exercise = getExerciseById(selectedExerciseId) ?? EXERCISES[0];
+  const allExercises = useMemo(() => getAllAvailableExercises(state.plan), [state.plan]);
+  const [selectedExerciseId, setSelectedExerciseId] = useState<string>('goblet_squat');
+  const [guideView, setGuideView] = useState<'photo' | 'motion'>('photo');
+  const exercise = allExercises.find((e) => e.id === selectedExerciseId) ?? EXERCISES[0];
 
   const [weightInput, setWeightInput] = useState<string>(() => {
-    const last = state.lastUsedWeightsKg['barbell_squat'];
-    return last !== undefined ? last.toFixed(2) : '20.00';
+    const last = state.lastUsedWeightsKg['goblet_squat'];
+    return last !== undefined ? last.toFixed(2) : '10.00';
   });
-  const [manualRepsDraft, setManualRepsDraft] = useState<string>('8');
-  const manualReps = Math.max(1, Number.parseInt(manualRepsDraft, 10) || 8);
+  const [manualRepsDraft, setManualRepsDraft] = useState<string>('10');
+  const manualReps = Math.max(1, Number.parseInt(manualRepsDraft, 10) || 10);
   const [manageWeights, setManageWeights] = useState(false);
+
+  // Sync active Daily Queue exercise & target reps when Plan launches or auto-advances
+  const activeQueueItem = activeQueue ? activeQueue.items[activeQueue.currentIndex] : null;
+  useEffect(() => {
+    if (activeQueueItem) {
+      setSelectedExerciseId(activeQueueItem.exercise.id);
+      setManualRepsDraft(String(activeQueueItem.targetReps));
+    }
+  }, [activeQueueItem?.exercise.id, activeQueue?.currentIndex]);
 
   const [focusMode, setFocusMode] = useState(false);
   const [cameraMode, setCameraMode] = useState<'mirror' | 'vault_rec'>('mirror');
@@ -106,7 +124,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<PoseEngineController | null>(null);
-  const trackerRef = useRef<SquatTrackerState>(createSquatTrackerState());
+  const trackerRef = useRef<MovementTrackerState>(createMovementTrackerState('squat'));
   const isSetRunningRef = useRef(false);
   const exerciseRef = useRef(exercise);
 
@@ -191,7 +209,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       onStatusChange: (status) => setPoseStatus(status),
       onFrame: ({ landmarks, dims, timestampMs }) => {
         const cfg = voiceConfigRef.current;
-        const scripts = buildVoiceScripts(cfg.language);
+        const scripts = buildVoiceScripts(cfg.language, cfg.tone);
 
         const classifyTrackingIssue = (statusMsg: string): TrackingGuidanceKind => {
           const lower = statusMsg.toLowerCase();
@@ -200,7 +218,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
           return 'occluded';
         };
 
-        if (!exerciseRef.current.formScoringEnabled) {
+        const trackKind = exerciseRef.current.formTrackKind;
+        if (!exerciseRef.current.formScoringEnabled || !trackKind) {
           setLiveHud((prev) => ({
             ...prev,
             trackingOk: landmarks !== null,
@@ -209,8 +228,12 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
           return;
         }
         if (!isSetRunningRef.current) {
-          // Preview angle/positioning feedback before set starts without accumulating reps
-          const preview = evaluateSquatFrame(createSquatTrackerState(), landmarks, dims, timestampMs);
+          const preview = evaluateMovementFrame(
+            createMovementTrackerState(trackKind),
+            landmarks,
+            dims,
+            timestampMs,
+          );
           setLiveHud({
             repCount: 0,
             kneeAngleDeg: preview.liveHud.kneeAngleDeg,
@@ -236,7 +259,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
           return;
         }
 
-        const step = evaluateSquatFrame(trackerRef.current, landmarks, dims, timestampMs);
+        const step = evaluateMovementFrame(trackerRef.current, landmarks, dims, timestampMs);
         trackerRef.current = step.nextState;
         setLiveHud({
           repCount: step.liveHud.repCount,
@@ -369,13 +392,13 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   }, [liveHud, isRecordingClip]);
 
   const beginLiveSet = useCallback(() => {
-    trackerRef.current = createSquatTrackerState();
+    trackerRef.current = createMovementTrackerState(exerciseRef.current.formTrackKind ?? 'squat');
     voiceCoach.resetSetCounters();
     setLiveHud((prev) => ({ ...prev, repCount: 0 }));
     setIsSetRunning(true);
     playAudioCue('work_start');
     const cfg = voiceConfigRef.current;
-    const scripts = buildVoiceScripts(cfg.language);
+    const scripts = buildVoiceScripts(cfg.language, cfg.tone);
     voiceCoach.announce(
       {
         key: `start_set:${Date.now()}`,
@@ -520,12 +543,12 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     let detectedReps = manualReps;
 
     if (cameraActive && exercise.formScoringEnabled && state.settings.performanceMode !== 'mirror_only') {
-      formAssessment = summarizeSquatSet(trackerRef.current);
+      formAssessment = summarizeMovementSet(trackerRef.current);
       if (formAssessment.repsCounted > 0) {
         detectedReps = formAssessment.repsCounted;
       }
       const cfg = voiceConfigRef.current;
-      const scripts = buildVoiceScripts(cfg.language);
+      const scripts = buildVoiceScripts(cfg.language, cfg.tone);
       voiceCoach.announce(
         {
           key: `form_summary:${Date.now()}`,
@@ -654,10 +677,54 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
         </div>
       )}
 
+      {/* Guided Daily Workout Queue Banner (Auto-Populated from Plan Tab) */}
+      {activeQueue && activeQueueItem && (
+        <div
+          data-testid="active-queue-bar"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs"
+        >
+          <div className="min-w-0">
+            <p className="font-bold text-emerald-200">{activeQueue.focusLabel}</p>
+            <p className="font-mono text-[11px] text-emerald-100/80 tabular-nums">
+              Exercise {activeQueue.currentIndex + 1}/{activeQueue.items.length}: {activeQueueItem.exercise.name} · Set{' '}
+              {(activeQueue.completedSetsByIndex[activeQueue.currentIndex] ?? 0)}/{activeQueueItem.targetSets} (target {activeQueueItem.targetReps} reps)
+            </p>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              disabled={activeQueue.currentIndex === 0}
+              onClick={() => setQueueIndex(activeQueue.currentIndex - 1)}
+              aria-label="Previous queued exercise"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#090D16] text-slate-200 disabled:opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              disabled={activeQueue.currentIndex >= activeQueue.items.length - 1}
+              onClick={() => setQueueIndex(activeQueue.currentIndex + 1)}
+              aria-label="Next queued exercise"
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#090D16] text-slate-200 disabled:opacity-40"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={clearWorkoutQueue}
+              aria-label="Exit workout queue"
+              className="flex h-9 items-center rounded-lg border border-white/15 bg-[#090D16] px-2.5 text-[11px] text-slate-300"
+            >
+              Exit
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Pending Set Confirmation Bar (Protected from PWA reload updates) */}
       {pendingSet && (
         <ConfirmSetBar
-          exercise={getExerciseById(pendingSet.exerciseId) ?? exercise}
+          exercise={allExercises.find((e) => e.id === pendingSet.exerciseId) ?? exercise}
           onSaved={({ isNewPR }) => {
             if (isNewPR) playAudioCue('pr');
             setRestTrigger({
@@ -682,7 +749,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                 disabled={isSetRunning || pendingSet !== null}
                 className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#090D16] px-3 text-sm font-semibold text-slate-100 disabled:opacity-50"
               >
-                {EXERCISES.map((ex) => (
+                {allExercises.map((ex) => (
                   <option key={ex.id} value={ex.id}>
                     {ex.name} {ex.formScoringEnabled ? '· Pose AI' : ''}
                   </option>
@@ -713,7 +780,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                     </span>
                     {exercise.formScoringEnabled ? (
                       <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-300">
-                        Squat Pose Coach Active
+                        Pose AI Active
                       </span>
                     ) : (
                       <span className="rounded-md bg-slate-700/60 px-2 py-0.5 text-slate-300">
@@ -722,17 +789,53 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={handleRepeatInstructions}
-                    className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
-                  >
-                    <Volume2 className="h-3.5 w-3.5" />
-                    Repeat Instructions
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <div className="flex rounded-lg border border-white/10 bg-[#090D16] p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setGuideView('photo')}
+                        className={`flex items-center gap-1 rounded-md px-2 py-1 font-semibold ${
+                          guideView === 'photo' ? 'bg-[#1E293B] text-white' : 'text-slate-400'
+                        }`}
+                      >
+                        <ImageIcon className="h-3 w-3" />
+                        Start Photo
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setGuideView('motion')}
+                        className={`rounded-md px-2 py-1 font-semibold ${
+                          guideView === 'motion' ? 'bg-[#1E293B] text-white' : 'text-slate-400'
+                        }`}
+                      >
+                        Motion Loop
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleRepeatInstructions}
+                      className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-2.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
+                    >
+                      <Volume2 className="h-3.5 w-3.5" />
+                      Repeat Instructions
+                    </button>
+                  </div>
                 </div>
 
-                <MotionAnimator pattern={exercise.movementPattern} />
+                {guideView === 'photo' ? (
+                  <figure className="overflow-hidden rounded-xl border border-white/10 bg-[#090D16]">
+                    <img
+                      src={`${import.meta.env.BASE_URL}${exercise.startPhotoPath}`}
+                      alt={`${exercise.name} start position`}
+                      className="aspect-video max-h-48 w-full object-cover"
+                    />
+                    <figcaption className="border-t border-white/10 px-2.5 py-1.5 text-[11px] text-slate-300">
+                      <strong className="text-amber-300">Start Position:</strong> {exercise.startPhotoCaption}
+                    </figcaption>
+                  </figure>
+                ) : (
+                  <MotionAnimator pattern={exercise.movementPattern} />
+                )}
 
                 <ul className="space-y-1 text-xs text-slate-300">
                   {exercise.cues.map((cue) => (

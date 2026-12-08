@@ -1,8 +1,11 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeJointAngleDeg,
+  createMovementTrackerState,
   createSquatTrackerState,
+  evaluateMovementFrame,
   evaluateSquatFrame,
+  summarizeMovementSet,
   summarizeSquatSet,
   type FrameDimensions,
   type NormalizedLandmark,
@@ -396,6 +399,131 @@ describe('formEvaluator (Squat)', () => {
     expect(summary.status).toBe('assessed');
     if (summary.status === 'assessed') {
       expect(summary.correction.toLowerCase()).toContain('2d torso-lean');
+    }
+  });
+
+  it('evaluates Push-up, Hinge/RDL, and Overhead Press via unified movement evaluator with per-rep reliability', () => {
+    const dims: FrameDimensions = { width: 720, height: 1280 };
+
+    // Helper: create side-view Push-up pose with given elbow angle and hip sag offset
+    const makePushup = (elbowDeg: number, hipSagPx = 0): NormalizedLandmark[] => {
+      const lms: NormalizedLandmark[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.1 }));
+      const setP = (idx: number, px: number, py: number) => {
+        lms[idx] = { x: px / dims.width, y: py / dims.height, visibility: 0.95 };
+      };
+      // Horizontal plank along x
+      const wristX = 500;
+      const wristY = 900;
+      const elbowX = 500;
+      const elbowY = 800;
+      const upperLen = 110;
+      // Angle between (elbow->wrist = down +90deg) and (elbow->shoulder) = elbowDeg
+      const rad = ((90 + elbowDeg) * Math.PI) / 180;
+      const shoulderX = elbowX + Math.cos(rad) * upperLen;
+      const shoulderY = elbowY + Math.sin(rad) * upperLen;
+      const ankleX = 180;
+      const ankleY = 900;
+      const hipX = (shoulderX + ankleX) / 2;
+      const hipY = (shoulderY + ankleY) / 2 + hipSagPx;
+      setP(11, shoulderX, shoulderY);
+      setP(13, elbowX, elbowY);
+      setP(15, wristX, wristY);
+      setP(23, hipX, hipY);
+      setP(27, ankleX, ankleY);
+      return lms;
+    };
+
+    let pushState = createMovementTrackerState('pushup');
+    let t = 0;
+    const pushCycle = [170, 170, 165, 140, 110, 88, 86, 92, 125, 155, 170, 170];
+    for (const deg of pushCycle) {
+      t += 120;
+      pushState = evaluateMovementFrame(pushState, makePushup(deg, 0), dims, t).nextState;
+    }
+    const pushSummary = summarizeMovementSet(pushState);
+    expect(pushSummary.status).toBe('assessed');
+    if (pushSummary.status === 'assessed') {
+      expect(pushSummary.repsCounted).toBe(1);
+      expect(pushSummary.score).toBeGreaterThanOrEqual(80);
+    }
+
+    // Front-view Overhead Press pose: wrist rises from shoulder (elbow ~80 deg) to overhead lockout (~170 deg)
+    const makePress = (elbowDeg: number): NormalizedLandmark[] => {
+      const lms: NormalizedLandmark[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.1 }));
+      const setP = (idx: number, px: number, py: number) => {
+        lms[idx] = { x: px / dims.width, y: py / dims.height, visibility: 0.95 };
+      };
+      const buildArm = (side: -1 | 1) => {
+        const sx = 360 + side * 90;
+        const sy = 450;
+        // Upper arm lifts from horizontal outward to straight up as elbowDeg goes 80 -> 170
+        const lift = Math.max(0, Math.min(1, (elbowDeg - 80) / 90));
+        const ex = sx + side * (95 * (1 - lift * 0.7));
+        const ey = sy + 10 - lift * 100;
+        const uaAngle = Math.atan2(sy - ey, sx - ex);
+        const faAngle = uaAngle + side * ((elbowDeg * Math.PI) / 180);
+        const wx = ex + Math.cos(faAngle) * 95;
+        const wy = ey + Math.sin(faAngle) * 95;
+        setP(side === -1 ? 11 : 12, sx, sy);
+        setP(side === -1 ? 13 : 14, ex, ey);
+        setP(side === -1 ? 15 : 16, wx, wy);
+        setP(side === -1 ? 23 : 24, sx, 760);
+      };
+      buildArm(-1);
+      buildArm(1);
+      return lms;
+    };
+
+    let pressState = createMovementTrackerState('press');
+    let pt = 0;
+    const pressCycle = [82, 82, 95, 120, 145, 166, 170, 166, 140, 110, 84, 82];
+    for (const deg of pressCycle) {
+      pt += 120;
+      pressState = evaluateMovementFrame(pressState, makePress(deg), dims, pt).nextState;
+    }
+    const pressSummary = summarizeMovementSet(pressState);
+    expect(pressSummary.status).toBe('assessed');
+    if (pressSummary.status === 'assessed') {
+      expect(pressSummary.repsCounted).toBe(1);
+      expect(pressSummary.score).toBeGreaterThanOrEqual(80);
+    }
+
+    // Side-view RDL hinge: hip angle drops 172 -> 98 -> 172 while knee stays soft (~160 deg)
+    const makeRdl = (hipDeg: number): NormalizedLandmark[] => {
+      const lms: NormalizedLandmark[] = Array.from({ length: 33 }, () => ({ x: 0.5, y: 0.5, visibility: 0.1 }));
+      const setP = (idx: number, px: number, py: number) => {
+        lms[idx] = { x: px / dims.width, y: py / dims.height, visibility: 0.95 };
+      };
+      const ankleX = 360;
+      const ankleY = 1050;
+      const kneeX = 375;
+      const kneeY = 820;
+      const hipX = 340;
+      const hipY = 600;
+      // Vector hip->knee is down (+90deg - small); torso angle = down + hipDeg -> forward lean
+      const thighAngle = Math.atan2(kneeY - hipY, kneeX - hipX);
+      const torsoAngle = thighAngle - (hipDeg * Math.PI) / 180;
+      const shoulderX = hipX + Math.cos(torsoAngle) * 280;
+      const shoulderY = hipY + Math.sin(torsoAngle) * 280;
+      setP(11, shoulderX, shoulderY);
+      setP(23, hipX, hipY);
+      setP(25, kneeX, kneeY);
+      setP(27, ankleX, ankleY);
+      return lms;
+    };
+
+    let rdlState = createMovementTrackerState('hinge');
+    let rt = 0;
+    const rdlCycle = [172, 172, 150, 125, 102, 98, 104, 130, 155, 172, 172];
+    for (const deg of rdlCycle) {
+      rt += 120;
+      rdlState = evaluateMovementFrame(rdlState, makeRdl(deg), dims, rt).nextState;
+    }
+    const rdlSummary = summarizeMovementSet(rdlState);
+    expect(rdlSummary.status).toBe('assessed');
+    if (rdlSummary.status === 'assessed') {
+      expect(rdlSummary.repsCounted).toBe(1);
+      expect(rdlSummary.score).toBeGreaterThanOrEqual(80);
     }
   });
 });

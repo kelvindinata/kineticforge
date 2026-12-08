@@ -102,6 +102,15 @@ export function MotionAnimator({ pattern, compact = false }: MotionAnimatorProps
     knee = { x: lerp(94, 104), y: lerp(88, 86) };
     ankle = { x: 104, y: 110 };
     hand = { x: 86, y: lerp(64, 84) };
+  } else if (pattern === 'cardio' || pattern === 'hiit') {
+    // Rhythmic light bounce / jump-rope & high-knee motion
+    const bounce = Math.sin(phase * Math.PI);
+    head = { x: 80, y: 24 - bounce * 10 };
+    shoulder = { x: 80, y: 38 - bounce * 10 };
+    hip = { x: 78, y: 66 - bounce * 10 };
+    knee = { x: 84 + bounce * 10, y: 88 - bounce * 14 };
+    ankle = { x: 80 + bounce * 4, y: 110 - bounce * 10 };
+    hand = { x: 96 + Math.cos(phase * Math.PI * 2) * 8, y: 54 + Math.sin(phase * Math.PI * 2) * 8 };
   } else {
     // core plank/hollow
     head = { x: 122, y: lerp(78, 74) };
@@ -168,7 +177,11 @@ export function MotionAnimator({ pattern, compact = false }: MotionAnimatorProps
       </svg>
       {!compact && (
         <span className="absolute bottom-1.5 right-2 rounded bg-black/60 px-1.5 py-0.5 font-mono text-[10px] text-slate-400">
-          {phase < 0.95 ? '2s ECC / 1s CON' : 'BOTTOM'}
+          {pattern === 'cardio' || pattern === 'hiit'
+            ? 'RHYTHMIC PACE'
+            : phase < 0.95
+              ? '2s ECC / 1s CON'
+              : 'BOTTOM'}
         </span>
       )}
     </div>

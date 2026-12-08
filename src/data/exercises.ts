@@ -4,7 +4,7 @@ export interface ExerciseDefinition {
   id: string;
   name: string;
   nameId: string;
-  category: 'strength' | 'calisthenics' | 'conditioning';
+  category: 'strength' | 'calisthenics' | 'conditioning' | 'cardio' | 'hiit';
   loadMode: LoadMode;
   bilateralDumbbell?: boolean;
   movementPattern: MovementPattern;
@@ -507,6 +507,217 @@ export const EXERCISES: ExerciseDefinition[] = [
     defaultReps: 1,
     defaultWorkSec: 40,
     defaultRestSec: 20,
+  },
+  // --- Home Cardio & HIIT Exercises (Zero Equipment) ---
+  {
+    id: 'ghost_jump_rope',
+    name: 'Ghost Jump Rope (Invisible Rope)',
+    nameId: 'Lompat Tali Bayangan (Ghost Jump Rope)',
+    category: 'cardio',
+    loadMode: 'bw_tiered',
+    movementPattern: 'cardio',
+    difficulty: 'beginner',
+    requiredToolIds: [],
+    progressionFamily: 'cardio',
+    swapFallbackIds: ['jumping_jacks', 'high_knees'],
+    cameraAngleHint: 'Front View',
+    formScoringEnabled: false,
+    startPhotoPath: 'exercise-guides/cardio_hiit.svg',
+    startPhotoCaption: 'Elbows tucked at ribs, small crisp wrist circles, stay light on balls of feet.',
+    cues: [
+      'Small 2–3 cm hops on balls of feet with soft knees — zero rope needed',
+      'Keep elbows tucked and spin wrists smoothly for 45s work / 15s rest',
+    ],
+    spokenInstructions: {
+      'en-US':
+        'Ghost Jump Rope! Stay light on the balls of your feet, keep your elbows tucked in, spin your wrists smoothly, and hold a steady rhythm!',
+      'id-ID':
+        'Lompat Tali Bayangan! Tetap ringan di ujung telapak kaki, rapatkan siku di samping tubuh, putar pergelangan tangan teratur, dan jaga ritme!',
+    },
+    defaultSets: 4,
+    defaultReps: 1,
+    defaultWorkSec: 45,
+    defaultRestSec: 15,
+  },
+  {
+    id: 'jumping_jacks',
+    name: 'Jumping Jacks / Star Jumps',
+    nameId: 'Jumping Jacks',
+    category: 'cardio',
+    loadMode: 'bw_tiered',
+    movementPattern: 'cardio',
+    difficulty: 'beginner',
+    requiredToolIds: [],
+    progressionFamily: 'cardio',
+    swapFallbackIds: ['ghost_jump_rope'],
+    cameraAngleHint: 'Front View',
+    formScoringEnabled: false,
+    startPhotoPath: 'exercise-guides/cardio_hiit.svg',
+    startPhotoCaption: 'Stand tall, feet together, arms at sides ready for crisp rhythmic jumps.',
+    cues: [
+      'Land softly with knees slightly bent; sweep hands cleanly overhead',
+      'Step side-to-side for a low-impact apartment-friendly option',
+    ],
+    spokenInstructions: {
+      'en-US':
+        'Jumping Jacks! Land softly on the balls of your feet, reach arms cleanly overhead, and keep a steady breathing rhythm!',
+      'id-ID':
+        'Jumping Jacks! Mendarat lembut di ujung kaki, ayunkan tangan penuh ke atas kepala, dan jaga napas tetap teratur!',
+    },
+    defaultSets: 4,
+    defaultReps: 1,
+    defaultWorkSec: 45,
+    defaultRestSec: 15,
+  },
+  {
+    id: 'shadow_boxing',
+    name: 'Shadow Boxing Conditioning',
+    nameId: 'Shadow Boxing Kardio',
+    category: 'cardio',
+    loadMode: 'bw_tiered',
+    movementPattern: 'cardio',
+    difficulty: 'beginner',
+    requiredToolIds: [],
+    progressionFamily: 'cardio',
+    swapFallbackIds: ['ghost_jump_rope'],
+    cameraAngleHint: 'Front / 45° View',
+    formScoringEnabled: false,
+    startPhotoPath: 'exercise-guides/cardio_hiit.svg',
+    startPhotoCaption: 'Athletic guard stance, hands high near cheekbones, knees soft and mobile.',
+    cues: [
+      'Mix crisp jab–cross–hook combos with light footwork and hip rotation',
+      'Optional: hold 2 kg light dumbbells for extra shoulder conditioning',
+    ],
+    spokenInstructions: {
+      'en-US':
+        'Shadow Boxing! Guard up high, stay light on your feet, snap sharp jab-cross combos, and breathe on every punch!',
+      'id-ID':
+        'Shadow Boxing! Jaga tangan tinggi di dekat pipi, bergerak ringan, lepaskan kombinasi jab-cross cepat, dan embuskan napas tiap pukulan!',
+    },
+    defaultSets: 3,
+    defaultReps: 1,
+    defaultWorkSec: 60,
+    defaultRestSec: 20,
+  },
+  {
+    id: 'high_knees',
+    name: 'HIIT High Knees Sprint',
+    nameId: 'HIIT High Knees Sprint',
+    category: 'hiit',
+    loadMode: 'bw_tiered',
+    movementPattern: 'hiit',
+    difficulty: 'intermediate',
+    requiredToolIds: [],
+    progressionFamily: 'hiit',
+    swapFallbackIds: ['ghost_jump_rope', 'jumping_jacks'],
+    cameraAngleHint: 'Side View 90°',
+    formScoringEnabled: false,
+    startPhotoPath: 'exercise-guides/cardio_hiit.svg',
+    startPhotoCaption: 'Tall athletic posture, elbows bent 90°, ready to drive knees to hip height.',
+    cues: [
+      'Drive knees rapidly to hip height while pumping arms forcefully',
+      'Stay tall — avoid leaning backward during fast 30s sprints',
+    ],
+    spokenInstructions: {
+      'en-US':
+        'High Knees Sprint! Chest tall, pump your arms fast, drive knees right up to hip height — go hard for thirty seconds!',
+      'id-ID':
+        'High Knees Sprint! Dada tegak, ayunkan lengan cepat, angkat lutut setinggi pinggul — gas maksimal 30 detik!',
+    },
+    defaultSets: 4,
+    defaultReps: 1,
+    defaultWorkSec: 30,
+    defaultRestSec: 20,
+  },
+  {
+    id: 'mountain_climbers',
+    name: 'HIIT Mountain Climbers',
+    nameId: 'HIIT Mountain Climbers',
+    category: 'hiit',
+    loadMode: 'bw_tiered',
+    movementPattern: 'hiit',
+    difficulty: 'intermediate',
+    requiredToolIds: [],
+    progressionFamily: 'hiit',
+    swapFallbackIds: ['plank_interval', 'high_knees'],
+    cameraAngleHint: 'Side View 90°',
+    formScoringEnabled: false,
+    startPhotoPath: 'exercise-guides/pushup.jpg',
+    startPhotoCaption: 'Strong high-plank start with shoulders stacked directly above wrists.',
+    cues: [
+      'Keep hips low and steady; drive knees swiftly toward chest one by one',
+      'Brace core tightly so lower back stays flat',
+    ],
+    spokenInstructions: {
+      'en-US':
+        'Mountain Climbers! Stack shoulders over wrists, keep hips low, and drive knees fast toward your chest!',
+      'id-ID':
+        'Mountain Climbers! Posisikan bahu tepat di atas pergelangan tangan, jaga pinggul rendah, dan tarik lutut cepat ke arah dada!',
+    },
+    defaultSets: 4,
+    defaultReps: 1,
+    defaultWorkSec: 30,
+    defaultRestSec: 20,
+  },
+  {
+    id: 'lateral_skaters',
+    name: 'HIIT Athletic Lateral Skaters',
+    nameId: 'HIIT Lompatan Samping (Skaters)',
+    category: 'hiit',
+    loadMode: 'bw_tiered',
+    movementPattern: 'hiit',
+    difficulty: 'intermediate',
+    requiredToolIds: [],
+    progressionFamily: 'hiit',
+    swapFallbackIds: ['jumping_jacks', 'ghost_jump_rope'],
+    cameraAngleHint: 'Front View',
+    formScoringEnabled: false,
+    startPhotoPath: 'exercise-guides/cardio_hiit.svg',
+    startPhotoCaption: 'Low athletic quarter-squat stance ready to bound laterally left and right.',
+    cues: [
+      'Bound laterally from one leg to the other, sticking each landing smoothly',
+      'Great joint-friendly agility & cardio carryover for court sports',
+    ],
+    spokenInstructions: {
+      'en-US':
+        'Lateral Skaters! Push explosively side to side, absorb each landing softly with your hip, and keep a strong athletic rhythm!',
+      'id-ID':
+        'Lateral Skaters! Tolak kaki eksplosif ke kiri dan kanan, mendarat lembut dengan pinggul stabil, jaga ritme atletis!',
+    },
+    defaultSets: 4,
+    defaultReps: 1,
+    defaultWorkSec: 30,
+    defaultRestSec: 20,
+  },
+  {
+    id: 'burpees',
+    name: 'HIIT Burpees (Step-Back or Full)',
+    nameId: 'HIIT Burpees',
+    category: 'hiit',
+    loadMode: 'bw_tiered',
+    movementPattern: 'hiit',
+    difficulty: 'expert',
+    requiredToolIds: [],
+    progressionFamily: 'hiit',
+    swapFallbackIds: ['mountain_climbers', 'high_knees'],
+    cameraAngleHint: 'Side View 90°',
+    formScoringEnabled: false,
+    startPhotoPath: 'exercise-guides/bodyweight_squat.jpg',
+    startPhotoCaption: 'Athletic standing stance ready to squat down, kick back to plank, and jump tall.',
+    cues: [
+      'Squat hands to floor, step or jump into crisp plank, return feet, and jump tall',
+      'Use step-back variation for lower joint impact while keeping heart rate high',
+    ],
+    spokenInstructions: {
+      'en-US':
+        'Burpees! Drop cleanly to a strong plank, snap your feet forward, and explode up with hands overhead — you got this!',
+      'id-ID':
+        'Burpees! Turun rapi ke posisi plank, tarik kaki maju, lalu lompat kuat dengan tangan ke atas — ayo kamu pasti bisa!',
+    },
+    defaultSets: 4,
+    defaultReps: 1,
+    defaultWorkSec: 30,
+    defaultRestSec: 30,
   },
 ];
 

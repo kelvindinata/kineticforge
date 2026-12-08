@@ -25,6 +25,7 @@ import {
   togglePinVaultClip,
   type VaultClipSummary,
 } from '../adapters/vaultDB';
+import type { RoutineStep } from '../data/routines';
 import { getAllAvailableExercises, type ResolvedPlanExercise } from '../engines/planEngine';
 import {
   addSavedWeight,
@@ -63,12 +64,27 @@ export interface PendingSetConfirmation {
   saveError?: string | null;
 }
 
+export type WorkoutQueueStage = 'warmup' | 'main' | 'cooldown' | 'done';
+
 export interface ActiveWorkoutQueue {
   dateKey: string;
   focusLabel: string;
   items: ResolvedPlanExercise[];
+  warmUp: RoutineStep[];
+  cooldown: RoutineStep[];
+  stage: WorkoutQueueStage;
+  routineStepIndex: number;
   currentIndex: number;
   completedSetsByIndex: Record<number, number>;
+}
+
+export interface StartWorkoutQueueInput {
+  dateKey: string;
+  focusLabel: string;
+  items: ResolvedPlanExercise[];
+  warmUp?: RoutineStep[];
+  cooldown?: RoutineStep[];
+  initialStage?: WorkoutQueueStage;
 }
 
 export interface UpdateGuardState {
@@ -131,8 +147,10 @@ interface AppStoreContextValue {
     detectedHeightCm?: number | null,
   ) => { ok: boolean; addedCount: number; duplicateCount: number; error?: string };
   activeQueue: ActiveWorkoutQueue | null;
-  startWorkoutQueue: (queue: Omit<ActiveWorkoutQueue, 'currentIndex' | 'completedSetsByIndex'>) => void;
+  startWorkoutQueue: (queue: StartWorkoutQueueInput) => void;
   setQueueIndex: (index: number) => void;
+  setQueueStage: (stage: WorkoutQueueStage) => void;
+  setRoutineStepIndex: (index: number) => void;
   clearWorkoutQueue: () => void;
   exportBackup: () => { json: string; filename: string; persistOk: boolean; error?: string };
   previewBackup: (rawJson: string) => { ok: true; state: AppState; preview: BackupPreview } | { ok: false; error: string };
@@ -339,11 +357,26 @@ export function AppStoreProvider({
           if (!activeItem || activeItem.exercise.id !== exercise.id) return prev;
           const nextDone = (prev.completedSetsByIndex[prev.currentIndex] ?? 0) + 1;
           const nextCompleted = { ...prev.completedSetsByIndex, [prev.currentIndex]: nextDone };
-          const shouldAdvance = nextDone >= activeItem.targetSets && prev.currentIndex < prev.items.length - 1;
+          const finishedExercise = nextDone >= activeItem.targetSets;
+          const hasNextExercise = prev.currentIndex < prev.items.length - 1;
+          if (finishedExercise && hasNextExercise) {
+            return {
+              ...prev,
+              completedSetsByIndex: nextCompleted,
+              currentIndex: prev.currentIndex + 1,
+            };
+          }
+          if (finishedExercise && !hasNextExercise) {
+            return {
+              ...prev,
+              completedSetsByIndex: nextCompleted,
+              stage: prev.cooldown.length > 0 ? 'cooldown' : 'done',
+              routineStepIndex: 0,
+            };
+          }
           return {
             ...prev,
             completedSetsByIndex: nextCompleted,
-            currentIndex: shouldAdvance ? prev.currentIndex + 1 : prev.currentIndex,
           };
         });
 
@@ -515,22 +548,46 @@ export function AppStoreProvider({
     [state, persistNextState],
   );
 
-  const startWorkoutQueue = useCallback(
-    (queue: Omit<ActiveWorkoutQueue, 'currentIndex' | 'completedSetsByIndex'>) => {
-      setActiveQueue({
-        ...queue,
-        currentIndex: 0,
-        completedSetsByIndex: {},
-      });
-    },
-    [],
-  );
+  const startWorkoutQueue = useCallback((queue: StartWorkoutQueueInput) => {
+    const warmUp = queue.warmUp ?? [];
+    const cooldown = queue.cooldown ?? [];
+    const stage: WorkoutQueueStage =
+      queue.initialStage ?? (warmUp.length > 0 ? 'warmup' : 'main');
+    setActiveQueue({
+      dateKey: queue.dateKey,
+      focusLabel: queue.focusLabel,
+      items: queue.items,
+      warmUp,
+      cooldown,
+      stage,
+      routineStepIndex: 0,
+      currentIndex: 0,
+      completedSetsByIndex: {},
+    });
+  }, []);
 
   const setQueueIndex = useCallback((index: number) => {
     setActiveQueue((prev) => {
       if (!prev) return prev;
       const clamped = Math.max(0, Math.min(prev.items.length - 1, index));
-      return { ...prev, currentIndex: clamped };
+      return { ...prev, stage: 'main', currentIndex: clamped };
+    });
+  }, []);
+
+  const setQueueStage = useCallback((stage: WorkoutQueueStage) => {
+    setActiveQueue((prev) => {
+      if (!prev) return prev;
+      return { ...prev, stage, routineStepIndex: 0 };
+    });
+  }, []);
+
+  const setRoutineStepIndex = useCallback((index: number) => {
+    setActiveQueue((prev) => {
+      if (!prev) return prev;
+      const steps = prev.stage === 'warmup' ? prev.warmUp : prev.stage === 'cooldown' ? prev.cooldown : [];
+      if (steps.length === 0) return prev;
+      const clamped = Math.max(0, Math.min(steps.length - 1, index));
+      return { ...prev, routineStepIndex: clamped };
     });
   }, []);
 
@@ -631,6 +688,8 @@ export function AppStoreProvider({
     activeQueue,
     startWorkoutQueue,
     setQueueIndex,
+    setQueueStage,
+    setRoutineStepIndex,
     clearWorkoutQueue,
     exportBackup,
     previewBackup,

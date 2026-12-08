@@ -130,6 +130,41 @@ export const SPLIT_TEMPLATES: SplitTemplate[] = [
       { dayIndex: 6, dayName: 'Sun', focusLabel: 'Full Rest', isRestDay: true, exerciseIds: [] },
     ],
   },
+  {
+    id: 'hiit_cardio_4',
+    name: 'Home Cardio & HIIT Burn',
+    subtitle: '4-Day zero-equipment Ghost Jump Rope, HIIT & bodyweight conditioning',
+    daysPerWeek: 4,
+    days: [
+      {
+        dayIndex: 0,
+        dayName: 'Mon',
+        focusLabel: 'Ghost Jump Rope & HIIT Circuits',
+        exerciseIds: ['ghost_jump_rope', 'high_knees', 'mountain_climbers', 'plank_interval'],
+      },
+      { dayIndex: 1, dayName: 'Tue', focusLabel: 'Active Recovery / Mobility', isRestDay: true, exerciseIds: [] },
+      {
+        dayIndex: 2,
+        dayName: 'Wed',
+        focusLabel: 'Strength + Cardio Finisher',
+        exerciseIds: ['goblet_squat', 'pushup', 'db_row', 'ghost_jump_rope'],
+      },
+      { dayIndex: 3, dayName: 'Thu', focusLabel: 'Rest', isRestDay: true, exerciseIds: [] },
+      {
+        dayIndex: 4,
+        dayName: 'Fri',
+        focusLabel: 'Athletic HIIT & Agility Burn',
+        exerciseIds: ['lateral_skaters', 'shadow_boxing', 'burpees', 'jumping_jacks'],
+      },
+      {
+        dayIndex: 5,
+        dayName: 'Sat',
+        focusLabel: 'Low-Impact Cardio & Core',
+        exerciseIds: ['ghost_jump_rope', 'shadow_boxing', 'plank_interval'],
+      },
+      { dayIndex: 6, dayName: 'Sun', focusLabel: 'Full Rest', isRestDay: true, exerciseIds: [] },
+    ],
+  },
 ];
 
 export function getSplitTemplateById(id: string): SplitTemplate {

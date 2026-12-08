@@ -115,4 +115,31 @@ describe('planEngine', () => {
     const squatItem = resolved.exercises.find((e) => e.exercise.id === 'barbell_squat');
     expect(squatItem?.progressionTip).toMatch(/cap|unilateral|tempo/i);
   });
+
+  it('populates tailored Warm-Up and Cooldown stretches for training days and allows adding Cardio/HIIT finishers per date', () => {
+    const state: PlanState = {
+      ...createDefaultPlanState(),
+      dateOverrides: {
+        '2026-12-07': {
+          addedExerciseIds: ['ghost_jump_rope', 'mountain_climbers'],
+        },
+      },
+    };
+
+    const monday = resolveDayPlan(state, '2026-12-07', []);
+    expect(monday.warmUp.length).toBeGreaterThanOrEqual(4);
+    expect(monday.cooldown.length).toBeGreaterThanOrEqual(4);
+    expect(monday.exercises.some((e) => e.exercise.id === 'ghost_jump_rope')).toBe(true);
+    expect(monday.exercises.some((e) => e.exercise.id === 'mountain_climbers')).toBe(true);
+
+    // Next Monday should NOT carry over today's added cardio finisher
+    const nextMonday = resolveDayPlan(state, '2026-12-14', []);
+    expect(nextMonday.exercises.some((e) => e.exercise.id === 'ghost_jump_rope')).toBe(false);
+
+    // Rest day (Wednesday 2026-12-09 in Upper/Lower) has empty warmUp/cooldown
+    const wednesday = resolveDayPlan(state, '2026-12-09', []);
+    expect(wednesday.isRestDay).toBe(true);
+    expect(wednesday.warmUp).toEqual([]);
+    expect(wednesday.cooldown).toEqual([]);
+  });
 });

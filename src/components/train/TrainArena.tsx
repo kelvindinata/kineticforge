@@ -6,11 +6,13 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  Flame,
   Image as ImageIcon,
   Maximize2,
   Minimize2,
   Play,
   RefreshCw,
+  Sparkles,
   Square,
   Video,
   Volume2,
@@ -36,6 +38,7 @@ import {
   releaseWakeLock,
 } from '../../adapters/wakeLock';
 import { EXERCISES } from '../../data/exercises';
+import { pickWarmupAndCooldown } from '../../data/routines';
 import {
   createMovementTrackerState,
   evaluateMovementFrame,
@@ -48,6 +51,7 @@ import { formatWeightKg, parseDecimalWeight } from '../../engines/workoutPlanner
 import { useAppStore } from '../../state/useAppStore';
 import { ConfirmSetBar } from './ConfirmSetBar';
 import { MotionAnimator } from './MotionAnimator';
+import { RoutineRunnerCard } from './RoutineRunnerCard';
 import { WorkoutTimerBar } from './WorkoutTimerBar';
 
 interface TrainArenaProps {
@@ -67,6 +71,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     refreshVault,
     activeQueue,
     setQueueIndex,
+    setQueueStage,
+    setRoutineStepIndex,
     clearWorkoutQueue,
     lastBanner,
     setBanner,
@@ -116,7 +122,19 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     statusMessage: 'Camera idle',
   });
   const [restTrigger, setRestTrigger] = useState<{ id: number; seconds: number } | null>(null);
+  const [intervalPreset, setIntervalPreset] = useState<{
+    id: number;
+    workSec: number;
+    restSec: number;
+    rounds: number;
+  } | null>(null);
+  const [standaloneRoutine, setStandaloneRoutine] = useState<{
+    kind: 'warmup' | 'cooldown';
+    stepIndex: number;
+  } | null>(null);
   const [coachCaption, setCoachCaption] = useState<CoachCaptionEvent | null>(null);
+  const timerBarRunningRef = useRef(false);
+  const routineRunningRef = useRef(false);
 
   const voiceConfig = useMemo(() => voiceConfigFromSettings(state.settings), [state.settings]);
   const voiceConfigRef = useRef(voiceConfig);
@@ -159,13 +177,36 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     } else if (exercise.loadMode === 'bw_tiered') {
       setWeightInput('0.00');
     }
+    if ((exercise.category === 'cardio' || exercise.category === 'hiit') && exercise.defaultWorkSec) {
+      setIntervalPreset({
+        id: Date.now(),
+        workSec: exercise.defaultWorkSec,
+        restSec: exercise.defaultRestSec,
+        rounds: exercise.defaultSets,
+      });
+    }
   }, [exercise, state.lastUsedWeightsKg]);
 
   const walkBackRef = useRef<WallClockTimer | null>(null);
 
+  const syncCombinedTimerGuard = useCallback(() => {
+    setGuardFlag({ isTimerRunning: timerBarRunningRef.current || routineRunningRef.current });
+  }, [setGuardFlag]);
+
   const handleTimerRunningChange = useCallback(
-    (running: boolean) => setGuardFlag({ isTimerRunning: running }),
-    [setGuardFlag],
+    (running: boolean) => {
+      timerBarRunningRef.current = running;
+      syncCombinedTimerGuard();
+    },
+    [syncCombinedTimerGuard],
+  );
+
+  const handleRoutineRunningChange = useCallback(
+    (running: boolean) => {
+      routineRunningRef.current = running;
+      syncCombinedTimerGuard();
+    },
+    [syncCombinedTimerGuard],
   );
 
   // Sync Wake Lock with active camera, active set, countdown, OR running Rest/Interval timer (I4)
@@ -678,47 +719,197 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       )}
 
       {/* Guided Daily Workout Queue Banner (Auto-Populated from Plan Tab) */}
-      {activeQueue && activeQueueItem && (
+      {activeQueue && activeQueueItem ? (
         <div
           data-testid="active-queue-bar"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs"
+          className="space-y-2 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 px-3 py-2.5 text-xs"
         >
-          <div className="min-w-0">
-            <p className="font-bold text-emerald-200">{activeQueue.focusLabel}</p>
-            <p className="font-mono text-[11px] text-emerald-100/80 tabular-nums">
-              Exercise {activeQueue.currentIndex + 1}/{activeQueue.items.length}: {activeQueueItem.exercise.name} · Set{' '}
-              {(activeQueue.completedSetsByIndex[activeQueue.currentIndex] ?? 0)}/{activeQueueItem.targetSets} (target {activeQueueItem.targetReps} reps)
-            </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <p className="font-bold text-emerald-200">{activeQueue.focusLabel}</p>
+              <p className="font-mono text-[11px] text-emerald-100/80 tabular-nums">
+                {activeQueue.stage === 'warmup'
+                  ? `Stage 1/3: Dynamic Warm-Up (${activeQueue.warmUp.length} moves)`
+                  : activeQueue.stage === 'cooldown'
+                    ? `Stage 3/3: Cooldown Stretch (${activeQueue.cooldown.length} moves)`
+                    : activeQueue.stage === 'done'
+                      ? 'Workout & Cooldown Complete! Great job!'
+                      : `Exercise ${activeQueue.currentIndex + 1}/${activeQueue.items.length}: ${activeQueueItem.exercise.name} · Set ${activeQueue.completedSetsByIndex[activeQueue.currentIndex] ?? 0}/${activeQueueItem.targetSets} (target ${activeQueueItem.targetReps} reps)`}
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {activeQueue.stage === 'main' && (
+                <>
+                  <button
+                    type="button"
+                    disabled={activeQueue.currentIndex === 0}
+                    onClick={() => setQueueIndex(activeQueue.currentIndex - 1)}
+                    aria-label="Previous queued exercise"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#090D16] text-slate-200 disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={activeQueue.currentIndex >= activeQueue.items.length - 1}
+                    onClick={() => setQueueIndex(activeQueue.currentIndex + 1)}
+                    aria-label="Next queued exercise"
+                    className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#090D16] text-slate-200 disabled:opacity-40"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                onClick={clearWorkoutQueue}
+                aria-label="Exit workout queue"
+                className="flex h-9 items-center rounded-lg border border-white/15 bg-[#090D16] px-2.5 text-[11px] text-slate-300"
+              >
+                Exit
+              </button>
+            </div>
           </div>
-          <div className="flex items-center gap-1.5">
+
+          {/* 3-Stage Flow Pills: Warm-Up -> Main -> Cooldown */}
+          <div className="grid grid-cols-3 gap-1.5">
+            {activeQueue.warmUp.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setQueueStage('warmup')}
+                className={`min-h-[34px] rounded-lg px-2 text-[11px] font-semibold ${
+                  activeQueue.stage === 'warmup'
+                    ? 'bg-amber-500 text-[#090D16]'
+                    : 'border border-white/10 bg-[#090D16] text-slate-300'
+                }`}
+              >
+                1. Warm-Up
+              </button>
+            )}
             <button
               type="button"
-              disabled={activeQueue.currentIndex === 0}
-              onClick={() => setQueueIndex(activeQueue.currentIndex - 1)}
-              aria-label="Previous queued exercise"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#090D16] text-slate-200 disabled:opacity-40"
+              onClick={() => setQueueStage('main')}
+              className={`min-h-[34px] rounded-lg px-2 text-[11px] font-semibold ${
+                activeQueue.stage === 'main'
+                  ? 'bg-emerald-500 text-[#090D16]'
+                  : 'border border-white/10 bg-[#090D16] text-slate-300'
+              }`}
             >
-              <ChevronLeft className="h-4 w-4" />
+              2. Main ({activeQueue.currentIndex + 1}/{activeQueue.items.length})
             </button>
-            <button
-              type="button"
-              disabled={activeQueue.currentIndex >= activeQueue.items.length - 1}
-              onClick={() => setQueueIndex(activeQueue.currentIndex + 1)}
-              aria-label="Next queued exercise"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/15 bg-[#090D16] text-slate-200 disabled:opacity-40"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-            <button
-              type="button"
-              onClick={clearWorkoutQueue}
-              aria-label="Exit workout queue"
-              className="flex h-9 items-center rounded-lg border border-white/15 bg-[#090D16] px-2.5 text-[11px] text-slate-300"
-            >
-              Exit
-            </button>
+            {activeQueue.cooldown.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setQueueStage('cooldown')}
+                className={`min-h-[34px] rounded-lg px-2 text-[11px] font-semibold ${
+                  activeQueue.stage === 'cooldown'
+                    ? 'bg-cyan-500 text-[#090D16]'
+                    : 'border border-white/10 bg-[#090D16] text-slate-300'
+                }`}
+              >
+                3. Cooldown
+              </button>
+            )}
           </div>
         </div>
+      ) : (
+        /* Standalone Warm-Up / Cooldown Quick Launch Bar when not using a Plan Queue */
+        !focusMode && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                setStandaloneRoutine((prev) =>
+                  prev?.kind === 'warmup' ? null : { kind: 'warmup', stepIndex: 0 },
+                )
+              }
+              className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold ${
+                standaloneRoutine?.kind === 'warmup'
+                  ? 'border-amber-400 bg-amber-500/20 text-amber-200'
+                  : 'border-white/10 bg-[#111827] text-slate-300 hover:border-amber-500/40'
+              }`}
+            >
+              <Flame className="h-3.5 w-3.5 text-amber-400" />
+              {standaloneRoutine?.kind === 'warmup' ? 'Hide Warm-Up' : 'Quick Warm-Up'}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                setStandaloneRoutine((prev) =>
+                  prev?.kind === 'cooldown' ? null : { kind: 'cooldown', stepIndex: 0 },
+                )
+              }
+              className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold ${
+                standaloneRoutine?.kind === 'cooldown'
+                  ? 'border-cyan-400 bg-cyan-500/20 text-cyan-200'
+                  : 'border-white/10 bg-[#111827] text-slate-300 hover:border-cyan-500/40'
+              }`}
+            >
+              <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
+              {standaloneRoutine?.kind === 'cooldown' ? 'Hide Cooldown' : 'Quick Cooldown Stretch'}
+            </button>
+          </div>
+        )
+      )}
+
+      {/* Active Guided Warm-Up / Cooldown Runner Card (Queue or Standalone) */}
+      {activeQueue && activeQueue.stage === 'warmup' && activeQueue.warmUp.length > 0 && (
+        <RoutineRunnerCard
+          kind="warmup"
+          steps={activeQueue.warmUp}
+          stepIndex={activeQueue.routineStepIndex}
+          voiceConfig={voiceConfig}
+          onStepIndexChange={setRoutineStepIndex}
+          onCompleteStage={() => {
+            setQueueStage('main');
+            setBanner({ kind: 'success', text: 'Warm-up complete! Ready for Exercise #1.' });
+          }}
+          onRunningChange={handleRoutineRunningChange}
+        />
+      )}
+
+      {activeQueue && activeQueue.stage === 'cooldown' && activeQueue.cooldown.length > 0 && (
+        <RoutineRunnerCard
+          kind="cooldown"
+          steps={activeQueue.cooldown}
+          stepIndex={activeQueue.routineStepIndex}
+          voiceConfig={voiceConfig}
+          onStepIndexChange={setRoutineStepIndex}
+          onCompleteStage={() => {
+            setQueueStage('done');
+            setBanner({ kind: 'success', text: 'Cooldown complete! Awesome training session today.' });
+          }}
+          onRunningChange={handleRoutineRunningChange}
+        />
+      )}
+
+      {!activeQueue && standaloneRoutine && (
+        <RoutineRunnerCard
+          kind={standaloneRoutine.kind}
+          steps={
+            standaloneRoutine.kind === 'warmup'
+              ? pickWarmupAndCooldown(
+                  exercise.category === 'cardio' || exercise.category === 'hiit' ? 'cardio_hiit' : 'full_body',
+                ).warmUp
+              : pickWarmupAndCooldown(
+                  exercise.category === 'cardio' || exercise.category === 'hiit' ? 'cardio_hiit' : 'full_body',
+                ).cooldown
+          }
+          stepIndex={standaloneRoutine.stepIndex}
+          voiceConfig={voiceConfig}
+          onStepIndexChange={(idx) =>
+            setStandaloneRoutine((prev) => (prev ? { ...prev, stepIndex: idx } : prev))
+          }
+          onCompleteStage={() => {
+            const doneKind = standaloneRoutine.kind;
+            setStandaloneRoutine(null);
+            setBanner({
+              kind: 'success',
+              text: doneKind === 'warmup' ? 'Warm-up done! Ready to lift.' : 'Cooldown stretch complete!',
+            });
+          }}
+          onRunningChange={handleRoutineRunningChange}
+        />
       )}
 
       {/* Pending Set Confirmation Bar (Protected from PWA reload updates) */}
@@ -964,6 +1155,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             defaultRestSeconds={state.settings.defaultRestSeconds}
             voiceConfig={voiceConfig}
             externalRestTrigger={restTrigger}
+            externalIntervalPreset={intervalPreset}
             compactHidden={focusMode}
             onRunningChange={handleTimerRunningChange}
           />

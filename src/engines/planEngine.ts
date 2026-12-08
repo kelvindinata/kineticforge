@@ -1,5 +1,6 @@
 import { GEAR_PRESETS } from '../data/equipment';
 import { EXERCISES, type ExerciseDefinition } from '../data/exercises';
+import { pickWarmupAndCooldown, type RoutineFocus, type RoutineStep } from '../data/routines';
 import { getSplitTemplateById } from '../data/splits';
 import type {
   CustomExercise,
@@ -26,7 +27,9 @@ export interface ResolvedWorkoutDay {
   isRestDay: boolean;
   hasDateOverride: boolean;
   estimatedMinutes: number;
+  warmUp: RoutineStep[];
   exercises: ResolvedPlanExercise[];
+  cooldown: RoutineStep[];
 }
 
 export function createDefaultPlanState(): PlanState {
@@ -197,7 +200,9 @@ export function resolveDayPlan(
       isRestDay: true,
       hasDateOverride: Boolean(override),
       estimatedMinutes: 0,
+      warmUp: [],
       exercises: [],
+      cooldown: [],
     };
   }
 
@@ -270,10 +275,9 @@ export function resolveDayPlan(
     });
   }
 
-  // Trim accessory sets/items cleanly to honor sessionMinutesCap
+  // Trim accessory sets/items cleanly to honor sessionMinutesCap on base template exercises
   const cap = plan.sessionMinutesCap;
   while (estimateMinutesForItems(resolved) > cap + 3) {
-    // First reduce sets from the last exercises down to 2 sets
     let trimmed = false;
     for (let i = resolved.length - 1; i >= 0; i--) {
       if (resolved[i].targetSets > 2) {
@@ -291,6 +295,39 @@ export function resolveDayPlan(
     }
   }
 
+  // Append date-only user-added Cardio / HIIT finishers or extra exercises (never trimmed away)
+  if (override?.addedExerciseIds && override.addedExerciseIds.length > 0) {
+    for (const addedId of override.addedExerciseIds) {
+      const ex = byId.get(addedId);
+      if (!ex) continue;
+      resolved.push({
+        originalId: `added_${addedId}`,
+        exercise: ex,
+        targetSets: ex.defaultSets,
+        targetReps: ex.defaultReps,
+        restSeconds: ex.defaultRestSec,
+        swappedReason: ex.category === 'cardio' || ex.category === 'hiit' ? 'Added Cardio/HIIT finisher (today)' : 'Added extra exercise (today)',
+        progressionTip: null,
+      });
+    }
+  }
+
+  // Select tailored Warm-Up & Cooldown stretch routine matching the day's focus & exercises
+  const focusLower = focusLabel.toLowerCase();
+  const hasCardioPrimary =
+    resolved.length > 0 &&
+    resolved.filter((r) => r.exercise.category === 'cardio' || r.exercise.category === 'hiit').length >=
+      Math.ceil(resolved.length / 2);
+  let routineFocus: RoutineFocus = 'full_body';
+  if (hasCardioPrimary || /hiit|cardio|jump rope/.test(focusLower)) {
+    routineFocus = 'cardio_hiit';
+  } else if (/lower|leg/.test(focusLower)) {
+    routineFocus = 'lower';
+  } else if (/upper|push|pull/.test(focusLower)) {
+    routineFocus = 'upper';
+  }
+  const { warmUp, cooldown } = pickWarmupAndCooldown(routineFocus);
+
   return {
     dateKey,
     dayIndex,
@@ -299,6 +336,8 @@ export function resolveDayPlan(
     isRestDay: false,
     hasDateOverride: Boolean(override),
     estimatedMinutes: estimateMinutesForItems(resolved),
+    warmUp,
     exercises: resolved,
+    cooldown,
   };
 }

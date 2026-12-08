@@ -3,11 +3,16 @@ import {
   Ban,
   Calendar,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
+  Flame,
   Play,
   Plus,
   RefreshCw,
   RotateCcw,
+  Sparkles,
+  Trash2,
   Wrench,
   X,
 } from 'lucide-react';
@@ -40,6 +45,13 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
   const [section, setSection] = useState<'schedule' | 'tools' | 'rules'>('schedule');
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => todayDateKey());
   const [swapModalTarget, setSwapModalTarget] = useState<{ dateKey: string; originalId: string } | null>(null);
+  const [addModalState, setAddModalState] = useState<{
+    dateKey: string;
+    filter: 'cardio_hiit' | 'all';
+    wasRestDay: boolean;
+  } | null>(null);
+  const [showWarmupDetails, setShowWarmupDetails] = useState(false);
+  const [showCooldownDetails, setShowCooldownDetails] = useState(false);
   const [newToolName, setNewToolName] = useState('');
   const [newToolCat, setNewToolCat] = useState<CustomTool['category']>('weighted');
   const [newExName, setNewExName] = useState('');
@@ -63,12 +75,65 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
       dateKey: day.dateKey,
       focusLabel: `${day.dayName}: ${day.focusLabel}`,
       items: day.exercises,
+      warmUp: day.warmUp,
+      cooldown: day.cooldown,
+      initialStage: day.warmUp.length > 0 ? 'warmup' : 'main',
     });
     setBanner({
       kind: 'success',
-      text: `Loaded ${day.exercises.length} exercises for ${day.dayName} (${day.focusLabel}) into Train!`,
+      text: `Loaded ${day.dayName} (${day.focusLabel}): Warm-Up → ${day.exercises.length} exercises → Cooldown!`,
     });
     onLaunchTrain();
+  };
+
+  const addExerciseForDate = (dateKey: string, exerciseId: string, wasRestDay: boolean) => {
+    const ex = catalog.find((e) => e.id === exerciseId);
+    updatePlan((prev) => {
+      const existing = prev.dateOverrides[dateKey];
+      const nextAdded = [...(existing?.addedExerciseIds ?? []), exerciseId];
+      return {
+        ...prev,
+        dateOverrides: {
+          ...prev.dateOverrides,
+          [dateKey]: {
+            ...existing,
+            isRestDay: wasRestDay ? false : existing?.isRestDay,
+            focusLabel:
+              wasRestDay && !existing?.focusLabel
+                ? 'Home Cardio & HIIT (Today Only)'
+                : existing?.focusLabel,
+            addedExerciseIds: nextAdded,
+          },
+        },
+      };
+    });
+    setAddModalState(null);
+    if (ex) {
+      setBanner({
+        kind: 'success',
+        text: `Added ${ex.name} to ${dateKey} (today only).`,
+      });
+    }
+  };
+
+  const removeAddedExerciseForDate = (dateKey: string, exerciseId: string) => {
+    updatePlan((prev) => {
+      const existing = prev.dateOverrides[dateKey];
+      if (!existing?.addedExerciseIds) return prev;
+      const idx = existing.addedExerciseIds.lastIndexOf(exerciseId);
+      if (idx === -1) return prev;
+      const nextAdded = existing.addedExerciseIds.filter((_, i) => i !== idx);
+      return {
+        ...prev,
+        dateOverrides: {
+          ...prev.dateOverrides,
+          [dateKey]: {
+            ...existing,
+            addedExerciseIds: nextAdded,
+          },
+        },
+      };
+    });
   };
 
   const toggleTool = (toolId: string) => {
@@ -311,58 +376,213 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
             </div>
 
             {selectedDay.exercises.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-white/10 bg-[#090D16] p-5 text-center text-xs text-slate-400">
-                Rest & mobility day. Tap &ldquo;Restore Workout Today&rdquo; or pick another day above.
+              <div className="space-y-3 rounded-xl border border-dashed border-white/10 bg-[#090D16] p-5 text-center text-xs text-slate-400">
+                <p>Rest &amp; mobility day. Tap &ldquo;Restore Workout Today&rdquo; or add a quick home cardio session below.</p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAddModalState({
+                        dateKey: selectedDay.dateKey,
+                        filter: 'cardio_hiit',
+                        wasRestDay: true,
+                      })
+                    }
+                    className="flex min-h-[42px] items-center gap-1.5 rounded-xl border border-amber-500/40 bg-amber-500/15 px-3.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25"
+                  >
+                    <Flame className="h-4 w-4" />
+                    + Add Home Cardio / HIIT Today
+                  </button>
+                </div>
               </div>
             ) : (
               <>
-                <ol className="space-y-2">
-                  {selectedDay.exercises.map((item, idx) => (
-                    <li
-                      key={`${item.originalId}-${idx}`}
-                      className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#090D16] p-2.5"
+                {/* Warm-Up Block (Before Workout) */}
+                {selectedDay.warmUp.length > 0 && (
+                  <div className="mb-3 rounded-xl border border-amber-500/25 bg-amber-500/5 p-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowWarmupDetails((v) => !v)}
+                      className="flex w-full items-center justify-between gap-2 text-left"
                     >
-                      <img
-                        src={`${import.meta.env.BASE_URL}${item.exercise.startPhotoPath}`}
-                        alt={item.exercise.name}
-                        className="h-14 w-20 shrink-0 rounded-lg border border-white/10 object-cover"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-amber-400">#{idx + 1}</span>
-                          <span className="truncate text-sm font-bold text-slate-100">
-                            {item.exercise.name}
-                          </span>
-                          {item.exercise.formScoringEnabled && (
-                            <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
-                              Pose AI
+                      <div className="flex items-center gap-2">
+                        <Flame className="h-4 w-4 text-amber-400" />
+                        <div>
+                          <p className="text-xs font-bold text-amber-200">
+                            1. Warm-Up Before Workout ({selectedDay.warmUp.length} moves)
+                          </p>
+                          <p className="font-mono text-[11px] text-amber-100/75 tabular-nums">
+                            ~{Math.ceil(selectedDay.warmUp.reduce((s, r) => s + r.durationSec, 0) / 60)} min dynamic mobility &amp; activation
+                          </p>
+                        </div>
+                      </div>
+                      {showWarmupDetails ? (
+                        <ChevronUp className="h-4 w-4 text-amber-300" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-amber-300" />
+                      )}
+                    </button>
+                    {showWarmupDetails && (
+                      <ul className="mt-2 space-y-1.5 border-t border-amber-500/20 pt-2 text-xs">
+                        {selectedDay.warmUp.map((step) => (
+                          <li key={step.id} className="flex items-start justify-between gap-2 text-slate-200">
+                            <span>
+                              {state.settings.voiceLanguage === 'id-ID' ? step.nameId : step.name}
                             </span>
+                            <span className="shrink-0 font-mono text-[11px] text-amber-300 tabular-nums">
+                              {step.durationSec}s
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+
+                <ol className="space-y-2">
+                  {selectedDay.exercises.map((item, idx) => {
+                    const isAdded = item.originalId.startsWith('added_');
+                    const isCardioHiit = item.exercise.category === 'cardio' || item.exercise.category === 'hiit';
+                    return (
+                      <li
+                        key={`${item.originalId}-${idx}`}
+                        className="flex items-center gap-3 rounded-xl border border-white/10 bg-[#090D16] p-2.5"
+                      >
+                        <img
+                          src={`${import.meta.env.BASE_URL}${item.exercise.startPhotoPath}`}
+                          alt={item.exercise.name}
+                          className="h-14 w-20 shrink-0 rounded-lg border border-white/10 object-cover"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="font-mono text-xs font-bold text-amber-400">#{idx + 1}</span>
+                            <span className="truncate text-sm font-bold text-slate-100">
+                              {item.exercise.name}
+                            </span>
+                            {isCardioHiit && (
+                              <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-300">
+                                {item.exercise.category}
+                              </span>
+                            )}
+                            {item.exercise.formScoringEnabled && (
+                              <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-300">
+                                Pose AI
+                              </span>
+                            )}
+                          </div>
+                          <p className="font-mono text-xs text-slate-300 tabular-nums">
+                            {isCardioHiit && item.exercise.defaultWorkSec
+                              ? `${item.targetSets} rounds × ${item.exercise.defaultWorkSec}s work / ${item.restSeconds}s rest`
+                              : `${item.targetSets} sets × ${item.targetReps} reps · ${item.restSeconds}s rest`}
+                          </p>
+                          {item.swappedReason && (
+                            <p className="text-[11px] text-cyan-300">{item.swappedReason}</p>
+                          )}
+                          {item.progressionTip && (
+                            <p className="text-[11px] text-amber-300">{item.progressionTip}</p>
                           )}
                         </div>
-                        <p className="font-mono text-xs text-slate-300 tabular-nums">
-                          {item.targetSets} sets × {item.targetReps} reps · {item.restSeconds}s rest
-                        </p>
-                        {item.swappedReason && (
-                          <p className="text-[11px] text-cyan-300">{item.swappedReason}</p>
+                        {isAdded ? (
+                          <button
+                            type="button"
+                            onClick={() => removeAddedExerciseForDate(selectedDay.dateKey, item.exercise.id)}
+                            aria-label={`Remove ${item.exercise.name} from today`}
+                            className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-rose-500/35 bg-rose-500/15 px-2.5 text-xs font-semibold text-rose-200"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Remove
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSwapModalTarget({ dateKey: selectedDay.dateKey, originalId: item.originalId })
+                            }
+                            aria-label={`Swap ${item.exercise.name} for today`}
+                            className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-white/15 bg-[#1E293B] px-2.5 text-xs font-semibold text-slate-200"
+                          >
+                            <RefreshCw className="h-3.5 w-3.5" />
+                            Swap
+                          </button>
                         )}
-                        {item.progressionTip && (
-                          <p className="text-[11px] text-amber-300">{item.progressionTip}</p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSwapModalTarget({ dateKey: selectedDay.dateKey, originalId: item.originalId })
-                        }
-                        aria-label={`Swap ${item.exercise.name} for today`}
-                        className="flex h-10 shrink-0 items-center gap-1 rounded-lg border border-white/15 bg-[#1E293B] px-2.5 text-xs font-semibold text-slate-200"
-                      >
-                        <RefreshCw className="h-3.5 w-3.5" />
-                        Swap
-                      </button>
-                    </li>
-                  ))}
+                      </li>
+                    );
+                  })}
                 </ol>
+
+                {/* Add Cardio / HIIT Finisher or Extra Exercise Buttons */}
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAddModalState({
+                        dateKey: selectedDay.dateKey,
+                        filter: 'cardio_hiit',
+                        wasRestDay: false,
+                      })
+                    }
+                    className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 text-xs font-bold text-amber-200 hover:bg-amber-500/20"
+                  >
+                    <Flame className="h-3.5 w-3.5" />
+                    + Add Cardio / HIIT
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setAddModalState({
+                        dateKey: selectedDay.dateKey,
+                        filter: 'all',
+                        wasRestDay: false,
+                      })
+                    }
+                    className="flex min-h-[42px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#1E293B] px-3 text-xs font-semibold text-slate-200 hover:bg-slate-700"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    + Add Extra Exercise
+                  </button>
+                </div>
+
+                {/* Cooldown Stretch Block (After Workout) */}
+                {selectedDay.cooldown.length > 0 && (
+                  <div className="mt-3 rounded-xl border border-cyan-500/25 bg-cyan-500/5 p-2.5">
+                    <button
+                      type="button"
+                      onClick={() => setShowCooldownDetails((v) => !v)}
+                      className="flex w-full items-center justify-between gap-2 text-left"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Sparkles className="h-4 w-4 text-cyan-400" />
+                        <div>
+                          <p className="text-xs font-bold text-cyan-200">
+                            3. Cooldown Stretch After Workout ({selectedDay.cooldown.length} stretches)
+                          </p>
+                          <p className="font-mono text-[11px] text-cyan-100/75 tabular-nums">
+                            ~{Math.ceil(selectedDay.cooldown.reduce((s, r) => s + r.durationSec, 0) / 60)} min static stretch &amp; recovery breathing
+                          </p>
+                        </div>
+                      </div>
+                      {showCooldownDetails ? (
+                        <ChevronUp className="h-4 w-4 text-cyan-300" />
+                      ) : (
+                        <ChevronDown className="h-4 w-4 text-cyan-300" />
+                      )}
+                    </button>
+                    {showCooldownDetails && (
+                      <ul className="mt-2 space-y-1.5 border-t border-cyan-500/20 pt-2 text-xs">
+                        {selectedDay.cooldown.map((step) => (
+                          <li key={step.id} className="flex items-start justify-between gap-2 text-slate-200">
+                            <span>
+                              {state.settings.voiceLanguage === 'id-ID' ? step.nameId : step.name}
+                            </span>
+                            <span className="shrink-0 font-mono text-[11px] text-cyan-300 tabular-nums">
+                              {step.durationSec}s
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
 
                 <button
                   type="button"
@@ -370,7 +590,7 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
                   className="mt-3 flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-bold text-[#090D16] hover:bg-emerald-400"
                 >
                   <Play className="h-4 w-4" />
-                  Start {selectedDay.dayName}&rsquo;s Workout in Train ({selectedDay.exercises.length} Exercises)
+                  Start {selectedDay.dayName}&rsquo;s Workout (Warm-Up → {selectedDay.exercises.length} Ex → Cooldown)
                 </button>
               </>
             )}
@@ -578,6 +798,87 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
                   </button>
                 );
               })}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Date-Only Add Cardio / HIIT or Extra Exercise Modal */}
+      {addModalState && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Add Exercise for Today"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/75 p-2 sm:items-center sm:p-4"
+        >
+          <div className="max-h-[82vh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/10 bg-[#111827] p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-100">
+                  Add Exercise ({addModalState.dateKey} Only)
+                </h3>
+                <p className="text-[11px] text-slate-400">
+                  Zero-equipment Home Cardio &amp; HIIT or extra strength finishers.
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close add exercise modal"
+                onClick={() => setAddModalState(null)}
+                className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#1E293B] text-slate-300"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mb-3 grid grid-cols-2 gap-1.5 rounded-xl border border-white/10 bg-[#090D16] p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setAddModalState((prev) => (prev ? { ...prev, filter: 'cardio_hiit' } : prev))}
+                className={`min-h-[38px] rounded-lg font-semibold ${
+                  addModalState.filter === 'cardio_hiit' ? 'bg-amber-500 text-[#090D16]' : 'text-slate-300'
+                }`}
+              >
+                Cardio &amp; HIIT ({catalog.filter((e) => e.category === 'cardio' || e.category === 'hiit').length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddModalState((prev) => (prev ? { ...prev, filter: 'all' } : prev))}
+                className={`min-h-[38px] rounded-lg font-semibold ${
+                  addModalState.filter === 'all' ? 'bg-cyan-500 text-[#090D16]' : 'text-slate-300'
+                }`}
+              >
+                All Exercises ({catalog.length})
+              </button>
+            </div>
+
+            <div className="space-y-1.5">
+              {catalog
+                .filter((ex) =>
+                  addModalState.filter === 'cardio_hiit'
+                    ? ex.category === 'cardio' || ex.category === 'hiit'
+                    : true,
+                )
+                .map((ex) => (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    onClick={() => addExerciseForDate(addModalState.dateKey, ex.id, addModalState.wasRestDay)}
+                    className="flex min-h-[48px] w-full items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#090D16] px-3 py-2 text-left text-xs hover:border-amber-400/50"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-100">{ex.name}</p>
+                      <p className="font-mono text-[10px] text-slate-400 tabular-nums">
+                        {ex.defaultWorkSec
+                          ? `${ex.defaultSets} rounds × ${ex.defaultWorkSec}s work / ${ex.defaultRestSec}s rest`
+                          : `${ex.defaultSets} sets × ${ex.defaultReps} reps`}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase text-amber-300">
+                      {ex.category}
+                    </span>
+                  </button>
+                ))}
             </div>
           </div>
         </div>

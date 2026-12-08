@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" fill="none">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="35%" r="70%">
+      <stop offset="0%" stop-color="#1E293B"/>
+      <stop offset="100%" stop-color="#090D16"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <line x1="80" y1="318" x2="560" y2="318" stroke="#334155" stroke-width="3"/>
+  <!-- Invisible Jump Rope / Cardio Arc -->
+  <path d="M235 190 C235 316, 405 316, 405 190" stroke="#06B6D4" stroke-width="3" stroke-dasharray="8 8" opacity="0.7"/>
+  <!-- Athletic Cardio Ready Silhouette -->
+  <circle cx="320" cy="76" r="20" fill="#E2E8F0"/>
+  <path d="M320 100 L320 184" stroke="#F59E0B" stroke-width="24" stroke-linecap="round"/>
+  <path d="M320 184 L302 246 L306 300" stroke="#38BDF8" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M320 184 L338 246 L334 300" stroke="#38BDF8" stroke-width="17" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Elbows tucked, wrists circling at hip height -->
+  <path d="M306 112 L272 162 L242 184" stroke="#CBD5E1" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M334 112 L368 162 L398 184" stroke="#CBD5E1" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="242" cy="184" r="7" fill="#10B981"/>
+  <circle cx="398" cy="184" r="7" fill="#10B981"/>
+  <text x="100" y="92" fill="#06B6D4" font-family="system-ui, sans-serif" font-size="14" font-weight="600">LIGHT ON BALLS OF FEET</text>
+  <text x="415" y="168" fill="#10B981" font-family="system-ui, sans-serif" font-size="14" font-weight="600">SMALL WRIST CIRCLES</text>
+  <text x="415" y="254" fill="#F59E0B" font-family="system-ui, sans-serif" font-size="14" font-weight="600">SOFT KNEE BOUNCE</text>
+</svg>

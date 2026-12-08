@@ -27,7 +27,9 @@ export type MovementPattern =
   | 'row'
   | 'lunge'
   | 'dip'
-  | 'core';
+  | 'core'
+  | 'cardio'
+  | 'hiit';
 
 export type FormAssessmentResult =
   | {
@@ -86,6 +88,7 @@ export interface CustomExercise {
 export interface DayPlanOverride {
   focusLabel?: string;
   replacedExercises?: Record<string, string>; // originalExerciseId -> replacementExerciseId
+  addedExerciseIds?: string[]; // extra exercises (e.g. Cardio/HIIT finishers) added for this date only
   isRestDay?: boolean;
 }
 

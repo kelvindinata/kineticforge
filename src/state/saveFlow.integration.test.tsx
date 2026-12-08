@@ -276,16 +276,36 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     expect(saved.state.settings.voiceRate).toBe(1.15);
   });
 
-  it('Milestone 2 Plan -> Train Guided Queue: launching a day auto-populates Train with Exercise 1 and target sets', () => {
+  it('Milestone 2 Plan -> Train Guided Queue: adding Ghost Jump Rope + launching Warm-Up -> Main -> Cooldown flow', () => {
     window.localStorage.removeItem(STORAGE_KEY);
     render(<App />);
 
     // Open Plan tab and pick Monday (guaranteed training day in default Upper/Lower split)
     fireEvent.click(screen.getByRole('button', { name: /^plan$/i }));
     fireEvent.click(screen.getByRole('button', { name: /mon/i }));
-    fireEvent.click(screen.getByRole('button', { name: /start mon.*workout in train/i }));
 
-    // Guided daily workout queue banner should appear in Train with Exercise 1/4
-    expect(screen.getByTestId('active-queue-bar').textContent).toMatch(/exercise 1\//i);
+    // Warm-Up & Cooldown blocks should be shown on the training day
+    expect(screen.getByText(/1\. warm-up before workout/i)).toBeTruthy();
+    expect(screen.getByText(/3\. cooldown stretch after workout/i)).toBeTruthy();
+
+    // Add Ghost Jump Rope as a home Cardio / HIIT finisher for today
+    fireEvent.click(screen.getByRole('button', { name: /\+ add cardio \/ hiit/i }));
+    fireEvent.click(screen.getByRole('button', { name: /ghost jump rope/i }));
+    expect(screen.getByRole('button', { name: /remove ghost jump rope/i })).toBeTruthy();
+
+    // Launch Monday's full session into Train
+    fireEvent.click(screen.getByRole('button', { name: /start mon.*workout/i }));
+
+    // Starts in Guided Warm-Up stage first
+    expect(screen.getByTestId('warmup-runner-card')).toBeTruthy();
+    expect(screen.getByTestId('active-queue-bar').textContent).toMatch(/dynamic warm-up/i);
+
+    // Skip/finish Warm-Up -> enters Main workout queue with Exercise 1/5 (4 base + Ghost Jump Rope)
+    fireEvent.click(screen.getByRole('button', { name: /skip to main workout/i }));
+    expect(screen.getByTestId('active-queue-bar').textContent).toMatch(/exercise 1\/5/i);
+
+    // Switch to Cooldown stage -> Guided Cooldown Stretch card renders
+    fireEvent.click(screen.getByRole('button', { name: /3\. cooldown/i }));
+    expect(screen.getByTestId('cooldown-runner-card')).toBeTruthy();
   });
 });

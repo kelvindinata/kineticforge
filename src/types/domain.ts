@@ -8,6 +8,10 @@ export type PerformanceMode = 'smooth_15' | 'battery_10' | 'mirror_only';
 
 export type ArchetypeId = 'iron_vanguard' | 'all_rounder' | 'court_striker';
 
+export type VoiceCoachMode = 'off' | 'essential' | 'full';
+
+export type VoiceLanguage = 'en-US' | 'id-ID';
+
 export type MovementPattern =
   | 'squat'
   | 'hinge'
@@ -57,7 +61,13 @@ export interface WorkoutSetLog {
 
 export interface AppSettings {
   archetype: ArchetypeId;
+  /** @deprecated Migrated into voiceCoachMode; kept synced for backwards readability */
   voiceCuesEnabled: boolean;
+  voiceCoachMode: VoiceCoachMode;
+  voiceLanguage: VoiceLanguage;
+  voiceUri: string | null;
+  voiceRate: number;
+  voiceRepCountingEnabled: boolean;
   walkBackSeconds: number;
   defaultRestSeconds: number;
   performanceMode: PerformanceMode;

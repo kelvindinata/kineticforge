@@ -69,6 +69,14 @@ describe('storageAdapter', () => {
   it('exports JSON backup marked excludesVideos=true and round-trips state with deep equality', () => {
     const state: AppState = {
       ...createDefaultState(),
+      settings: {
+        ...createDefaultState().settings,
+        voiceCoachMode: 'full',
+        voiceLanguage: 'id-ID',
+        voiceUri: 'id-ID-local-voice',
+        voiceRate: 1.15,
+        voiceRepCountingEnabled: false,
+      },
       savedWeightsKg: [2.25, 12.5, 25],
       lastUsedWeightsKg: { barbell_squat: 62.5 },
       workoutLogs: [
@@ -203,5 +211,38 @@ describe('storageAdapter', () => {
         now,
       ).show,
     ).toBe(false);
+  });
+
+  it('migrates legacy backups that only have voiceCuesEnabled into voiceCoachMode', () => {
+    const legacyState = {
+      schemaVersion: SCHEMA_VERSION,
+      settings: {
+        archetype: 'iron_vanguard',
+        voiceCuesEnabled: false,
+        walkBackSeconds: 5,
+        defaultRestSeconds: 90,
+        performanceMode: 'smooth_15',
+      },
+      savedWeightsKg: [10],
+      lastUsedWeightsKg: {},
+      workoutLogs: [],
+      lastBackupAtIso: null,
+      setsSinceBackup: 0,
+    };
+    const raw = JSON.stringify({
+      app: 'KineticForge',
+      schemaVersion: SCHEMA_VERSION,
+      exportedAtIso: '2026-12-08T00:00:00.000Z',
+      excludesVideos: true,
+      state: legacyState,
+    });
+    const res = parseAndValidateBackup(raw);
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.state.settings.voiceCoachMode).toBe('off');
+      expect(res.state.settings.voiceLanguage).toBe('en-US');
+      expect(res.state.settings.voiceRate).toBe(1.0);
+      expect(res.state.settings.voiceRepCountingEnabled).toBe(true);
+    }
   });
 });

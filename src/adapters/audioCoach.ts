@@ -1,11 +1,92 @@
 import type { TimerAudioCue } from '../engines/timerEngine';
+import type {
+  AppSettings,
+  FormAssessmentResult,
+  VoiceCoachMode,
+  VoiceLanguage,
+} from '../types/domain';
+
+export type BeepCueKind = TimerAudioCue | 'rep' | 'pr';
+
+export type AnnouncementPriority = 'low' | 'normal' | 'high' | 'critical';
+
+export type AnnouncementCategory =
+  | 'instruction'
+  | 'manual_instruction'
+  | 'countdown'
+  | 'rep'
+  | 'tracking'
+  | 'correction'
+  | 'rest'
+  | 'form_summary'
+  | 'test';
+
+export interface VoiceCoachConfig {
+  mode: VoiceCoachMode;
+  language: VoiceLanguage;
+  voiceUri: string | null;
+  rate: number;
+  repCountingEnabled: boolean;
+}
+
+export interface VoiceDescriptor {
+  voiceURI: string;
+  name: string;
+  lang: string;
+  localService: boolean;
+}
+
+export interface SpeechRequest {
+  text: string;
+  lang: VoiceLanguage;
+  rate: number;
+  voice: VoiceDescriptor | null;
+}
+
+export interface SpeechBackend {
+  isSupported: () => boolean;
+  getVoices: () => VoiceDescriptor[];
+  speak: (req: SpeechRequest, onEnd: () => void, onError: () => void) => void;
+  cancel: () => void;
+}
+
+export interface VoiceAnnouncementInput {
+  key: string;
+  category: AnnouncementCategory;
+  priority: AnnouncementPriority;
+  text: string;
+  maxAgeMs: number;
+  cooldownMs?: number;
+  maxRepeatsPerSet?: number;
+  fallbackBeep?: BeepCueKind;
+}
+
+export interface CoachCaptionEvent {
+  text: string;
+  category: AnnouncementCategory;
+  usedFallback: boolean;
+  timestampMs: number;
+}
+
+export interface AnnounceOutcome {
+  status: 'spoken' | 'queued' | 'fallback' | 'suppressed';
+  reason?: string;
+}
+
+const PRIORITY_RANK: Record<AnnouncementPriority, number> = {
+  low: 1,
+  normal: 2,
+  high: 3,
+  critical: 4,
+};
 
 let sharedAudioCtx: AudioContext | null = null;
-let lastSpokenAtMs = 0;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
-  const Ctor = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  const Ctor =
+    window.AudioContext ||
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
   if (!Ctor) return null;
   if (!sharedAudioCtx) {
     try {
@@ -41,7 +122,7 @@ function beep(freqHz: number, durationSec: number, startOffsetSec = 0, gainPeak 
   }
 }
 
-export function playAudioCue(cue: TimerAudioCue | 'rep' | 'pr'): void {
+export function playAudioCue(cue: BeepCueKind): void {
   if (!cue) return;
   switch (cue) {
     case 'tick':
@@ -73,19 +154,458 @@ export function playAudioCue(cue: TimerAudioCue | 'rep' | 'pr'): void {
   }
 }
 
-export function speakCoachCue(text: string, enabled: boolean): void {
-  if (!enabled || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
-  const now = Date.now();
-  if (now - lastSpokenAtMs < 1100) return;
-  lastSpokenAtMs = now;
-  try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.rate = 1.08;
-    utter.pitch = 1.0;
-    utter.volume = 0.9;
-    window.speechSynthesis.speak(utter);
-  } catch {
-    // ignore speech errors
+export function selectBestVoice(
+  voices: VoiceDescriptor[],
+  language: VoiceLanguage,
+  preferredVoiceUri: string | null,
+): { voice: VoiceDescriptor | null; isLocal: boolean; isLanguageMatch: boolean } {
+  if (voices.length === 0) {
+    return { voice: null, isLocal: false, isLanguageMatch: false };
   }
+
+  if (preferredVoiceUri) {
+    const exact = voices.find((v) => v.voiceURI === preferredVoiceUri);
+    if (exact) {
+      const langPrefix = language.slice(0, 2).toLowerCase();
+      return {
+        voice: exact,
+        isLocal: exact.localService,
+        isLanguageMatch: exact.lang.toLowerCase().startsWith(langPrefix),
+      };
+    }
+  }
+
+  const targetLower = language.toLowerCase();
+  const targetPrefix = targetLower.slice(0, 2);
+
+  // Rank candidates: exact local > prefix local > exact remote > prefix remote > any local > first voice
+  const exactLocal = voices.find((v) => v.localService && v.lang.toLowerCase() === targetLower);
+  if (exactLocal) return { voice: exactLocal, isLocal: true, isLanguageMatch: true };
+
+  const prefixLocal = voices.find((v) => v.localService && v.lang.toLowerCase().startsWith(targetPrefix));
+  if (prefixLocal) return { voice: prefixLocal, isLocal: true, isLanguageMatch: true };
+
+  const exactRemote = voices.find((v) => v.lang.toLowerCase() === targetLower);
+  if (exactRemote) return { voice: exactRemote, isLocal: false, isLanguageMatch: true };
+
+  const prefixRemote = voices.find((v) => v.lang.toLowerCase().startsWith(targetPrefix));
+  if (prefixRemote) return { voice: prefixRemote, isLocal: false, isLanguageMatch: true };
+
+  const anyLocal = voices.find((v) => v.localService);
+  if (anyLocal) return { voice: anyLocal, isLocal: true, isLanguageMatch: false };
+
+  return { voice: voices[0], isLocal: voices[0].localService, isLanguageMatch: false };
+}
+
+export type TrackingGuidanceKind = 'front_facing' | 'occluded' | 'not_detected';
+
+export function buildVoiceScripts(language: VoiceLanguage) {
+  if (language === 'id-ID') {
+    const countWords: Record<number, string> = {
+      1: 'Satu',
+      2: 'Dua',
+      3: 'Tiga',
+      4: 'Empat',
+      5: 'Lima',
+      6: 'Enam',
+      7: 'Tujuh',
+      8: 'Delapan',
+    };
+    return {
+      countdownNumber: (sec: number) => countWords[sec] ?? String(sec),
+      startSet: () => 'Mulai set!',
+      repCount: (n: number) => `Repetisi ${n}`,
+      repDepthCue: () => 'Turunkan pinggul sedikit lebih rendah.',
+      repTorsoCue: () => 'Jaga dada tetap tegap saat naik.',
+      repOcclusionCue: () => 'Tetap di dalam bingkai kamera.',
+      trackingGuidance: (kind: TrackingGuidanceKind) => {
+        if (kind === 'front_facing') {
+          return 'Putar badan 90 derajat menyamping agar squat dapat dinilai.';
+        }
+        if (kind === 'occluded') {
+          return 'Mundur sedikit agar bahu, pinggul, lutut, dan pergelangan kaki terlihat.';
+        }
+        return 'Tubuh belum terdeteksi. Masuk penuh ke bingkai kamera.';
+      },
+      restStart: (seconds: number) => `Istirahat ${seconds} detik.`,
+      restComplete: () => 'Istirahat selesai. Siap untuk set berikutnya.',
+      intervalWork: (round: number) => `Ronde ${round}. Mulai kerja!`,
+      intervalRest: () => 'Istirahat.',
+      intervalComplete: () => 'Interval selesai. Kerja bagus!',
+      formSummary: (assessment: FormAssessmentResult) => {
+        if (assessment.status === 'unable_to_assess') {
+          return `Bentuk gerakan tidak dapat dinilai. Posisikan ponsel menyamping dua sampai tiga meter agar seluruh tubuh tetap terlihat.`;
+        }
+        const depthNote =
+          assessment.metricsSummary.avgDepthAngleDeg > 105
+            ? 'Turun sedikit lebih dalam di set berikutnya.'
+            : assessment.metricsSummary.avgTorsoLeanDeg > 45
+              ? 'Jaga dada lebih tegap di set berikutnya.'
+              : 'Kedalaman dan kontrol sudah mantap.';
+        return `Skor teknik ${assessment.score} dari 100 untuk ${assessment.assessedReps} repetisi terukur. ${depthNote}`;
+      },
+      testSample: () =>
+        'Halo! Ini suara pelatih KineticForge dalam Bahasa Indonesia. Siap untuk latihan kekuatan.',
+    };
+  }
+
+  return {
+    countdownNumber: (sec: number) => String(sec),
+    startSet: () => 'Start set!',
+    repCount: (n: number) => `Rep ${n}`,
+    repDepthCue: () => 'Drop your hips slightly lower.',
+    repTorsoCue: () => 'Keep your chest tall out of the bottom.',
+    repOcclusionCue: () => 'Stay fully inside the camera frame.',
+    trackingGuidance: (kind: TrackingGuidanceKind) => {
+      if (kind === 'front_facing') {
+        return 'Turn 90 degrees sideways so side-view squat depth can be measured.';
+      }
+      if (kind === 'occluded') {
+        return 'Step back slightly so shoulder, hip, knee, and ankle stay visible.';
+      }
+      return 'Body not detected. Step fully into the camera frame.';
+    },
+    restStart: (seconds: number) => `Rest ${seconds} seconds.`,
+    restComplete: () => 'Rest complete. Ready for your next set.',
+    intervalWork: (round: number) => `Round ${round}. Work!`,
+    intervalRest: () => 'Rest.',
+    intervalComplete: () => 'Interval complete. Great work!',
+    formSummary: (assessment: FormAssessmentResult) => {
+      if (assessment.status === 'unable_to_assess') {
+        return `Unable to assess form. ${assessment.positioningTip}`;
+      }
+      return `Form score ${assessment.score} out of 100 across ${assessment.assessedReps} assessed rep${assessment.assessedReps === 1 ? '' : 's'}. ${assessment.correction}`;
+    },
+    testSample: () =>
+      'Hello! This is KineticForge Voice Coach. Ready for your next strength set.',
+  };
+}
+
+interface QueuedAnnouncement {
+  input: VoiceAnnouncementInput;
+  config: VoiceCoachConfig;
+  createdAtMs: number;
+}
+
+function isAllowedInMode(
+  category: AnnouncementCategory,
+  config: VoiceCoachConfig,
+): { allowVoice: boolean; allowCaption: boolean } {
+  // Explicit user taps (Test Voice, Repeat Instructions) work in Essential/Full, and show caption/fallback in Off
+  if (category === 'test' || category === 'manual_instruction') {
+    return { allowVoice: config.mode !== 'off', allowCaption: true };
+  }
+  if (config.mode === 'off') {
+    return { allowVoice: false, allowCaption: category === 'countdown' || category === 'rest' || category === 'tracking' };
+  }
+  if (category === 'rep') {
+    return { allowVoice: config.repCountingEnabled, allowCaption: config.repCountingEnabled };
+  }
+  if (config.mode === 'essential') {
+    const essentialCategories: AnnouncementCategory[] = [
+      'countdown',
+      'tracking',
+      'rest',
+      'form_summary',
+    ];
+    const allowed = essentialCategories.includes(category);
+    return { allowVoice: allowed, allowCaption: allowed };
+  }
+  // mode === 'full'
+  return { allowVoice: true, allowCaption: true };
+}
+
+export class VoiceCoachController {
+  private readonly speech: SpeechBackend;
+  private readonly beepFn: (cue: BeepCueKind) => void;
+  private readonly nowFn: () => number;
+  private readonly onCaptionListeners = new Set<(ev: CoachCaptionEvent) => void>();
+
+  private activeSpeech: QueuedAnnouncement | null = null;
+  private pendingNext: QueuedAnnouncement | null = null;
+  private lastSpokenAtByKey = new Map<string, number>();
+  private repeatsPerSetByKey = new Map<string, number>();
+
+  constructor(deps: {
+    speech: SpeechBackend;
+    beep: (cue: BeepCueKind) => void;
+    now?: () => number;
+    onCaption?: (ev: CoachCaptionEvent) => void;
+  }) {
+    this.speech = deps.speech;
+    this.beepFn = deps.beep;
+    this.nowFn = deps.now ?? (() => Date.now());
+    if (deps.onCaption) {
+      this.onCaptionListeners.add(deps.onCaption);
+    }
+  }
+
+  subscribeCaptions(listener: (ev: CoachCaptionEvent) => void): () => void {
+    this.onCaptionListeners.add(listener);
+    return () => {
+      this.onCaptionListeners.delete(listener);
+    };
+  }
+
+  private emitCaption(text: string, category: AnnouncementCategory, usedFallback: boolean): void {
+    const ev: CoachCaptionEvent = {
+      text,
+      category,
+      usedFallback,
+      timestampMs: this.nowFn(),
+    };
+    for (const fn of this.onCaptionListeners) {
+      fn(ev);
+    }
+  }
+
+  resetSetCounters(): void {
+    this.repeatsPerSetByKey.clear();
+  }
+
+  cancelAll(): void {
+    this.pendingNext = null;
+    this.activeSpeech = null;
+    try {
+      this.speech.cancel();
+    } catch {
+      // ignore cancel errors
+    }
+  }
+
+  announce(input: VoiceAnnouncementInput, config: VoiceCoachConfig): AnnounceOutcome {
+    const nowMs = this.nowFn();
+    const { allowVoice, allowCaption } = isAllowedInMode(input.category, config);
+
+    if (!allowVoice) {
+      if (input.fallbackBeep) {
+        this.beepFn(input.fallbackBeep);
+      }
+      if (allowCaption) {
+        this.emitCaption(input.text, input.category, true);
+      }
+      return { status: 'suppressed', reason: `Disabled in mode "${config.mode}"` };
+    }
+
+    // Duplicate cooldown suppression
+    if (input.cooldownMs && input.cooldownMs > 0) {
+      const lastMs = this.lastSpokenAtByKey.get(input.key);
+      if (lastMs !== undefined && nowMs - lastMs < input.cooldownMs) {
+        return { status: 'suppressed', reason: 'Duplicate within cooldown' };
+      }
+    }
+
+    // Repeated per-set correction cap
+    if (input.maxRepeatsPerSet && input.maxRepeatsPerSet > 0) {
+      const used = this.repeatsPerSetByKey.get(input.key) ?? 0;
+      if (used >= input.maxRepeatsPerSet) {
+        return { status: 'suppressed', reason: 'Per-set repeat cap reached' };
+      }
+    }
+
+    // Unavailable SpeechSynthesis -> graceful fallback to audio beep + on-screen caption
+    if (!this.speech.isSupported()) {
+      this.recordDelivered(input, nowMs);
+      if (input.fallbackBeep) {
+        this.beepFn(input.fallbackBeep);
+      }
+      this.emitCaption(input.text, input.category, true);
+      return { status: 'fallback', reason: 'Speech synthesis unavailable' };
+    }
+
+    const item: QueuedAnnouncement = { input, config, createdAtMs: nowMs };
+
+    // No speech active -> speak immediately
+    if (!this.activeSpeech) {
+      return this.speakNow(item);
+    }
+
+    const incomingRank = PRIORITY_RANK[input.priority];
+    const activeRank = PRIORITY_RANK[this.activeSpeech.input.priority];
+
+    // Higher priority (or explicit manual/critical interruption) preempts lower priority cleanly
+    if (incomingRank > activeRank || (input.priority === 'critical' && input.category !== this.activeSpeech.input.category)) {
+      try {
+        this.speech.cancel();
+      } catch {
+        // ignore
+      }
+      this.activeSpeech = null;
+      return this.speakNow(item);
+    }
+
+    // Never cut off equal/higher priority speech — replace pending single slot if incoming is >= pending priority
+    if (!this.pendingNext || incomingRank >= PRIORITY_RANK[this.pendingNext.input.priority]) {
+      this.pendingNext = item;
+      return { status: 'queued' };
+    }
+
+    return { status: 'suppressed', reason: 'Lower priority than queued item' };
+  }
+
+  private recordDelivered(input: VoiceAnnouncementInput, nowMs: number): void {
+    this.lastSpokenAtByKey.set(input.key, nowMs);
+    if (input.maxRepeatsPerSet && input.maxRepeatsPerSet > 0) {
+      this.repeatsPerSetByKey.set(input.key, (this.repeatsPerSetByKey.get(input.key) ?? 0) + 1);
+    }
+  }
+
+  private speakNow(item: QueuedAnnouncement): AnnounceOutcome {
+    const nowMs = this.nowFn();
+    if (nowMs - item.createdAtMs > item.input.maxAgeMs) {
+      return { status: 'suppressed', reason: 'Stale announcement discarded' };
+    }
+
+    const voices = this.speech.getVoices();
+    const chosen = selectBestVoice(voices, item.config.language, item.config.voiceUri);
+
+    this.activeSpeech = item;
+    this.recordDelivered(item.input, nowMs);
+    this.emitCaption(item.input.text, item.input.category, false);
+
+    const onFinish = () => {
+      if (this.activeSpeech === item) {
+        this.activeSpeech = null;
+      }
+      this.drainPending();
+    };
+
+    try {
+      this.speech.speak(
+        {
+          text: item.input.text,
+          lang: item.config.language,
+          rate: item.config.rate,
+          voice: chosen.voice,
+        },
+        onFinish,
+        () => {
+          // Speech failed at runtime -> fallback beep + caption
+          if (item.input.fallbackBeep) {
+            this.beepFn(item.input.fallbackBeep);
+          }
+          this.emitCaption(item.input.text, item.input.category, true);
+          onFinish();
+        },
+      );
+      return { status: 'spoken' };
+    } catch {
+      this.activeSpeech = null;
+      if (item.input.fallbackBeep) {
+        this.beepFn(item.input.fallbackBeep);
+      }
+      this.emitCaption(item.input.text, item.input.category, true);
+      return { status: 'fallback', reason: 'Speech synthesis threw an error' };
+    }
+  }
+
+  private drainPending(): void {
+    const next = this.pendingNext;
+    this.pendingNext = null;
+    if (!next) return;
+
+    const nowMs = this.nowFn();
+    // Discard stale queued announcements whose TTL expired while waiting
+    if (nowMs - next.createdAtMs > next.input.maxAgeMs) {
+      return;
+    }
+    this.speakNow(next);
+  }
+}
+
+function createBrowserSpeechBackend(): SpeechBackend {
+  return {
+    isSupported: () =>
+      typeof window !== 'undefined' &&
+      'speechSynthesis' in window &&
+      typeof SpeechSynthesisUtterance !== 'undefined',
+    getVoices: () => {
+      if (typeof window === 'undefined' || !('speechSynthesis' in window)) return [];
+      try {
+        return window.speechSynthesis.getVoices().map((v) => ({
+          voiceURI: v.voiceURI,
+          name: v.name,
+          lang: v.lang,
+          localService: v.localService,
+        }));
+      } catch {
+        return [];
+      }
+    },
+    speak(req, onEnd, onError) {
+      const utter = new SpeechSynthesisUtterance(req.text);
+      utter.lang = req.lang;
+      utter.rate = Math.max(0.7, Math.min(1.5, req.rate));
+      utter.pitch = 1.0;
+      utter.volume = 0.95;
+
+      if (req.voice) {
+        const nativeVoices = window.speechSynthesis.getVoices();
+        const match = nativeVoices.find((v) => v.voiceURI === req.voice!.voiceURI);
+        if (match) utter.voice = match;
+      }
+
+      utter.onend = onEnd;
+      utter.onerror = onError;
+      window.speechSynthesis.speak(utter);
+    },
+    cancel() {
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
+      }
+    },
+  };
+}
+
+export const voiceCoach = new VoiceCoachController({
+  speech: createBrowserSpeechBackend(),
+  beep: playAudioCue,
+});
+
+export function listAvailableVoices(): VoiceDescriptor[] {
+  return createBrowserSpeechBackend().getVoices();
+}
+
+export function isSpeechSupported(): boolean {
+  return createBrowserSpeechBackend().isSupported();
+}
+
+export function subscribeVoicesChanged(cb: (voices: VoiceDescriptor[]) => void): () => void {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return () => {};
+  const handler = () => cb(listAvailableVoices());
+  window.speechSynthesis.addEventListener?.('voiceschanged', handler);
+  return () => {
+    window.speechSynthesis.removeEventListener?.('voiceschanged', handler);
+  };
+}
+
+export function voiceConfigFromSettings(settings: AppSettings): VoiceCoachConfig {
+  return {
+    mode: settings.voiceCoachMode,
+    language: settings.voiceLanguage,
+    voiceUri: settings.voiceUri,
+    rate: settings.voiceRate,
+    repCountingEnabled: settings.voiceRepCountingEnabled,
+  };
+}
+
+/** Backwards-compatible wrapper for simple callers */
+export function speakCoachCue(text: string, enabled: boolean): void {
+  if (!enabled) return;
+  voiceCoach.announce(
+    {
+      key: `legacy:${text}`,
+      category: 'rest',
+      priority: 'normal',
+      text,
+      maxAgeMs: 2500,
+    },
+    {
+      mode: 'essential',
+      language: 'en-US',
+      voiceUri: null,
+      rate: 1.05,
+      repCountingEnabled: true,
+    },
+  );
 }

@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { voiceCoach } from '../adapters/audioCoach';
 import {
   createBackupJson,
   loadState,
@@ -363,9 +364,16 @@ export function AppStoreProvider({
 
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
+      const mergedSettings: AppSettings = { ...state.settings, ...patch };
+      if (patch.voiceCoachMode !== undefined) {
+        mergedSettings.voiceCuesEnabled = patch.voiceCoachMode !== 'off';
+        if (patch.voiceCoachMode === 'off') {
+          voiceCoach.cancelAll();
+        }
+      }
       const nextState: AppState = {
         ...state,
-        settings: { ...state.settings, ...patch },
+        settings: mergedSettings,
       };
       const res = persistNextState(nextState);
       return res.ok ? { ok: true } : { ok: false, error: res.error };

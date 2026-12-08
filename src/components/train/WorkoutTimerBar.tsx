@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Play, RotateCcw, Square, Timer } from 'lucide-react';
-import { playAudioCue, speakCoachCue } from '../../adapters/audioCoach';
+import {
+  buildVoiceScripts,
+  playAudioCue,
+  voiceCoach,
+  type VoiceCoachConfig,
+} from '../../adapters/audioCoach';
 import {
   createCountdownTimer,
   createIntervalTimer,
@@ -10,7 +15,7 @@ import {
 
 interface WorkoutTimerBarProps {
   defaultRestSeconds: number;
-  voiceCuesEnabled: boolean;
+  voiceConfig: VoiceCoachConfig;
   externalRestTrigger?: { id: number; seconds: number } | null;
   compactHidden?: boolean;
   onRunningChange: (running: boolean) => void;
@@ -23,7 +28,7 @@ function clampInt(raw: string, min: number, fallback: number): number {
 
 export function WorkoutTimerBar({
   defaultRestSeconds,
-  voiceCuesEnabled,
+  voiceConfig,
   externalRestTrigger,
   compactHidden = false,
   onRunningChange,
@@ -36,11 +41,11 @@ export function WorkoutTimerBar({
   const [timer, setTimer] = useState<WallClockTimer | null>(null);
 
   const timerRef = useRef<WallClockTimer | null>(null);
-  const voiceRef = useRef(voiceCuesEnabled);
+  const voiceConfigRef = useRef(voiceConfig);
 
   useEffect(() => {
-    voiceRef.current = voiceCuesEnabled;
-  }, [voiceCuesEnabled]);
+    voiceConfigRef.current = voiceConfig;
+  }, [voiceConfig]);
 
   useEffect(() => {
     setRestDuration(defaultRestSeconds);
@@ -56,6 +61,17 @@ export function WorkoutTimerBar({
       setTab('rest');
       setRestDuration(externalRestTrigger.seconds);
       setTimerSynced(createCountdownTimer('rest', externalRestTrigger.seconds, Date.now()));
+      const scripts = buildVoiceScripts(voiceConfigRef.current.language);
+      voiceCoach.announce(
+        {
+          key: `rest_start:${externalRestTrigger.id}`,
+          category: 'rest',
+          priority: 'high',
+          text: scripts.restStart(externalRestTrigger.seconds),
+          maxAgeMs: 2500,
+        },
+        voiceConfigRef.current,
+      );
     }
   }, [externalRestTrigger]);
 
@@ -70,7 +86,7 @@ export function WorkoutTimerBar({
     };
   }, [onRunningChange]);
 
-  // StrictMode-safe ref-backed timer loop: side effects run outside React state updaters
+  // StrictMode-safe ref-backed timer loop synchronized with actual wall-clock timer
   useEffect(() => {
     if (!isRunning) return;
 
@@ -83,11 +99,66 @@ export function WorkoutTimerBar({
       setTimer(step.nextTimer);
 
       if (step.audioCue) {
+        const cfg = voiceConfigRef.current;
+        const scripts = buildVoiceScripts(cfg.language);
         playAudioCue(step.audioCue);
-        if (step.audioCue === 'rest_done') speakCoachCue('Rest complete. Next set.', voiceRef.current);
-        if (step.audioCue === 'work_start') speakCoachCue('Work!', voiceRef.current);
-        if (step.audioCue === 'rest_start') speakCoachCue('Rest.', voiceRef.current);
-        if (step.audioCue === 'interval_done') speakCoachCue('Interval complete!', voiceRef.current);
+
+        if (step.audioCue === 'tick') {
+          voiceCoach.announce(
+            {
+              key: `timer_tick:${step.nextTimer.phase}:${step.remainingSeconds}`,
+              category: 'countdown',
+              priority: 'critical',
+              text: scripts.countdownNumber(step.remainingSeconds),
+              maxAgeMs: 850,
+            },
+            cfg,
+          );
+        } else if (step.audioCue === 'rest_done') {
+          voiceCoach.announce(
+            {
+              key: 'timer:rest_done',
+              category: 'rest',
+              priority: 'high',
+              text: scripts.restComplete(),
+              maxAgeMs: 3000,
+            },
+            cfg,
+          );
+        } else if (step.audioCue === 'work_start') {
+          voiceCoach.announce(
+            {
+              key: `timer:work_start:${step.nextTimer.currentRound}`,
+              category: 'rest',
+              priority: 'high',
+              text: scripts.intervalWork(step.nextTimer.currentRound),
+              maxAgeMs: 2000,
+            },
+            cfg,
+          );
+        } else if (step.audioCue === 'rest_start') {
+          voiceCoach.announce(
+            {
+              key: `timer:rest_start:${step.nextTimer.currentRound}`,
+              category: 'rest',
+              priority: 'high',
+              text: scripts.intervalRest(),
+              maxAgeMs: 2000,
+            },
+            cfg,
+          );
+        } else if (step.audioCue === 'interval_done') {
+          voiceCoach.announce(
+            {
+              key: 'timer:interval_done',
+              category: 'rest',
+              priority: 'high',
+              text: scripts.intervalComplete(),
+              maxAgeMs: 3000,
+            },
+            cfg,
+          );
+        }
       }
     };
 
@@ -107,9 +178,21 @@ export function WorkoutTimerBar({
   const display = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
   const handleStart = () => {
+    const cfg = voiceConfigRef.current;
+    const scripts = buildVoiceScripts(cfg.language);
     if (tab === 'rest') {
       playAudioCue('tick');
       setTimerSynced(createCountdownTimer('rest', restDuration, Date.now()));
+      voiceCoach.announce(
+        {
+          key: `rest_manual:${Date.now()}`,
+          category: 'rest',
+          priority: 'high',
+          text: scripts.restStart(restDuration),
+          maxAgeMs: 2500,
+        },
+        cfg,
+      );
     } else {
       const w = clampInt(workDraft, 5, 40);
       const r = clampInt(intervalRestDraft, 5, 20);
@@ -119,10 +202,25 @@ export function WorkoutTimerBar({
       setRoundsDraft(String(rds));
       playAudioCue('work_start');
       setTimerSynced(createIntervalTimer(w, r, rds, Date.now()));
+      voiceCoach.announce(
+        {
+          key: `interval_start:${Date.now()}`,
+          category: 'rest',
+          priority: 'high',
+          text: scripts.intervalWork(1),
+          maxAgeMs: 2000,
+        },
+        cfg,
+      );
     }
   };
 
-  // In Focus Mode stay mounted so running timers survive toggling Focus on/off!
+  const handleStop = () => {
+    voiceCoach.cancelAll();
+    setTimerSynced(null);
+  };
+
+  // In Focus Mode stay mounted so running timers survive toggling Focus on/off
   if (compactHidden) {
     if (!isRunning) return null;
     return (
@@ -135,7 +233,7 @@ export function WorkoutTimerBar({
           <span className="font-mono text-lg font-bold text-white tabular-nums">{display}</span>
           <button
             type="button"
-            onClick={() => setTimerSynced(null)}
+            onClick={handleStop}
             className="rounded-lg bg-rose-500/20 px-2.5 py-1 text-[11px] font-semibold text-rose-200"
           >
             Stop
@@ -154,7 +252,7 @@ export function WorkoutTimerBar({
             <button
               type="button"
               onClick={() => {
-                setTimerSynced(null);
+                handleStop();
                 setTab('rest');
               }}
               className={`rounded-md px-2.5 py-1 font-semibold ${
@@ -166,7 +264,7 @@ export function WorkoutTimerBar({
             <button
               type="button"
               onClick={() => {
-                setTimerSynced(null);
+                handleStop();
                 setTab('interval');
               }}
               className={`rounded-md px-2.5 py-1 font-semibold ${
@@ -249,7 +347,7 @@ export function WorkoutTimerBar({
         ) : (
           <button
             type="button"
-            onClick={() => setTimerSynced(null)}
+            onClick={handleStop}
             className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-rose-500/30 bg-rose-500/20 px-3 text-xs font-semibold text-rose-200"
           >
             <Square className="h-3.5 w-3.5" />
@@ -260,7 +358,7 @@ export function WorkoutTimerBar({
           <button
             type="button"
             aria-label="Reset timer"
-            onClick={() => setTimerSynced(null)}
+            onClick={handleStop}
             className="flex h-[44px] w-[44px] items-center justify-center rounded-xl border border-white/10 bg-[#090D16] text-slate-300"
           >
             <RotateCcw className="h-4 w-4" />

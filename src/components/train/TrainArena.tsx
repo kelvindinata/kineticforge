@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
   Camera,
@@ -10,9 +10,17 @@ import {
   RefreshCw,
   Square,
   Video,
+  Volume2,
   X,
 } from 'lucide-react';
-import { playAudioCue, speakCoachCue } from '../../adapters/audioCoach';
+import {
+  buildVoiceScripts,
+  playAudioCue,
+  voiceCoach,
+  voiceConfigFromSettings,
+  type CoachCaptionEvent,
+  type TrackingGuidanceKind,
+} from '../../adapters/audioCoach';
 import {
   PoseEngineController,
   type CameraFacingMode,
@@ -90,6 +98,10 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     statusMessage: 'Camera idle',
   });
   const [restTrigger, setRestTrigger] = useState<{ id: number; seconds: number } | null>(null);
+  const [coachCaption, setCoachCaption] = useState<CoachCaptionEvent | null>(null);
+
+  const voiceConfig = useMemo(() => voiceConfigFromSettings(state.settings), [state.settings]);
+  const voiceConfigRef = useRef(voiceConfig);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -97,14 +109,32 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   const trackerRef = useRef<SquatTrackerState>(createSquatTrackerState());
   const isSetRunningRef = useRef(false);
   const exerciseRef = useRef(exercise);
-  const voiceRef = useRef(state.settings.voiceCuesEnabled);
 
   useEffect(() => {
     isSetRunningRef.current = isSetRunning;
   }, [isSetRunning]);
 
   useEffect(() => {
+    voiceConfigRef.current = voiceConfig;
+  }, [voiceConfig]);
+
+  // Subscribe to Voice Coach captions (on-screen text fallback & live feedback)
+  useEffect(() => {
+    let hideTimer: number | null = null;
+    const unsub = voiceCoach.subscribeCaptions((ev) => {
+      setCoachCaption(ev);
+      if (hideTimer !== null) window.clearTimeout(hideTimer);
+      hideTimer = window.setTimeout(() => setCoachCaption(null), 5500);
+    });
+    return () => {
+      unsub();
+      if (hideTimer !== null) window.clearTimeout(hideTimer);
+    };
+  }, []);
+
+  useEffect(() => {
     exerciseRef.current = exercise;
+    voiceCoach.cancelAll();
     const last = state.lastUsedWeightsKg[exercise.id];
     if (last !== undefined) {
       setWeightInput(last.toFixed(2));
@@ -112,10 +142,6 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       setWeightInput('0.00');
     }
   }, [exercise, state.lastUsedWeightsKg]);
-
-  useEffect(() => {
-    voiceRef.current = state.settings.voiceCuesEnabled;
-  }, [state.settings.voiceCuesEnabled]);
 
   const walkBackRef = useRef<WallClockTimer | null>(null);
 
@@ -164,6 +190,16 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     const controller = new PoseEngineController({
       onStatusChange: (status) => setPoseStatus(status),
       onFrame: ({ landmarks, dims, timestampMs }) => {
+        const cfg = voiceConfigRef.current;
+        const scripts = buildVoiceScripts(cfg.language);
+
+        const classifyTrackingIssue = (statusMsg: string): TrackingGuidanceKind => {
+          const lower = statusMsg.toLowerCase();
+          if (lower.includes('side')) return 'front_facing';
+          if (lower.includes('not detected')) return 'not_detected';
+          return 'occluded';
+        };
+
         if (!exerciseRef.current.formScoringEnabled) {
           setLiveHud((prev) => ({
             ...prev,
@@ -182,6 +218,21 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             trackingOk: preview.liveHud.trackingOk,
             statusMessage: preview.liveHud.statusMessage,
           });
+          if (!preview.liveHud.trackingOk && cfg.mode === 'full') {
+            const kind = classifyTrackingIssue(preview.liveHud.statusMessage);
+            voiceCoach.announce(
+              {
+                key: `tracking:${kind}`,
+                category: 'tracking',
+                priority: 'high',
+                text: scripts.trackingGuidance(kind),
+                maxAgeMs: 2500,
+                cooldownMs: 7000,
+                maxRepeatsPerSet: 3,
+              },
+              cfg,
+            );
+          }
           return;
         }
 
@@ -194,16 +245,75 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
           trackingOk: step.liveHud.trackingOk,
           statusMessage: step.liveHud.statusMessage,
         });
+
+        if (!step.liveHud.trackingOk) {
+          const kind = classifyTrackingIssue(step.liveHud.statusMessage);
+          voiceCoach.announce(
+            {
+              key: `tracking:${kind}`,
+              category: 'tracking',
+              priority: 'high',
+              text: scripts.trackingGuidance(kind),
+              maxAgeMs: 2200,
+              cooldownMs: 6500,
+              maxRepeatsPerSet: 3,
+            },
+            cfg,
+          );
+        }
+
         if (step.completedRep) {
           playAudioCue('rep');
-          if (step.completedRep.bottomPhaseReliable) {
-            const cueText =
-              step.completedRep.minKneeAngleDeg > 105
-                ? `Rep ${step.completedRep.repIndex}, go lower`
-                : `Rep ${step.completedRep.repIndex}`;
-            speakCoachCue(cueText, voiceRef.current);
-          } else {
-            speakCoachCue(`Rep ${step.completedRep.repIndex}, stay in frame`, voiceRef.current);
+          voiceCoach.announce(
+            {
+              key: `rep:${step.completedRep.repIndex}`,
+              category: 'rep',
+              priority: 'normal',
+              text: scripts.repCount(step.completedRep.repIndex),
+              maxAgeMs: 1200,
+            },
+            cfg,
+          );
+
+          if (!step.completedRep.bottomPhaseReliable) {
+            voiceCoach.announce(
+              {
+                key: 'tracking:rep_occluded',
+                category: 'tracking',
+                priority: 'high',
+                text: scripts.repOcclusionCue(),
+                maxAgeMs: 2200,
+                cooldownMs: 6000,
+                maxRepeatsPerSet: 2,
+              },
+              cfg,
+            );
+          } else if (step.completedRep.minKneeAngleDeg > 105) {
+            voiceCoach.announce(
+              {
+                key: 'correction:depth',
+                category: 'correction',
+                priority: 'normal',
+                text: scripts.repDepthCue(),
+                maxAgeMs: 2200,
+                cooldownMs: 5000,
+                maxRepeatsPerSet: 2,
+              },
+              cfg,
+            );
+          } else if (step.completedRep.maxTorsoLeanDeg > 45) {
+            voiceCoach.announce(
+              {
+                key: 'correction:torso',
+                category: 'correction',
+                priority: 'normal',
+                text: scripts.repTorsoCue(),
+                maxAgeMs: 2200,
+                cooldownMs: 5000,
+                maxRepeatsPerSet: 2,
+              },
+              cfg,
+            );
           }
         }
       },
@@ -237,6 +347,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     };
 
     return () => {
+      voiceCoach.cancelAll();
       controller.dispose();
       engineRef.current = null;
     };
@@ -259,10 +370,22 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
 
   const beginLiveSet = useCallback(() => {
     trackerRef.current = createSquatTrackerState();
+    voiceCoach.resetSetCounters();
     setLiveHud((prev) => ({ ...prev, repCount: 0 }));
     setIsSetRunning(true);
     playAudioCue('work_start');
-    speakCoachCue('Start set', voiceRef.current);
+    const cfg = voiceConfigRef.current;
+    const scripts = buildVoiceScripts(cfg.language);
+    voiceCoach.announce(
+      {
+        key: `start_set:${Date.now()}`,
+        category: 'countdown',
+        priority: 'critical',
+        text: scripts.startSet(),
+        maxAgeMs: 1200,
+      },
+      cfg,
+    );
 
     if (cameraActive && cameraMode === 'vault_rec' && engineRef.current) {
       const recRes = engineRef.current.startRecording();
@@ -278,7 +401,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     }
   }, [cameraActive, cameraMode, setBanner]);
 
-  // Walk-back wall-clock countdown (StrictMode-safe: side effects outside React state updater)
+  // Walk-back wall-clock countdown (StrictMode-safe & synchronized with wall-clock timer)
   const isWalkBackRunning = walkBackTimer?.status === 'running';
   useEffect(() => {
     if (!isWalkBackRunning) return;
@@ -290,7 +413,21 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       walkBackRef.current = step.nextTimer;
       setWalkBackTimer(step.nextTimer);
 
-      if (step.audioCue) playAudioCue(step.audioCue);
+      if (step.audioCue === 'tick') {
+        playAudioCue('tick');
+        const cfg = voiceConfigRef.current;
+        const scripts = buildVoiceScripts(cfg.language);
+        voiceCoach.announce(
+          {
+            key: `walkback:${step.remainingSeconds}`,
+            category: 'countdown',
+            priority: 'critical',
+            text: scripts.countdownNumber(step.remainingSeconds),
+            maxAgeMs: 850,
+          },
+          cfg,
+        );
+      }
       if (step.nextTimer.status === 'completed') {
         walkBackRef.current = null;
         setWalkBackTimer(null);
@@ -322,15 +459,57 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
 
   const handleStartSet = () => {
     if (isSetRunning || walkBackTimer?.status === 'running' || pendingSet !== null) return;
+    voiceCoach.cancelAll();
     if (state.settings.walkBackSeconds > 0 && cameraActive) {
       // Warm up Web Audio inside user gesture so mobile autoplay permits countdown & start tones
       playAudioCue('tick');
       const next = createCountdownTimer('walkback', state.settings.walkBackSeconds, Date.now());
       walkBackRef.current = next;
       setWalkBackTimer(next);
+      const cfg = voiceConfigRef.current;
+      const scripts = buildVoiceScripts(cfg.language);
+      if (cfg.mode === 'full' && state.settings.walkBackSeconds >= 5) {
+        voiceCoach.announce(
+          {
+            key: `walkback_prep:${exercise.id}`,
+            category: 'instruction',
+            priority: 'low',
+            text: exercise.spokenInstructions[cfg.language],
+            maxAgeMs: 2500,
+          },
+          cfg,
+        );
+      } else if (state.settings.walkBackSeconds <= 3) {
+        voiceCoach.announce(
+          {
+            key: `walkback:${state.settings.walkBackSeconds}`,
+            category: 'countdown',
+            priority: 'critical',
+            text: scripts.countdownNumber(state.settings.walkBackSeconds),
+            maxAgeMs: 850,
+          },
+          cfg,
+        );
+      }
     } else {
       beginLiveSet();
     }
+  };
+
+  const handleRepeatInstructions = () => {
+    const cfg = voiceConfigRef.current;
+    playAudioCue('tick');
+    voiceCoach.announce(
+      {
+        key: `manual_instruction:${exercise.id}:${Date.now()}`,
+        category: 'manual_instruction',
+        priority: 'critical',
+        text: exercise.spokenInstructions[cfg.language],
+        maxAgeMs: 5000,
+        fallbackBeep: 'tick',
+      },
+      cfg,
+    );
   };
 
   const handleFinishSet = async () => {
@@ -345,6 +524,18 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       if (formAssessment.repsCounted > 0) {
         detectedReps = formAssessment.repsCounted;
       }
+      const cfg = voiceConfigRef.current;
+      const scripts = buildVoiceScripts(cfg.language);
+      voiceCoach.announce(
+        {
+          key: `form_summary:${Date.now()}`,
+          category: 'form_summary',
+          priority: 'high',
+          text: scripts.formSummary(formAssessment),
+          maxAgeMs: 5000,
+        },
+        cfg,
+      );
     }
 
     let vaultClipId: string | undefined;
@@ -443,6 +634,26 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
         </div>
       )}
 
+      {/* Live Voice Coach Caption / Text Fallback Pill */}
+      {coachCaption && (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="voice-coach-caption"
+          className="flex items-center justify-between gap-2 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 py-2 text-xs text-cyan-100"
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            <Volume2 className="h-4 w-4 shrink-0 text-cyan-400" />
+            <span className="truncate">{coachCaption.text}</span>
+          </div>
+          {coachCaption.usedFallback && (
+            <span className="shrink-0 rounded bg-black/40 px-1.5 py-0.5 text-[10px] text-amber-300">
+              Text/Beep
+            </span>
+          )}
+        </div>
+      )}
+
       {/* Pending Set Confirmation Bar (Protected from PWA reload updates) */}
       {pendingSet && (
         <ConfirmSetBar
@@ -492,22 +703,33 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             {/* Guide & Badges (Compact in Focus Mode) */}
             {!focusMode && (
               <div className="mb-3 space-y-2">
-                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-                  <span className="rounded-md bg-white/10 px-2 py-0.5 font-semibold uppercase text-slate-200">
-                    {exercise.category}
-                  </span>
-                  <span className="rounded-md bg-cyan-500/15 px-2 py-0.5 font-medium text-cyan-300">
-                    Camera: {exercise.cameraAngleHint}
-                  </span>
-                  {exercise.formScoringEnabled ? (
-                    <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-300">
-                      Squat Pose Coach Active
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="rounded-md bg-white/10 px-2 py-0.5 font-semibold uppercase text-slate-200">
+                      {exercise.category}
                     </span>
-                  ) : (
-                    <span className="rounded-md bg-slate-700/60 px-2 py-0.5 text-slate-300">
-                      Live Skeleton + Manual Log
+                    <span className="rounded-md bg-cyan-500/15 px-2 py-0.5 font-medium text-cyan-300">
+                      Camera: {exercise.cameraAngleHint}
                     </span>
-                  )}
+                    {exercise.formScoringEnabled ? (
+                      <span className="rounded-md bg-emerald-500/15 px-2 py-0.5 font-medium text-emerald-300">
+                        Squat Pose Coach Active
+                      </span>
+                    ) : (
+                      <span className="rounded-md bg-slate-700/60 px-2 py-0.5 text-slate-300">
+                        Live Skeleton + Manual Log
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleRepeatInstructions}
+                    className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
+                  >
+                    <Volume2 className="h-3.5 w-3.5" />
+                    Repeat Instructions
+                  </button>
                 </div>
 
                 <MotionAnimator pattern={exercise.movementPattern} />
@@ -637,7 +859,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
 
           <WorkoutTimerBar
             defaultRestSeconds={state.settings.defaultRestSeconds}
-            voiceCuesEnabled={state.settings.voiceCuesEnabled}
+            voiceConfig={voiceConfig}
             externalRestTrigger={restTrigger}
             compactHidden={focusMode}
             onRunningChange={handleTimerRunningChange}
@@ -795,6 +1017,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                 type="button"
                 onClick={() => {
                   if (walkBackSec !== null) {
+                    voiceCoach.cancelAll();
                     walkBackRef.current = null;
                     setWalkBackTimer(null);
                   } else {

@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -9,9 +9,26 @@ import {
   Volume2,
   X,
 } from 'lucide-react';
+import {
+  buildVoiceScripts,
+  isSpeechSupported,
+  listAvailableVoices,
+  selectBestVoice,
+  subscribeVoicesChanged,
+  voiceCoach,
+  voiceConfigFromSettings,
+  type VoiceDescriptor,
+} from '../../adapters/audioCoach';
 import { PoseEngineController } from '../../adapters/poseEngine';
 import { useAppStore } from '../../state/useAppStore';
-import type { AppState, ArchetypeId, BackupPreview, PerformanceMode } from '../../types/domain';
+import type {
+  AppState,
+  ArchetypeId,
+  BackupPreview,
+  PerformanceMode,
+  VoiceCoachMode,
+  VoiceLanguage,
+} from '../../types/domain';
 
 interface SettingsBackupModalProps {
   open: boolean;
@@ -43,8 +60,56 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [diagRunning, setDiagRunning] = useState(false);
   const [diagResult, setDiagResult] = useState<string | null>(null);
+  const [voices, setVoices] = useState<VoiceDescriptor[]>(() => listAvailableVoices());
+  const [voiceTestNote, setVoiceTestNote] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setVoices(listAvailableVoices());
+    return subscribeVoicesChanged((next) => setVoices(next));
+  }, [open]);
+
+  const sortedVoices = useMemo(() => {
+    const langPrefix = state.settings.voiceLanguage.slice(0, 2).toLowerCase();
+    return [...voices].sort((a, b) => {
+      const aMatch = a.lang.toLowerCase().startsWith(langPrefix) ? 1 : 0;
+      const bMatch = b.lang.toLowerCase().startsWith(langPrefix) ? 1 : 0;
+      if (aMatch !== bMatch) return bMatch - aMatch;
+      if (a.localService !== b.localService) return a.localService ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+  }, [voices, state.settings.voiceLanguage]);
 
   if (!open) return null;
+
+  const handleTestVoice = () => {
+    const cfg = voiceConfigFromSettings(state.settings);
+    const effectiveCfg = cfg.mode === 'off' ? { ...cfg, mode: 'essential' as const } : cfg;
+    const scripts = buildVoiceScripts(effectiveCfg.language);
+    const chosen = selectBestVoice(voices, effectiveCfg.language, effectiveCfg.voiceUri);
+    const outcome = voiceCoach.announce(
+      {
+        key: `test_voice:${Date.now()}`,
+        category: 'test',
+        priority: 'critical',
+        text: scripts.testSample(),
+        maxAgeMs: 4000,
+        fallbackBeep: 'work_start',
+      },
+      effectiveCfg,
+    );
+    if (outcome.status === 'fallback') {
+      setVoiceTestNote('TTS unavailable here — fell back to audio beep + on-screen caption.');
+    } else if (chosen.voice) {
+      setVoiceTestNote(
+        `Playing via "${chosen.voice.name}" (${chosen.isLocal ? 'Local offline voice' : 'Network voice'}) at ${effectiveCfg.rate.toFixed(2)}×.`,
+      );
+    } else {
+      setVoiceTestNote(
+        `Triggered system speech (${effectiveCfg.language}) at ${effectiveCfg.rate.toFixed(2)}×.`,
+      );
+    }
+  };
 
   const handleRunPoseSelfTest = async () => {
     setDiagRunning(true);
@@ -293,22 +358,152 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
           )}
         </section>
 
-        {/* Workout Preferences */}
+        {/* Voice Coach Settings */}
+        <section className="mb-4 space-y-3 rounded-xl border border-white/10 bg-[#090D16] p-3.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+              <Volume2 className="h-4 w-4 text-cyan-400" />
+              Voice Coach
+            </h3>
+            <span className="text-[11px] text-slate-400">
+              {isSpeechSupported() ? 'TTS Ready' : 'Beep/Text Fallback'}
+            </span>
+          </div>
+
+          {/* Coaching Mode: Off / Essential / Full */}
+          <div className="space-y-1 text-xs">
+            <span className="block text-slate-400">Coaching mode</span>
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-[#111827] p-1">
+              {(
+                [
+                  { id: 'off', label: 'Off' },
+                  { id: 'essential', label: 'Essential' },
+                  { id: 'full', label: 'Full' },
+                ] as Array<{ id: VoiceCoachMode; label: string }>
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => updateSettings({ voiceCoachMode: opt.id })}
+                  className={`min-h-[40px] rounded-lg text-xs font-semibold transition ${
+                    state.settings.voiceCoachMode === opt.id
+                      ? 'bg-cyan-500 text-[#090D16]'
+                      : 'text-slate-300 hover:bg-white/5'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-400">
+              {state.settings.voiceCoachMode === 'off'
+                ? 'Speech muted — uses audio beeps and on-screen captions only.'
+                : state.settings.voiceCoachMode === 'essential'
+                  ? 'Countdowns, rest transitions, tracking alerts, and post-set form summary.'
+                  : 'Adds exercise setup cues, positioning tips, and rate-limited mid-set form corrections.'}
+            </p>
+          </div>
+
+          {/* Language & Rep Counting */}
+          <div className="grid grid-cols-2 gap-3 text-xs">
+            <label className="space-y-1">
+              <span className="block text-slate-400">Coach language</span>
+              <select
+                aria-label="Coach language"
+                value={state.settings.voiceLanguage}
+                onChange={(e) =>
+                  updateSettings({
+                    voiceLanguage: e.target.value as VoiceLanguage,
+                    voiceUri: null,
+                  })
+                }
+                className="min-h-[44px] w-full rounded-xl border border-white/10 bg-[#1E293B] px-3 text-slate-100"
+              >
+                <option value="en-US">English (US)</option>
+                <option value="id-ID">Bahasa Indonesia</option>
+              </select>
+            </label>
+
+            <label className="flex min-h-[44px] items-center justify-between gap-2 self-end rounded-xl border border-white/10 bg-[#1E293B] px-3">
+              <span className="text-slate-200">Rep counting</span>
+              <input
+                type="checkbox"
+                aria-label="Enable rep counting voice"
+                checked={state.settings.voiceRepCountingEnabled}
+                onChange={(e) => updateSettings({ voiceRepCountingEnabled: e.target.checked })}
+                className="h-5 w-5 accent-cyan-500"
+              />
+            </label>
+          </div>
+
+          {/* Voice Selection (prefers local TTS voices) */}
+          <label className="block space-y-1 text-xs">
+            <span className="block text-slate-400">Voice (prefers local offline TTS)</span>
+            <select
+              aria-label="Voice selection"
+              value={state.settings.voiceUri ?? ''}
+              onChange={(e) =>
+                updateSettings({ voiceUri: e.target.value === '' ? null : e.target.value })
+              }
+              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-[#1E293B] px-3 text-slate-100"
+            >
+              <option value="">Auto (Prefer Local Voice)</option>
+              {sortedVoices.map((v) => (
+                <option key={v.voiceURI} value={v.voiceURI}>
+                  {v.name} ({v.lang}) [{v.localService ? 'Local' : 'Online'}]
+                </option>
+              ))}
+            </select>
+          </label>
+
+          {/* Speech Speed + Test Voice */}
+          <div className="space-y-1.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-400">Speech speed</span>
+              <span className="font-mono font-semibold text-cyan-300 tabular-nums">
+                {state.settings.voiceRate.toFixed(2)}×
+              </span>
+            </div>
+            <input
+              type="range"
+              aria-label="Speech speed"
+              min={0.8}
+              max={1.3}
+              step={0.05}
+              value={state.settings.voiceRate}
+              onChange={(e) => updateSettings({ voiceRate: Number(e.target.value) })}
+              className="w-full accent-cyan-500"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={handleTestVoice}
+            className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/15 px-3 text-xs font-semibold text-cyan-100 hover:bg-cyan-500/25"
+          >
+            <Volume2 className="h-4 w-4" />
+            Test Voice
+          </button>
+
+          {voiceTestNote && (
+            <p
+              data-testid="voice-test-note"
+              className="rounded-lg border border-white/10 bg-[#111827] px-2.5 py-1.5 text-[11px] text-slate-300"
+            >
+              {voiceTestNote}
+            </p>
+          )}
+          <p className="text-[11px] text-slate-500">
+            Voice preferences are included in JSON backups. Offline TTS playback on OPPO Find X8 requires real-device testing.
+          </p>
+        </section>
+
+        {/* Workout & Pose Preferences */}
         <section className="mb-4 space-y-3 rounded-xl border border-white/10 bg-[#090D16] p-3.5">
           <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
-            <Volume2 className="h-4 w-4 text-amber-400" />
-            Workout & Pose Preferences
+            <Cpu className="h-4 w-4 text-amber-400" />
+            Timer & Pose Preferences
           </h3>
-
-          <label className="flex min-h-[44px] items-center justify-between gap-3 text-xs">
-            <span className="text-slate-300">Voice cues (Web Speech rep & form callouts)</span>
-            <input
-              type="checkbox"
-              checked={state.settings.voiceCuesEnabled}
-              onChange={(e) => updateSettings({ voiceCuesEnabled: e.target.checked })}
-              className="h-5 w-5 accent-amber-500"
-            />
-          </label>
 
           <div className="grid grid-cols-2 gap-3 text-xs">
             <label className="space-y-1">

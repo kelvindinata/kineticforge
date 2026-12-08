@@ -6,6 +6,8 @@ import {
   type BackupEnvelope,
   type BackupPreview,
   type PerformanceMode,
+  type VoiceCoachMode,
+  type VoiceLanguage,
   type WorkoutSetLog,
 } from '../types/domain';
 
@@ -15,11 +17,18 @@ const SETS_REMINDER_THRESHOLD = 10;
 
 const VALID_ARCHETYPES: ArchetypeId[] = ['iron_vanguard', 'all_rounder', 'court_striker'];
 const VALID_PERF_MODES: PerformanceMode[] = ['smooth_15', 'battery_10', 'mirror_only'];
+const VALID_VOICE_MODES: VoiceCoachMode[] = ['off', 'essential', 'full'];
+const VALID_VOICE_LANGS: VoiceLanguage[] = ['en-US', 'id-ID'];
 
 export function createDefaultSettings(): AppSettings {
   return {
     archetype: 'iron_vanguard',
     voiceCuesEnabled: true,
+    voiceCoachMode: 'essential',
+    voiceLanguage: 'en-US',
+    voiceUri: null,
+    voiceRate: 1.0,
+    voiceRepCountingEnabled: true,
     walkBackSeconds: 5,
     defaultRestSeconds: 90,
     performanceMode: 'smooth_15',
@@ -113,14 +122,44 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
   }
   const defaults = createDefaultSettings();
   const rawSettings = isPlainObject(raw.settings) ? raw.settings : {};
+
+  // Migrate legacy voiceCuesEnabled -> voiceCoachMode when voiceCoachMode is absent
+  let voiceCoachMode: VoiceCoachMode = defaults.voiceCoachMode;
+  if (VALID_VOICE_MODES.includes(rawSettings.voiceCoachMode as VoiceCoachMode)) {
+    voiceCoachMode = rawSettings.voiceCoachMode as VoiceCoachMode;
+  } else if (typeof rawSettings.voiceCuesEnabled === 'boolean') {
+    voiceCoachMode = rawSettings.voiceCuesEnabled ? 'essential' : 'off';
+  }
+
+  const voiceLanguage: VoiceLanguage = VALID_VOICE_LANGS.includes(
+    rawSettings.voiceLanguage as VoiceLanguage,
+  )
+    ? (rawSettings.voiceLanguage as VoiceLanguage)
+    : defaults.voiceLanguage;
+
+  const voiceRate =
+    typeof rawSettings.voiceRate === 'number' &&
+    Number.isFinite(rawSettings.voiceRate) &&
+    rawSettings.voiceRate >= 0.7 &&
+    rawSettings.voiceRate <= 1.5
+      ? Math.round(rawSettings.voiceRate * 100) / 100
+      : defaults.voiceRate;
+
   const settings: AppSettings = {
     archetype: VALID_ARCHETYPES.includes(rawSettings.archetype as ArchetypeId)
       ? (rawSettings.archetype as ArchetypeId)
       : defaults.archetype,
-    voiceCuesEnabled:
-      typeof rawSettings.voiceCuesEnabled === 'boolean'
-        ? rawSettings.voiceCuesEnabled
-        : defaults.voiceCuesEnabled,
+    voiceCuesEnabled: voiceCoachMode !== 'off',
+    voiceCoachMode,
+    voiceLanguage,
+    voiceUri: typeof rawSettings.voiceUri === 'string' && rawSettings.voiceUri.trim() !== ''
+      ? rawSettings.voiceUri
+      : null,
+    voiceRate,
+    voiceRepCountingEnabled:
+      typeof rawSettings.voiceRepCountingEnabled === 'boolean'
+        ? rawSettings.voiceRepCountingEnabled
+        : defaults.voiceRepCountingEnabled,
     walkBackSeconds:
       typeof rawSettings.walkBackSeconds === 'number' && rawSettings.walkBackSeconds >= 0
         ? rawSettings.walkBackSeconds

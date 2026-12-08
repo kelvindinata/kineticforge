@@ -246,4 +246,30 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     fireEvent.click(quickLogBtn);
     expect(quickLogBtn.disabled).toBe(true);
   });
+
+  it('Voice Coach UI: Repeat Instructions, Bahasa Indonesia toggle, mode/speed persistence, and unavailable-TTS Test Voice fallback', () => {
+    window.localStorage.removeItem(STORAGE_KEY);
+    render(<App />);
+
+    // Open Backup/Settings, switch to Full + Bahasa Indonesia + 1.15x speed, click Test Voice
+    fireEvent.click(screen.getByRole('button', { name: /^backup$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^full$/i }));
+    fireEvent.change(screen.getByLabelText(/coach language/i), { target: { value: 'id-ID' } });
+    fireEvent.change(screen.getByLabelText(/speech speed/i), { target: { value: '1.15' } });
+    fireEvent.click(screen.getByRole('button', { name: /test voice/i }));
+
+    // In jsdom, speechSynthesis is unavailable -> must fall back gracefully to beep/caption note
+    expect(screen.getByTestId('voice-test-note').textContent).toMatch(/fell back to audio beep/i);
+
+    // Close settings and click Repeat Instructions -> Bahasa Indonesia caption appears on TrainArena
+    fireEvent.click(screen.getByRole('button', { name: /close settings/i }));
+    fireEvent.click(screen.getByRole('button', { name: /repeat instructions/i }));
+    expect(screen.getByTestId('voice-coach-caption').textContent).toMatch(/menyamping 90 derajat/i);
+
+    // Verify Voice Coach settings persisted to storage
+    const saved = loadState(window.localStorage);
+    expect(saved.state.settings.voiceCoachMode).toBe('full');
+    expect(saved.state.settings.voiceLanguage).toBe('id-ID');
+    expect(saved.state.settings.voiceRate).toBe(1.15);
+  });
 });

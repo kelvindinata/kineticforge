@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { EXERCISES } from '../data/exercises';
 import {
   createDefaultPlanState,
   resolveDayPlan,
@@ -26,11 +27,26 @@ describe('planEngine', () => {
   it('scales progression exercises and target volume by difficulty level (beginner / intermediate / expert)', () => {
     const base = { ...createDefaultPlanState(), selectedSplitId: 'calisthenics_4', ownedToolIds: ['pullup_bar'] };
     const beg = resolveDayPlan({ ...base, difficultyLevel: 'beginner' }, '2026-12-07', []);
+    const inter = resolveDayPlan({ ...base, difficultyLevel: 'intermediate' }, '2026-12-07', []);
     const exp = resolveDayPlan({ ...base, difficultyLevel: 'expert' }, '2026-12-07', []);
 
     expect(beg.exercises[0].exercise.id).toBe('incline_pushup');
+    expect(inter.exercises[0].exercise.id).toBe('pushup');
     expect(exp.exercises[0].exercise.id).toBe('archer_pushup');
     expect(exp.exercises[0].targetSets).toBeGreaterThanOrEqual(beg.exercises[0].targetSets);
+
+    // Beginner, Intermediate, and Expert progressions MUST each display a distinct photo
+    expect(
+      new Set([
+        beg.exercises[0].exercise.startPhotoPath,
+        inter.exercises[0].exercise.startPhotoPath,
+        exp.exercises[0].exercise.startPhotoPath,
+      ]).size,
+    ).toBe(3);
+
+    // Every built-in exercise across the catalog must have a unique startPhotoPath
+    const uniquePhotos = new Set(EXERCISES.map((e) => e.startPhotoPath));
+    expect(uniquePhotos.size).toBe(EXERCISES.length);
   });
 
   it('trims accessory volume to respect sessionMinutesCap (20 min vs 60 min)', () => {

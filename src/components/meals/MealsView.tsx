@@ -1,17 +1,17 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BookmarkPlus,
   Check,
-  Copy,
+  ClipboardPaste,
   Plus,
   Sparkles,
   Trash2,
   Utensils,
+  X,
 } from 'lucide-react';
 import {
   calculateMacroTargets,
-  GEMINI_PHOTO_PROMPT,
   parseMealInput,
 } from '../../engines/mealParser';
 import { projectDailyLatestMetrics } from '../../engines/zeppImporter';
@@ -31,6 +31,12 @@ export function MealsView() {
   } = useAppStore();
 
   const [rawInput, setRawInput] = useState('');
+  const [mealLabelDraft, setMealLabelDraft] = useState('');
+  const [calDraft, setCalDraft] = useState('');
+  const [proDraft, setProDraft] = useState('');
+  const [carbDraft, setCarbDraft] = useState('');
+  const [fatDraft, setFatDraft] = useState('');
+  const [showManualFields, setShowManualFields] = useState(false);
   const [showTargetConfig, setShowTargetConfig] = useState(false);
   const [customFoodModal, setCustomFoodModal] = useState<string | null>(null);
   const [cfName, setCfName] = useState('');
@@ -86,49 +92,93 @@ export function MealsView() {
     [rawInput, state.meals.customFoods],
   );
 
-  const handleCopyGeminiPrompt = async () => {
+  // Keep editable review fields synced whenever user types or pastes Gemini / Indonesian meal text
+  useEffect(() => {
+    if (!rawInput.trim()) {
+      setMealLabelDraft('');
+      setCalDraft('');
+      setProDraft('');
+      setCarbDraft('');
+      setFatDraft('');
+      return;
+    }
+    const autoLabel =
+      parsed.mode === 'gemini_paste'
+        ? parsed.geminiMeal?.label ?? 'Gemini Imported Meal'
+        : parsed.items.length > 0
+          ? parsed.items.map((i) => `${i.quantity} ${i.unit} ${i.matchedFood.name}`).join(' + ')
+          : rawInput.trim().split(/\r?\n/)[0].slice(0, 60);
+    setMealLabelDraft(autoLabel.slice(0, 90));
+    setCalDraft(parsed.totals.calories > 0 ? String(parsed.totals.calories) : '');
+    setProDraft(parsed.totals.proteinG > 0 ? String(parsed.totals.proteinG) : '');
+    setCarbDraft(parsed.totals.carbsG > 0 ? String(parsed.totals.carbsG) : '');
+    setFatDraft(parsed.totals.fatG > 0 ? String(parsed.totals.fatG) : '');
+  }, [rawInput, parsed]);
+
+  const effectiveMacros = useMemo(() => {
+    const parseVal = (s: string) => {
+      const n = Number(s.replace(',', '.'));
+      return Number.isFinite(n) && n > 0 ? n : 0;
+    };
+    return {
+      calories: Math.round(parseVal(calDraft)),
+      proteinG: Math.round(parseVal(proDraft) * 10) / 10,
+      carbsG: Math.round(parseVal(carbDraft) * 10) / 10,
+      fatG: Math.round(parseVal(fatDraft) * 10) / 10,
+    };
+  }, [calDraft, proDraft, carbDraft, fatDraft]);
+
+  const canSubmitMeal = effectiveMacros.calories > 0 || effectiveMacros.proteinG > 0;
+
+  const handlePasteFromClipboard = async () => {
     try {
-      await navigator.clipboard.writeText(GEMINI_PHOTO_PROMPT);
-      setBanner({
-        kind: 'success',
-        text: 'Copied Gemini photo prompt! Take a meal photo in the Gemini app, paste this prompt, then copy & paste the reply here.',
-      });
+      const text = await navigator.clipboard.readText();
+      if (text.trim()) {
+        setRawInput(text);
+        setBanner({ kind: 'success', text: 'Pasted text from clipboard — review macros below and tap Submit / Log Meal.' });
+      } else {
+        setBanner({ kind: 'warning', text: 'Clipboard is empty. Copy a Gemini reply first or paste directly into the box.' });
+      }
     } catch {
       setBanner({
         kind: 'warning',
-        text: `Prompt: ${GEMINI_PHOTO_PROMPT}`,
+        text: 'Long-press inside the text box and tap Paste to insert your copied Gemini response.',
       });
     }
   };
 
   const handleLogParsedMeal = () => {
-    if (parsed.totals.calories <= 0 && parsed.totals.proteinG <= 0) return;
-    const label =
-      parsed.mode === 'gemini_paste'
-        ? parsed.geminiMeal?.label ?? 'Gemini Imported Meal'
-        : parsed.items.map((i) => `${i.quantity} ${i.unit} ${i.matchedFood.name}`).join(' + ');
-
+    if (!canSubmitMeal) {
+      setShowManualFields(true);
+      setBanner({
+        kind: 'warning',
+        text: 'No macros detected yet — enter or adjust Calories / Protein below, then tap Submit Meal.',
+      });
+      return;
+    }
+    const label = mealLabelDraft.trim() || 'Logged Meal';
     addMealLog({
       dateKey: todayKey,
       label: label.slice(0, 90),
       source: parsed.mode === 'gemini_paste' ? 'gemini_paste' : 'offline_parser',
-      macros: parsed.totals,
+      macros: effectiveMacros,
     });
     setRawInput('');
-    setBanner({ kind: 'success', text: `Logged "${label.slice(0, 50)}" (${parsed.totals.calories} kcal, ${parsed.totals.proteinG}g P).` });
+    setShowManualFields(false);
+    setBanner({
+      kind: 'success',
+      text: `Logged "${label.slice(0, 50)}" (${effectiveMacros.calories} kcal, ${effectiveMacros.proteinG}g P).`,
+    });
   };
 
   const handleSavePreset = () => {
-    if (parsed.totals.calories <= 0) return;
-    const name =
-      parsed.mode === 'gemini_paste'
-        ? parsed.geminiMeal?.label ?? 'Saved Gemini Meal'
-        : rawInput.trim().slice(0, 50);
+    if (!canSubmitMeal) return;
+    const name = mealLabelDraft.trim() || rawInput.trim().slice(0, 50) || 'Saved Meal';
     addMealPreset({
       id: `preset_${Date.now()}`,
       name,
-      rawText: rawInput.trim(),
-      macros: parsed.totals,
+      rawText: rawInput.trim() || name,
+      macros: effectiveMacros,
     });
     setBanner({ kind: 'success', text: `Saved "${name}" to 1-Tap Presets.` });
   };
@@ -288,15 +338,28 @@ export function MealsView() {
       {/* Smart Offline Input + Gemini Copy/Paste Bridge */}
       <section className="rounded-2xl border border-white/10 bg-[#111827] p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-bold text-slate-100">Log Meal (Offline Parser or Paste from Gemini)</h3>
-          <button
-            type="button"
-            onClick={() => void handleCopyGeminiPrompt()}
-            className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
-          >
-            <Copy className="h-3.5 w-3.5" />
-            Copy Gemini Photo Prompt
-          </button>
+          <h3 className="text-sm font-bold text-slate-100">Log Meal (Type Foods or Paste from Gemini)</h3>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => void handlePasteFromClipboard()}
+              className="flex min-h-[38px] items-center gap-1.5 rounded-xl border border-cyan-500/35 bg-cyan-500/10 px-3 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20"
+            >
+              <ClipboardPaste className="h-3.5 w-3.5" />
+              Paste
+            </button>
+            {rawInput.trim() !== '' && (
+              <button
+                type="button"
+                aria-label="Clear meal input"
+                onClick={() => setRawInput('')}
+                className="flex min-h-[38px] items-center gap-1 rounded-xl border border-white/15 bg-[#1E293B] px-2.5 text-xs text-slate-300"
+              >
+                <X className="h-3.5 w-3.5" />
+                Clear
+              </button>
+            )}
+          </div>
         </div>
 
         <textarea
@@ -304,28 +367,18 @@ export function MealsView() {
           aria-label="Meal input or paste Gemini macro output"
           value={rawInput}
           onChange={(e) => setRawInput(e.target.value)}
-          placeholder='e.g. "10 tusuk sate taichan + 1,5 porsi nasi merah dan 2 butir telur rebus" OR paste Google Gemini macro output here...'
+          placeholder='Paste copied Gemini meal macros here (e.g. Calories: 580 kcal, Protein: 40g, Carbs: 55g, Fat: 18g) OR type foods like "10 tusuk sate taichan + 1,5 porsi nasi merah"...'
           className="w-full rounded-xl border border-white/15 bg-[#090D16] p-3 text-xs text-slate-100 placeholder:text-slate-500"
         />
 
-        <p className="text-[11px] text-slate-500">
-          Core offline dictionary uses USDA / Indonesian TKPI approximate averages. Optional Gemini photo estimation uses your external Google Gemini app (Copy → Paste → Review → Save).
-        </p>
-
-        {/* Live Itemized Breakdown or Gemini Import Card */}
-        {rawInput.trim() !== '' && (
-          <div className="space-y-2 rounded-xl border border-white/10 bg-[#090D16] p-3 text-xs">
+        {/* Live Itemized Breakdown / Editable Macro Review */}
+        {(rawInput.trim() !== '' || showManualFields) && (
+          <div className="space-y-2.5 rounded-xl border border-white/10 bg-[#090D16] p-3 text-xs">
             {parsed.mode === 'gemini_paste' && parsed.geminiMeal && (
-              <div className="space-y-1">
-                <p className="flex items-center gap-1.5 font-semibold text-cyan-300">
-                  <Sparkles className="h-4 w-4" />
-                  Detected Pasted Gemini Macro Summary
-                </p>
-                <p className="font-bold text-slate-100">{parsed.geminiMeal.label}</p>
-                <p className="font-mono text-slate-300 tabular-nums">
-                  {parsed.totals.calories} kcal · {parsed.totals.proteinG}g P · {parsed.totals.carbsG}g C · {parsed.totals.fatG}g F
-                </p>
-              </div>
+              <p className="flex items-center gap-1.5 font-semibold text-cyan-300">
+                <Sparkles className="h-4 w-4" />
+                Detected Pasted Gemini Macro Summary — review or edit below, then tap Submit Meal
+              </p>
             )}
 
             {parsed.mode === 'dictionary' && parsed.items.length > 0 && (
@@ -350,10 +403,10 @@ export function MealsView() {
               <div className="space-y-1.5 rounded-lg border border-amber-500/35 bg-amber-500/10 p-2">
                 <p className="flex items-center gap-1.5 font-semibold text-amber-200">
                   <AlertTriangle className="h-3.5 w-3.5" />
-                  Unrecognized items (not included in total):
+                  Unrecognized text (you can edit the macros below directly or save as a custom food):
                 </p>
                 <div className="flex flex-wrap gap-1.5">
-                  {parsed.unmatchedTokens.map((tok) => (
+                  {parsed.unmatchedTokens.slice(0, 4).map((tok) => (
                     <button
                       key={tok}
                       type="button"
@@ -361,40 +414,114 @@ export function MealsView() {
                       className="flex items-center gap-1 rounded-lg bg-amber-500/20 px-2 py-1 text-[11px] font-semibold text-amber-100"
                     >
                       <Plus className="h-3 w-3" />
-                      Add &ldquo;{tok}&rdquo;
+                      Add &ldquo;{tok.slice(0, 28)}&rdquo;
                     </button>
                   ))}
                 </div>
               </div>
             )}
 
-            {parsed.totals.calories > 0 && (
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                <span className="font-mono text-xs font-bold text-slate-100 tabular-nums">
-                  Total: {parsed.totals.calories} kcal · {parsed.totals.proteinG}g P · {parsed.totals.carbsG}g C · {parsed.totals.fatG}g F
-                </span>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={handleSavePreset}
-                    className="flex min-h-[40px] items-center gap-1 rounded-xl border border-white/15 bg-[#1E293B] px-3 text-xs font-semibold text-slate-200"
-                  >
-                    <BookmarkPlus className="h-3.5 w-3.5" />
-                    Save Preset
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleLogParsedMeal}
-                    className="flex min-h-[40px] items-center gap-1 rounded-xl bg-emerald-500 px-4 text-xs font-bold text-[#090D16]"
-                  >
-                    <Check className="h-4 w-4" />
-                    Log Meal
-                  </button>
-                </div>
+            {/* Editable Meal Name & Macro Fields (always editable before submitting) */}
+            <div className="space-y-2 border-t border-white/10 pt-2">
+              <label className="block space-y-1">
+                <span className="text-[11px] text-slate-400">Meal Name</span>
+                <input
+                  type="text"
+                  aria-label="Meal name"
+                  value={mealLabelDraft}
+                  onChange={(e) => setMealLabelDraft(e.target.value)}
+                  placeholder="e.g. Ayam Bakar + Nasi Merah"
+                  className="min-h-[40px] w-full rounded-lg border border-white/15 bg-[#111827] px-2.5 text-xs text-slate-100"
+                />
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                <label className="space-y-0.5">
+                  <span className="text-[10px] text-amber-300">Calories</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Calories kcal"
+                    value={calDraft}
+                    onChange={(e) => setCalDraft(e.target.value)}
+                    placeholder="0"
+                    className="min-h-[40px] w-full rounded-lg border border-white/15 bg-[#111827] px-2 font-mono text-xs text-slate-100 tabular-nums"
+                  />
+                </label>
+                <label className="space-y-0.5">
+                  <span className="text-[10px] text-emerald-300">Protein (g)</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Protein grams"
+                    value={proDraft}
+                    onChange={(e) => setProDraft(e.target.value)}
+                    placeholder="0"
+                    className="min-h-[40px] w-full rounded-lg border border-white/15 bg-[#111827] px-2 font-mono text-xs text-slate-100 tabular-nums"
+                  />
+                </label>
+                <label className="space-y-0.5">
+                  <span className="text-[10px] text-cyan-300">Carbs (g)</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Carbs grams"
+                    value={carbDraft}
+                    onChange={(e) => setCarbDraft(e.target.value)}
+                    placeholder="0"
+                    className="min-h-[40px] w-full rounded-lg border border-white/15 bg-[#111827] px-2 font-mono text-xs text-slate-100 tabular-nums"
+                  />
+                </label>
+                <label className="space-y-0.5">
+                  <span className="text-[10px] text-rose-300">Fat (g)</span>
+                  <input
+                    type="text"
+                    inputMode="decimal"
+                    aria-label="Fat grams"
+                    value={fatDraft}
+                    onChange={(e) => setFatDraft(e.target.value)}
+                    placeholder="0"
+                    className="min-h-[40px] w-full rounded-lg border border-white/15 bg-[#111827] px-2 font-mono text-xs text-slate-100 tabular-nums"
+                  />
+                </label>
               </div>
-            )}
+            </div>
           </div>
         )}
+
+        {/* Always-Visible Submit / Log Meal Action Bar */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => setShowManualFields((v) => !v)}
+            className="text-[11px] font-medium text-slate-400 underline hover:text-slate-200"
+          >
+            {showManualFields ? 'Hide manual macro inputs' : 'Enter macros manually'}
+          </button>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={!canSubmitMeal}
+              onClick={handleSavePreset}
+              className="flex min-h-[44px] items-center gap-1 rounded-xl border border-white/15 bg-[#1E293B] px-3 text-xs font-semibold text-slate-200 disabled:opacity-40"
+            >
+              <BookmarkPlus className="h-3.5 w-3.5" />
+              Save Preset
+            </button>
+            <button
+              type="button"
+              onClick={handleLogParsedMeal}
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-emerald-500 px-5 text-xs font-bold text-[#090D16] hover:bg-emerald-400"
+            >
+              <Check className="h-4 w-4" />
+              Submit &amp; Log Meal
+            </button>
+          </div>
+        </div>
+
+        <p className="text-[11px] text-slate-500">
+          Offline food dictionary uses USDA / Indonesian TKPI approximate averages. You can also paste any Gemini macro summary above, review/adjust values, and tap Submit &amp; Log Meal.
+        </p>
       </section>
 
       {/* 1-Tap Presets */}

@@ -308,4 +308,31 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     fireEvent.click(screen.getByRole('button', { name: /3\. cooldown/i }));
     expect(screen.getByTestId('cooldown-runner-card')).toBeTruthy();
   });
+
+  it('Meals tab: removes Copy Gemini Photo Prompt button, always shows Submit & Log Meal, and logs pasted Gemini markdown', () => {
+    window.localStorage.removeItem(STORAGE_KEY);
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: /^meals$/i }));
+
+    // Copy Gemini Photo Prompt button must NOT exist
+    expect(screen.queryByRole('button', { name: /copy gemini photo prompt/i })).toBeNull();
+
+    // Submit & Log Meal button must be immediately visible even before typing
+    const submitBtn = screen.getByRole('button', { name: /submit & log meal/i });
+    expect(submitBtn).toBeTruthy();
+
+    // Paste realistic markdown Gemini output and submit
+    const textarea = screen.getByLabelText(/meal input or paste gemini macro output/i);
+    fireEvent.change(textarea, {
+      target: {
+        value:
+          'Estimated nutrition for **Chicken Rice Bowl**:\n* **Total Calories:** ~580 - 620 kcal\n* **Protein:** ~42g\n* **Carbs:** 60g\n* **Fat:** 16g',
+      },
+    });
+    fireEvent.click(submitBtn);
+
+    // Appears in Logged Today with 600 kcal & 42g P
+    expect(screen.getByText(/600 kcal · 42g P/i)).toBeTruthy();
+  });
 });

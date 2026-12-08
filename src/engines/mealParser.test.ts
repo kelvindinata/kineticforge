@@ -50,6 +50,25 @@ describe('mealParser', () => {
     );
     expect(multiLine.mode).toBe('gemini_paste');
     expect(multiLine.totals).toEqual({ calories: 540, proteinG: 44, carbsG: 50, fatG: 15 });
+
+    // Real-world messy Gemini markdown with bold asterisks, tildes, and ranges
+    const messyGemini = parseMealInput(
+      `Here is the estimated nutrition for **Nasi Ayam Geprek**:\n* **Total Calories:** ~580 - 620 kcal\n* **Protein:** ~38g\n* **Carbohydrates:** 65 g\n* **Fat:** 20–24g`,
+      [],
+    );
+    expect(messyGemini.mode).toBe('gemini_paste');
+    expect(messyGemini.totals.calories).toBe(600);
+    expect(messyGemini.totals.proteinG).toBe(38);
+    expect(messyGemini.totals.carbsG).toBe(65);
+    expect(messyGemini.totals.fatG).toBe(22);
+
+    // Indonesian Gemini bullet list with bold formatting
+    const indoGemini = parseMealInput(
+      `Estimasi nutrisi **Gado-Gado + Telur**:\n- **Kalori**: 480 kkal\n- **Protein**: 22 g\n- **Karbohidrat**: 45 g\n- **Lemak**: 24 g`,
+      [],
+    );
+    expect(indoGemini.mode).toBe('gemini_paste');
+    expect(indoGemini.totals).toEqual({ calories: 480, proteinG: 22, carbsG: 45, fatG: 24 });
   });
 
   it('calculates daily calorie & macro targets following Rev 2.1 priority (Zepp BMR -> Mifflin-St Jeor -> Manual) and FFM protein rule', () => {

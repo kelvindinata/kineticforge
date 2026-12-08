@@ -163,7 +163,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     cameraAngleHint: 'Side View 90°',
     formScoringEnabled: true,
     formTrackKind: 'pushup',
-    startPhotoPath: 'exercise-guides/pushup.jpg',
+    startPhotoPath: 'exercise-guides/incline_pushup.jpg',
     startPhotoCaption: 'Hands elevated on sturdy bench/edge under shoulders, rigid straight body line.',
     cues: [
       'Place hands on a stable bench or sturdy edge, body straight from head to heels',
@@ -223,7 +223,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     cameraAngleHint: 'Side View 90°',
     formScoringEnabled: true,
     formTrackKind: 'pushup',
-    startPhotoPath: 'exercise-guides/pushup.jpg',
+    startPhotoPath: 'exercise-guides/archer_pushup.jpg',
     startPhotoCaption: 'Feet elevated or wide archer hand stance with tight hollow core brace.',
     cues: [
       'Elevate feet on bench or shift load to one arm per rep',
@@ -253,7 +253,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     cameraAngleHint: 'Side View 90°',
     formScoringEnabled: true,
     formTrackKind: 'hinge',
-    startPhotoPath: 'exercise-guides/rdl.svg',
+    startPhotoPath: 'exercise-guides/rdl.jpg',
     startPhotoCaption: 'Barbell at mid-thigh, shoulders packed back, soft fixed knee bend.',
     cues: [
       'Soft fixed knee bend; push hips straight back keeping bar close to thighs',
@@ -284,7 +284,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     cameraAngleHint: 'Side View 90°',
     formScoringEnabled: true,
     formTrackKind: 'hinge',
-    startPhotoPath: 'exercise-guides/rdl.svg',
+    startPhotoPath: 'exercise-guides/db_rdl.jpg',
     startPhotoCaption: 'Dumbbells resting in front of thighs, proud chest, soft knee bend.',
     cues: [
       'Keep dumbbells grazing thighs as you hinge hips straight back',
@@ -314,7 +314,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     cameraAngleHint: 'Side View 90°',
     formScoringEnabled: true,
     formTrackKind: 'hinge',
-    startPhotoPath: 'exercise-guides/rdl.svg',
+    startPhotoPath: 'exercise-guides/bodyweight_hinge.jpg',
     startPhotoCaption: 'Soft knee bend, hips square, hinge torso forward while reaching back heel long.',
     cues: [
       'Hinge cleanly at the hip with flat back and soft standing knee',
@@ -374,7 +374,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     swapFallbackIds: ['db_overhead_press'],
     cameraAngleHint: 'Side View 90°',
     formScoringEnabled: false,
-    startPhotoPath: 'exercise-guides/pushup.jpg',
+    startPhotoPath: 'exercise-guides/pike_pushup.jpg',
     startPhotoCaption: 'Inverted V pike stance, hips high, hands shoulder-width apart.',
     cues: [
       'Hips high in an inverted V, lower top of head ahead of hands',
@@ -462,7 +462,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     swapFallbackIds: ['db_row', 'pullup'],
     cameraAngleHint: 'Side View 90°',
     formScoringEnabled: false,
-    startPhotoPath: 'exercise-guides/db_row.jpg',
+    startPhotoPath: 'exercise-guides/towel_row.svg',
     startPhotoCaption: 'Lean back with straight torso gripping sturdy anchor/bar, squeeze shoulder blades.',
     cues: [
       'Keep body rigid, pull chest toward hands by squeezing shoulder blades together',
@@ -522,7 +522,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     swapFallbackIds: ['jumping_jacks', 'high_knees'],
     cameraAngleHint: 'Front View',
     formScoringEnabled: false,
-    startPhotoPath: 'exercise-guides/cardio_hiit.svg',
+    startPhotoPath: 'exercise-guides/ghost_jump_rope.jpg',
     startPhotoCaption: 'Elbows tucked at ribs, small crisp wrist circles, stay light on balls of feet.',
     cues: [
       'Small 2–3 cm hops on balls of feet with soft knees — zero rope needed',
@@ -552,7 +552,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     swapFallbackIds: ['ghost_jump_rope'],
     cameraAngleHint: 'Front View',
     formScoringEnabled: false,
-    startPhotoPath: 'exercise-guides/cardio_hiit.svg',
+    startPhotoPath: 'exercise-guides/jumping_jacks.svg',
     startPhotoCaption: 'Stand tall, feet together, arms at sides ready for crisp rhythmic jumps.',
     cues: [
       'Land softly with knees slightly bent; sweep hands cleanly overhead',
@@ -582,7 +582,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     swapFallbackIds: ['ghost_jump_rope'],
     cameraAngleHint: 'Front / 45° View',
     formScoringEnabled: false,
-    startPhotoPath: 'exercise-guides/cardio_hiit.svg',
+    startPhotoPath: 'exercise-guides/shadow_boxing.svg',
     startPhotoCaption: 'Athletic guard stance, hands high near cheekbones, knees soft and mobile.',
     cues: [
       'Mix crisp jab–cross–hook combos with light footwork and hip rotation',
@@ -612,7 +612,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     swapFallbackIds: ['ghost_jump_rope', 'jumping_jacks'],
     cameraAngleHint: 'Side View 90°',
     formScoringEnabled: false,
-    startPhotoPath: 'exercise-guides/cardio_hiit.svg',
+    startPhotoPath: 'exercise-guides/high_knees.svg',
     startPhotoCaption: 'Tall athletic posture, elbows bent 90°, ready to drive knees to hip height.',
     cues: [
       'Drive knees rapidly to hip height while pumping arms forcefully',
@@ -642,7 +642,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     swapFallbackIds: ['plank_interval', 'high_knees'],
     cameraAngleHint: 'Side View 90°',
     formScoringEnabled: false,
-    startPhotoPath: 'exercise-guides/pushup.jpg',
+    startPhotoPath: 'exercise-guides/mountain_climbers.svg',
     startPhotoCaption: 'Strong high-plank start with shoulders stacked directly above wrists.',
     cues: [
       'Keep hips low and steady; drive knees swiftly toward chest one by one',
@@ -672,7 +672,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     swapFallbackIds: ['jumping_jacks', 'ghost_jump_rope'],
     cameraAngleHint: 'Front View',
     formScoringEnabled: false,
-    startPhotoPath: 'exercise-guides/cardio_hiit.svg',
+    startPhotoPath: 'exercise-guides/lateral_skaters.svg',
     startPhotoCaption: 'Low athletic quarter-squat stance ready to bound laterally left and right.',
     cues: [
       'Bound laterally from one leg to the other, sticking each landing smoothly',
@@ -702,7 +702,7 @@ export const EXERCISES: ExerciseDefinition[] = [
     swapFallbackIds: ['mountain_climbers', 'high_knees'],
     cameraAngleHint: 'Side View 90°',
     formScoringEnabled: false,
-    startPhotoPath: 'exercise-guides/bodyweight_squat.jpg',
+    startPhotoPath: 'exercise-guides/burpees.svg',
     startPhotoCaption: 'Athletic standing stance ready to squat down, kick back to plank, and jump tall.',
     cues: [
       'Squat hands to floor, step or jump into crisp plank, return feet, and jump tall',

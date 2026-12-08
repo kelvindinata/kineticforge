@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#090D16"/><stop offset="100%" stop-color="#111827"/></linearGradient></defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <line x1="40" y1="312" x2="600" y2="312" stroke="#334155" stroke-width="3"/>
+  <!-- Tall Sprint Posture + High Knee Drive -->
+  <circle cx="316" cy="100" r="18" fill="#F8FAFC"/>
+  <line x1="316" y1="120" x2="310" y2="210" stroke="#F59E0B" stroke-width="16" stroke-linecap="round"/>
+  <!-- Pumping Sprint Arms -->
+  <polyline points="314,136 278,162 296,190" fill="none" stroke="#E2E8F0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="314,136 350,158 370,130" fill="none" stroke="#E2E8F0" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Standing Leg -->
+  <line x1="310" y1="210" x2="304" y2="306" stroke="#38BDF8" stroke-width="13" stroke-linecap="round"/>
+  <!-- Driven High Knee at 90 deg Hip Height -->
+  <polyline points="310,210 382,208 380,264" fill="none" stroke="#10B981" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="340" y1="208" x2="430" y2="208" stroke="#10B981" stroke-width="2.5" stroke-dasharray="5 5"/>
+  <text x="34" y="42" fill="#F59E0B" font-family="Inter, sans-serif" font-size="16" font-weight="700" letter-spacing="1.5">START POSITION · HIIT HIGH KNEES SPRINT</text>
+  <text x="34" y="64" fill="#94A3B8" font-family="Inter, sans-serif" font-size="13">Chest tall · Drive knees to hip height · Pump arms rapidly</text>
+</svg>

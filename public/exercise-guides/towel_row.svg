@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#090D16"/><stop offset="100%" stop-color="#111827"/></linearGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <line x1="40" y1="312" x2="600" y2="312" stroke="#334155" stroke-width="3"/>
+  <!-- Sturdy Table / Bar Anchor -->
+  <rect x="130" y="138" width="150" height="16" rx="4" fill="#475569"/>
+  <rect x="148" y="154" width="14" height="158" fill="#334155"/>
+  <!-- Straight Lean-Back Inverted Row Body -->
+  <line x1="455" y1="306" x2="345" y2="262" stroke="#38BDF8" stroke-width="14" stroke-linecap="round"/>
+  <line x1="345" y1="262" x2="230" y2="215" stroke="#F59E0B" stroke-width="16" stroke-linecap="round"/>
+  <!-- Arms reaching up to grip anchor edge -->
+  <line x1="230" y1="215" x2="218" y2="152" stroke="#E2E8F0" stroke-width="11" stroke-linecap="round"/>
+  <circle cx="204" cy="196" r="18" fill="#F8FAFC"/>
+  <circle cx="218" cy="152" r="7" fill="#10B981"/>
+  <!-- Pull arrow -->
+  <path d="M 270 198 L 258 164" stroke="#10B981" stroke-width="4" stroke-linecap="round" stroke-dasharray="6 5"/>
+  <text x="34" y="42" fill="#F59E0B" font-family="Inter, sans-serif" font-size="16" font-weight="700" letter-spacing="1.5">START POSITION · BODYWEIGHT INVERTED ROW</text>
+  <text x="34" y="64" fill="#94A3B8" font-family="Inter, sans-serif" font-size="13">Grip sturdy bar/table · Rigid straight torso · Pull chest toward hands</text>
+</svg>

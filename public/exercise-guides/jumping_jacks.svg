@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360">
+  <defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#090D16"/><stop offset="100%" stop-color="#111827"/></linearGradient></defs>
+  <rect width="640" height="360" fill="url(#bg)"/>
+  <line x1="40" y1="312" x2="600" y2="312" stroke="#334155" stroke-width="3"/>
+  <!-- Star / Jumping Jack Apex Stance -->
+  <circle cx="320" cy="108" r="18" fill="#F8FAFC"/>
+  <line x1="320" y1="128" x2="320" y2="218" stroke="#F59E0B" stroke-width="16" stroke-linecap="round"/>
+  <!-- Arms Swept Wide Overhead -->
+  <line x1="320" y1="142" x2="238" y2="86" stroke="#E2E8F0" stroke-width="11" stroke-linecap="round"/>
+  <line x1="320" y1="142" x2="402" y2="86" stroke="#E2E8F0" stroke-width="11" stroke-linecap="round"/>
+  <!-- Legs Wide Apart -->
+  <line x1="320" y1="218" x2="255" y2="306" stroke="#38BDF8" stroke-width="13" stroke-linecap="round"/>
+  <line x1="320" y1="218" x2="385" y2="306" stroke="#38BDF8" stroke-width="13" stroke-linecap="round"/>
+  <!-- Motion Arcs -->
+  <path d="M 224 140 Q 214 106 232 80" fill="none" stroke="#10B981" stroke-width="3.5" stroke-dasharray="6 5"/>
+  <path d="M 416 140 Q 426 106 408 80" fill="none" stroke="#10B981" stroke-width="3.5" stroke-dasharray="6 5"/>
+  <text x="34" y="42" fill="#F59E0B" font-family="Inter, sans-serif" font-size="16" font-weight="700" letter-spacing="1.5">START POSITION · JUMPING JACKS</text>
+  <text x="34" y="64" fill="#94A3B8" font-family="Inter, sans-serif" font-size="13">Light rhythmic jump · Sweep arms wide overhead · Land softly on balls of feet</text>
+</svg>

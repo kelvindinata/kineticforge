@@ -65,13 +65,28 @@ function levenshtein(a: string, b: string): number {
   return dp[m][n];
 }
 
+function parseNumberOrRange(first: string, second?: string): number {
+  const a = parseQuantity(first);
+  if (second) {
+    const b = parseQuantity(second);
+    if (Number.isFinite(b) && b > 0) return (a + b) / 2;
+  }
+  return a;
+}
+
 function tryParseGeminiPaste(raw: string): { label: string; macros: MacroTotals } | null {
   const text = raw.trim();
   if (!text) return null;
 
+  // Strip common Gemini markdown bold/italic/heading/tilde characters for clean matching
+  const clean = text
+    .replace(/[*_`#]/g, '')
+    .replace(/[≈~]/g, '')
+    .replace(/\b(?:approx\.?|approximately|sekitar|kurang lebih)\s*/gi, '');
+
   // Format 1: Pipe 1-line "Meal Name | 680 kcal | 38g P | 72g C | 26g F"
-  const pipeMatch = text.match(
-    /^([^|\n]+)\|\s*(\d+(?:[.,]\d+)?)\s*(?:kcal|kal|cal)\s*\|\s*(\d+(?:[.,]\d+)?)\s*g?\s*(?:p|protein)\s*\|\s*(\d+(?:[.,]\d+)?)\s*g?\s*(?:c|carbs?|karbo(?:hidrat)?)\s*\|\s*(\d+(?:[.,]\d+)?)\s*g?\s*(?:f|fat|lemak)/i,
+  const pipeMatch = clean.match(
+    /^([^|\n]+)\|\s*(\d+(?:[.,]\d+)?)\s*(?:kcal|kkal|kal|cal)\s*\|\s*(\d+(?:[.,]\d+)?)\s*g?\s*(?:p|protein)\s*\|\s*(\d+(?:[.,]\d+)?)\s*g?\s*(?:c|carbs?|karbo(?:hidrat)?)\s*\|\s*(\d+(?:[.,]\d+)?)\s*g?\s*(?:f|fat|lemak)/i,
   );
   if (pipeMatch) {
     return {
@@ -85,27 +100,41 @@ function tryParseGeminiPaste(raw: string): { label: string; macros: MacroTotals 
     };
   }
 
-  // Format 2: Multi-line or prose Gemini response containing kcal + protein + carbs + fat
+  // Format 2: Multi-line / bullet / prose Gemini response (handles ranges like 580 - 620 kcal & Indonesian labels)
+  const numRange = '(\\d+(?:[.,]\\d+)?)(?:\\s*[-–—to]+\\s*(\\d+(?:[.,]\\d+)?))?';
   const calMatch =
-    text.match(/(?:calories?|kalori|energi)\s*[:=-]?\s*(\d+(?:[.,]\d+)?)/i) ||
-    text.match(/(\d+(?:[.,]\d+)?)\s*(?:kcal|kkal|kalori)/i);
-  const proMatch = text.match(/(?:protein)\s*[:=-]?\s*(\d+(?:[.,]\d+)?)\s*g?/i);
-  const carbMatch = text.match(/(?:carbs?|carbohydrates?|karbo(?:hidrat)?)\s*[:=-]?\s*(\d+(?:[.,]\d+)?)\s*g?/i);
-  const fatMatch = text.match(/(?:fats?|lemak)\s*[:=-]?\s*(\d+(?:[.,]\d+)?)\s*g?/i);
+    clean.match(new RegExp(`(?:total\\s+|estimated\\s+)?(?:calories?|kalori|energi)\\s*[:=\\-]?\\s*${numRange}`, 'i')) ||
+    clean.match(new RegExp(`${numRange}\\s*(?:kcal|kkal|kalori|calories?)`, 'i'));
+  const proMatch =
+    clean.match(new RegExp(`(?:protein)\\s*[:=\\-]?\\s*${numRange}\\s*(?:g|gr|gram)?`, 'i')) ||
+    clean.match(new RegExp(`${numRange}\\s*g\\s*(?:protein|p\\b)`, 'i'));
+  const carbMatch =
+    clean.match(new RegExp(`(?:carbohydrates?|carbs?|karbohidrat|karbo)\\s*[:=\\-]?\\s*${numRange}\\s*(?:g|gr|gram)?`, 'i')) ||
+    clean.match(new RegExp(`${numRange}\\s*g\\s*(?:carbs?|carbohydrates?|karbo(?:hidrat)?)`, 'i'));
+  const fatMatch =
+    clean.match(new RegExp(`(?:total\\s+)?(?:fats?|lemak)\\s*[:=\\-]?\\s*${numRange}\\s*(?:g|gr|gram)?`, 'i')) ||
+    clean.match(new RegExp(`${numRange}\\s*g\\s*(?:fats?|lemak)`, 'i'));
 
-  if (calMatch && proMatch && (carbMatch || fatMatch)) {
-    const firstLine = text.split(/\r?\n/)[0]?.replace(/estimated macros(?: for)?[:\s-]*/i, '').replace(/[:|]+$/, '').trim();
+  if (calMatch && (proMatch || carbMatch || fatMatch || /(?:kcal|kkal|calories?|kalori)/i.test(clean))) {
+    const firstLine = clean
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.length > 0 && !/^[-•*]/.test(l))
+      ?.replace(/^(?:here(?:'s| is)\s+(?:the\s+)?)?(?:estimated\s+)?(?:macros|nutrition|nutrisi)(?:\s+(?:breakdown|summary|estimate))?(?:\s+for)?[:\s-]*/i, '')
+      .replace(/^estimasi\s+(?:nutrisi|kalori|makro)(?:\s+untuk)?[:\s-]*/i, '')
+      .replace(/[:|]+$/, '')
+      .trim();
     const label =
-      firstLine && !/^(calories|kalori|protein|\d)/i.test(firstLine)
+      firstLine && !/^(?:total\s+)?(?:calories?|kalori|protein|\d)/i.test(firstLine)
         ? firstLine.slice(0, 60)
         : 'Gemini Imported Meal';
     return {
       label,
       macros: {
-        calories: Math.round(parseQuantity(calMatch[1])),
-        proteinG: round1(parseQuantity(proMatch[1])),
-        carbsG: carbMatch ? round1(parseQuantity(carbMatch[1])) : 0,
-        fatG: fatMatch ? round1(parseQuantity(fatMatch[1])) : 0,
+        calories: Math.round(parseNumberOrRange(calMatch[1], calMatch[2])),
+        proteinG: proMatch ? round1(parseNumberOrRange(proMatch[1], proMatch[2])) : 0,
+        carbsG: carbMatch ? round1(parseNumberOrRange(carbMatch[1], carbMatch[2])) : 0,
+        fatG: fatMatch ? round1(parseNumberOrRange(fatMatch[1], fatMatch[2])) : 0,
       },
     };
   }

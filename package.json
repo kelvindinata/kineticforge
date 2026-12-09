@@ -8,6 +8,8 @@
     "assets:mediapipe": "node scripts/fetch-mediapipe-assets.mjs",
     "verify:assets": "node scripts/verify-offline-assets.mjs",
     "build": "node scripts/verify-offline-assets.mjs && tsc --noEmit && vite build",
+    "build:firebase": "npm run build",
+    "deploy:firebase": "npm run build && firebase deploy --only hosting",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest"

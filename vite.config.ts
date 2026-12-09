@@ -23,12 +23,13 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'prompt',
         injectRegister: 'auto',
-        includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-192.svg', 'icons/icon-512.svg'],
+        includeAssets: [],
+        includeManifestIcons: false,
         workbox: {
-          // Keep initial SW precache small (<1.5 MB) so Android Chrome installs & activates in <1s.
+          // Keep initial SW precache small (<850 KiB) so Android Chrome installs & activates in <1s.
           // Large MediaPipe WASM/model and exercise photos are cached permanently via CacheFirst runtimeCaching + background warm-up.
           globPatterns: ['**/*.{js,css,html,png,svg}'],
-          globIgnores: ['**/mediapipe/**'],
+          globIgnores: ['**/mediapipe/**', '**/exercise-guides/**'],
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           runtimeCaching: [

@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
-import { HardDrive, Settings, Wifi, WifiOff, AlertTriangle } from 'lucide-react';
+import { HardDrive, Settings, Wifi, WifiOff, AlertTriangle, Download } from 'lucide-react';
 import { useAppStore } from '../../state/useAppStore';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 interface TopHudBarProps {
   onOpenSettings: () => void;
@@ -12,17 +17,35 @@ export function TopHudBar({ onOpenSettings, onOpenVault }: TopHudBarProps) {
   const [online, setOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
+  const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
     const onOffline = () => setOnline(false);
+    const onBeforeInstall = (e: Event) => {
+      e.preventDefault();
+      setInstallPrompt(e as BeforeInstallPromptEvent);
+    };
+    const onAppInstalled = () => setInstallPrompt(null);
+
     window.addEventListener('online', onOnline);
     window.addEventListener('offline', onOffline);
+    window.addEventListener('beforeinstallprompt', onBeforeInstall);
+    window.addEventListener('appinstalled', onAppInstalled);
     return () => {
       window.removeEventListener('online', onOnline);
       window.removeEventListener('offline', onOffline);
+      window.removeEventListener('beforeinstallprompt', onBeforeInstall);
+      window.removeEventListener('appinstalled', onAppInstalled);
     };
   }, []);
+
+  const handleInstallClick = async () => {
+    if (!installPrompt) return;
+    await installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  };
 
   return (
     <header className="safe-top sticky top-0 z-30 border-b border-white/10 bg-[#090D16]/95 backdrop-blur-md">
@@ -58,6 +81,17 @@ export function TopHudBar({ onOpenSettings, onOpenVault }: TopHudBarProps) {
         </div>
 
         <div className="flex items-center gap-2">
+          {installPrompt && (
+            <button
+              type="button"
+              onClick={() => void handleInstallClick()}
+              aria-label="Install KineticForge App"
+              className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-amber-500 px-3 text-xs font-bold text-[#090D16] transition hover:bg-amber-400"
+            >
+              <Download className="h-4 w-4" />
+              <span>Install</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onOpenVault}

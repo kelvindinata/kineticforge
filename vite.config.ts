@@ -23,16 +23,50 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'prompt',
         injectRegister: 'auto',
-        includeAssets: ['mediapipe/assets-manifest.json'],
+        includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-192.svg', 'icons/icon-512.svg'],
         workbox: {
-          globPatterns: ['**/*.{js,css,html,svg,png,jpg,webp,wasm,task}'],
-          maximumFileSizeToCacheInBytes: 25 * 1024 * 1024,
+          // Keep initial SW precache small (<1.5 MB) so Android Chrome installs & activates in <1s.
+          // Large MediaPipe WASM/model and exercise photos are cached permanently via CacheFirst runtimeCaching + background warm-up.
+          globPatterns: ['**/*.{js,css,html,png,svg}'],
+          globIgnores: ['**/mediapipe/**'],
+          clientsClaim: true,
           cleanupOutdatedCaches: true,
+          runtimeCaching: [
+            {
+              urlPattern: /\/mediapipe\/.+\.(?:wasm|task|js|json)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'kineticforge-mediapipe-v1',
+                expiration: {
+                  maxEntries: 16,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/exercise-guides\/.+\.(?:jpg|jpeg|png|svg|webp)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'kineticforge-guides-v1',
+                expiration: {
+                  maxEntries: 40,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+          ],
         },
         manifest: {
+          id: base,
           name: 'KineticForge — Offline Strength & Pose Coach',
           short_name: 'KineticForge',
-          description: 'Offline-first home strength training logger, Squat pose form coach, and 7-day video vault.',
+          description: 'Offline-first home strength training logger, Pose AI form coach, and 7-day video vault.',
           display: 'standalone',
           orientation: 'any',
           background_color: '#090D16',
@@ -44,25 +78,25 @@ export default defineConfig(({ mode }) => {
               src: `${base}icons/icon-192.png`,
               sizes: '192x192',
               type: 'image/png',
-              purpose: 'any maskable',
+              purpose: 'any',
+            },
+            {
+              src: `${base}icons/icon-192.png`,
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'maskable',
             },
             {
               src: `${base}icons/icon-512.png`,
               sizes: '512x512',
               type: 'image/png',
-              purpose: 'any maskable',
-            },
-            {
-              src: `${base}icons/icon-192.svg`,
-              sizes: '192x192',
-              type: 'image/svg+xml',
               purpose: 'any',
             },
             {
-              src: `${base}icons/icon-512.svg`,
+              src: `${base}icons/icon-512.png`,
               sizes: '512x512',
-              type: 'image/svg+xml',
-              purpose: 'any',
+              type: 'image/png',
+              purpose: 'maskable',
             },
           ],
         },

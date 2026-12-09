@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   Calendar,
@@ -7,6 +7,7 @@ import {
   Scale,
   Utensils,
 } from 'lucide-react';
+import { scheduleOfflineAssetWarmup } from './adapters/offlineWarmup';
 import { SafeUpdateBanner } from './components/layout/SafeUpdateBanner';
 import { SettingsBackupModal } from './components/layout/SettingsBackupModal';
 import { TopHudBar } from './components/layout/TopHudBar';
@@ -25,6 +26,10 @@ function KineticForgeShell() {
   const [activeTab, setActiveTab] = useState<TabId>('train');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
+
+  useEffect(() => {
+    scheduleOfflineAssetWarmup();
+  }, []);
 
   const handleDownloadCorruptRaw = () => {
     if (!corruptRecovery.rawSnapshot) return;

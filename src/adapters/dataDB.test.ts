@@ -2,6 +2,9 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearDataDBForTest,
+  commitWorkoutLog,
+  DATA_STORES,
+  DOC_KEYS,
   deleteMealLogWithTombstone,
   deleteWorkoutLogWithTombstone,
   getMigrationMeta,
@@ -66,6 +69,59 @@ describe('dataDB (kineticforge_data_v1)', () => {
       expect(loaded.snapshot.workoutLogs[0].clientToken).toBe('tok_dup');
       expect(loaded.snapshot.workoutLogs[0].id).toBe('set_1');
     }
+  });
+
+  const commitDefaults = {
+    savedWeights: { savedWeightsKg: [10], lastUsedWeightsKg: {} },
+    backupStatus: { lastBackupAtIso: null, setsSinceBackup: 0 },
+  };
+
+  it('commits set bookkeeping atomically and returns the canonical row on retry', async () => {
+    const first = await commitWorkoutLog(makeWorkoutLog(), commitDefaults);
+    expect(first.ok).toBe(true);
+    const retry = await commitWorkoutLog(
+      makeWorkoutLog({ id: 'retry_id', reps: 12 }), commitDefaults,
+    );
+    expect(retry.ok).toBe(true);
+    if (retry.ok) {
+      expect(retry.duplicateIgnored).toBe(true);
+      expect(retry.record.id).toBe('set_1');
+      expect(retry.record.reps).toBe(8);
+      expect(retry.backupStatus.setsSinceBackup).toBe(1);
+    }
+    const loaded = await loadAllUserData();
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) {
+      expect(loaded.snapshot.workoutLogs).toHaveLength(1);
+      expect(loaded.snapshot.savedWeights.lastUsedWeightsKg.barbell_squat).toBe(60);
+      expect(loaded.snapshot.backupStatus.setsSinceBackup).toBe(1);
+    }
+  });
+
+  it('rolls back the entire workout transaction when a bookkeeping request fails', async () => {
+    const original = IDBObjectStore.prototype.put;
+    const spy = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value: unknown, key?: IDBValidKey) {
+      const request = original.call(this, value, key);
+      if (this.name === DATA_STORES.documents &&
+          (value as { key?: string })?.key === DOC_KEYS.backupStatus) {
+        request.addEventListener('success', () => this.transaction.abort(), { once: true });
+      }
+      return request;
+    });
+    try {
+      const failed = await commitWorkoutLog(makeWorkoutLog(), commitDefaults);
+      expect(failed.ok).toBe(false);
+    } finally {
+      spy.mockRestore();
+    }
+    const loaded = await loadAllUserData();
+    expect(loaded.ok).toBe(true);
+    if (loaded.ok) {
+      expect(loaded.snapshot.workoutLogs).toHaveLength(0);
+      expect(loaded.snapshot.backupStatus.setsSinceBackup).toBe(0);
+    }
+    const retry = await commitWorkoutLog(makeWorkoutLog(), commitDefaults);
+    expect(retry.ok).toBe(true);
   });
 
   it('deletes a workout log and persists a tombstone with revision and deletedAtIso', async () => {

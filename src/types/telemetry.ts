@@ -125,6 +125,9 @@ export interface WorkoutSessionRecord {
   startedAtIso: string;
   endedAtIso: string | null;
   status: 'completed' | 'abandoned' | 'recovered';
+  source?: 'planned' | 'manual';
+  plannedDateKey?: string;
+  totalDurationSec?: number | null;
   workingSetIds: string[];
   warmupSetIds: string[];
   setupDurationSec: number | null;
@@ -146,6 +149,20 @@ export interface PendingSetSnapshot {
   enteredWeightRaw: string;
   reps: number;
   vaultClipId?: string;
+  formAssessment?: WorkoutSetLog['formAssessment'];
+  vaultError?: string | null;
+  sessionId?: string;
+  setType?: SetType;
+  trackingMode?: TrackingCapability;
+  startedAtIso?: string;
+  endedAtIso?: string;
+  setupDurationSec?: number | null;
+  activeDurationSec?: number | null;
+  pausedDurationSec?: number | null;
+  restDurationSec?: number | null;
+  interruptedDurationSec?: number | null;
+  unknownElapsedSec?: number | null;
+  targetDurationSec?: number | null;
 }
 
 export interface QueueDraftSnapshot {
@@ -155,6 +172,10 @@ export interface QueueDraftSnapshot {
   stage: 'warmup' | 'main' | 'cooldown' | 'done';
   completedSetsByIndex: Record<number, number>;
   itemExerciseIds: string[];
+  targets?: Array<{ targetSets: number; targetReps: number; restSeconds: number }>;
+  warmUp?: import('../data/routines').RoutineStep[];
+  cooldown?: import('../data/routines').RoutineStep[];
+  routineStepIndex?: number;
 }
 
 export interface ActiveSessionDraft {
@@ -171,6 +192,8 @@ export interface ActiveSessionDraft {
   lastHeartbeatAtIso: string;
   completedSetsCount: number;
   transitions: TelemetryStateTransition[];
+  enteredWeightRaw?: string;
+  manualReps?: number;
   pendingSetSnapshot?: PendingSetSnapshot | null;
   queueSnapshot?: QueueDraftSnapshot | null;
   createdAtIso: string;

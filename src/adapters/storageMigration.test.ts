@@ -39,6 +39,13 @@ describe('storageMigration (v1/v2 -> v3 IndexedDB)', () => {
     await clearDataDBForTest();
   });
 
+  it('never treats a denied legacy read as a fresh install', async () => {
+    const storage = createMemoryStorage();
+    storage.getItem = () => { throw new Error('denied'); };
+    expect((await ensureMigratedToIndexedDB({ storage })).status).toBe('failed');
+    expect(await getMigrationMeta()).toBeNull();
+  });
+
   it('migrates v2 localStorage data with content checksum verification, keeps legacy snapshot intact, and preserves vaultClipId', async () => {
     const legacyState: AppState = {
       ...createDefaultState(),

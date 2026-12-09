@@ -6,7 +6,7 @@ import {
   setMigrationMeta,
   type MigrationChecksumsSnapshot,
 } from './dataDB';
-import { createDefaultState, loadState, STORAGE_KEY } from './storageAdapter';
+import { createDefaultState, parseStoredState, STORAGE_KEY } from './storageAdapter';
 import type { AppState, PlanState } from '../types/domain';
 import {
   createSyncMetadata,
@@ -362,20 +362,12 @@ export async function ensureMigratedToIndexedDB(options?: {
   signal?: AbortSignal;
 }): Promise<MigrationOutcome> {
   const nowIso = options?.nowIso ?? new Date().toISOString();
-  const storage = resolveStorage(options?.storage);
-
-  if (!isIndexedDBAvailable()) {
-    const legacy = loadState(storage ?? undefined);
-    return {
-      status: 'idb_unavailable',
-      authoritativeSource: 'legacy_localstorage_fallback',
-      recoveredFromCorruptData: legacy.recoveredFromCorruptData,
-      corruptRawSnapshot: legacy.corruptRawSnapshot,
-      error: 'IndexedDB is unavailable in this browser; running on localStorage fallback.',
-    };
-  }
-
-  return acquireCrossTabMigrationLock(async () => {
+  const failure = (error: unknown): MigrationOutcome => ({
+    status: 'failed', authoritativeSource: 'fallback_memory',
+    recoveredFromCorruptData: false, corruptRawSnapshot: null, error: String(error),
+  });
+  if (!isIndexedDBAvailable()) return { ...failure('IndexedDB unavailable'), status: 'idb_unavailable' };
+  return acquireCrossTabMigrationLock<MigrationOutcome>(async () => {
     if (options?.signal?.aborted) {
       return {
         status: 'failed',
@@ -397,107 +389,29 @@ export async function ensureMigratedToIndexedDB(options?: {
       };
     }
 
-    let rawLegacy: string | null = null;
-    if (storage) {
-      try {
-        rawLegacy = storage.getItem(STORAGE_KEY);
-      } catch {
-        rawLegacy = null;
-      }
-    }
-
-    if (!rawLegacy) {
-      const defSnapshot = appStateToUserDataSnapshot(createDefaultState(), nowIso);
-      const writeRes = await saveFullSnapshotToDB(defSnapshot, { clearExisting: false });
-      if (!writeRes.ok) {
-        return {
-          status: 'failed',
-          authoritativeSource: 'legacy_localstorage_fallback',
-          recoveredFromCorruptData: false,
-          corruptRawSnapshot: null,
-          error: writeRes.error,
-        };
-      }
-      const checksums = computeSnapshotChecksums(defSnapshot);
-      const metaRes = await setMigrationMeta({
-        status: 'verified',
-        sourceVersion: 0,
-        verifiedAtIso: nowIso,
-        checksums,
-      });
-      if (!metaRes.ok) {
-        return {
-          status: 'failed',
-          authoritativeSource: 'legacy_localstorage_fallback',
-          recoveredFromCorruptData: false,
-          corruptRawSnapshot: null,
-          error: metaRes.error,
-        };
-      }
-      return {
-        status: 'initialized_empty',
-        authoritativeSource: 'indexeddb',
-        recoveredFromCorruptData: false,
-        corruptRawSnapshot: null,
-      };
-    }
-
-    const legacyLoad = loadState(storage ?? undefined);
+    const storage = resolveStorage(options?.storage);
+    if (!storage) return failure('Legacy storage is inaccessible.');
+    const rawLegacy = storage.getItem(STORAGE_KEY);
+    // Parse the exact bytes read once, including during crash recovery.
+    const legacyLoad = parseStoredState(rawLegacy);
     if (legacyLoad.recoveredFromCorruptData) {
-      return {
-        status: 'corrupt_legacy',
-        authoritativeSource: 'fallback_memory',
-        recoveredFromCorruptData: true,
-        corruptRawSnapshot: legacyLoad.corruptRawSnapshot,
-        error: 'Corrupt legacy JSON snapshot preserved read-only without overwriting IndexedDB.',
-      };
+      return { ...failure('Invalid legacy data. Original preserved.'), status: 'corrupt_legacy',
+        recoveredFromCorruptData: true, corruptRawSnapshot: rawLegacy };
     }
-
-    let sourceVersion = 1;
-    try {
-      const parsedRaw = JSON.parse(rawLegacy) as { schemaVersion?: number };
-      if (typeof parsedRaw.schemaVersion === 'number') {
-        sourceVersion = parsedRaw.schemaVersion;
-      }
-    } catch {
-      // ignore
-    }
-
-    const markCopying = await setMigrationMeta({
-      status: 'copying',
-      sourceVersion,
-      startedAtIso: nowIso,
-    });
-    if (!markCopying.ok) {
-      return {
-        status: 'failed',
-        authoritativeSource: 'legacy_localstorage_fallback',
-        recoveredFromCorruptData: false,
-        corruptRawSnapshot: null,
-        error: markCopying.error,
-      };
-    }
-
-    const sourceSnapshot = appStateToUserDataSnapshot(legacyLoad.state, nowIso);
+    const sourceVersion = rawLegacy === null ? 0 : JSON.parse(rawLegacy).schemaVersion;
+    const startedAtIso = existingMeta?.startedAtIso ?? nowIso;
+    const sourceSnapshot = appStateToUserDataSnapshot(legacyLoad.state, startedAtIso);
     const sourceChecksums = computeSnapshotChecksums(sourceSnapshot);
-
-    const copyRes = await saveFullSnapshotToDB(sourceSnapshot, { clearExisting: true });
-    if (!copyRes.ok) {
-      await setMigrationMeta({
-        status: 'failed',
-        sourceVersion,
-        failedAtIso: nowIso,
-        error: copyRes.error,
+    if (!existingMeta) {
+      const copied = await saveFullSnapshotToDB(sourceSnapshot, {
+        initialize: { status: 'copying', sourceVersion, startedAtIso, checksums: sourceChecksums },
       });
-      return {
-        status: 'failed',
-        authoritativeSource: 'legacy_localstorage_fallback',
-        recoveredFromCorruptData: false,
-        corruptRawSnapshot: null,
-        error: copyRes.error,
-      };
+      if (!copied.ok) return failure(copied.error);
+    } else if (existingMeta.status !== 'copying' || existingMeta.sourceVersion !== sourceVersion ||
+        (existingMeta.checksums && checksumsMatch(existingMeta.checksums, sourceChecksums))) {
+      return failure('Migration source changed or previous migration failed. Existing data preserved.');
     }
-
+    // A retry only verifies the prior copy. It never replays stale legacy records.
     if (options?.simulateFailBeforeVerify) {
       return {
         status: 'failed',
@@ -510,39 +424,10 @@ export async function ensureMigratedToIndexedDB(options?: {
 
     // Separate readonly readback verification comparing counts, IDs, AND normalized content checksums
     const readback = await loadAllUserData();
-    if (!readback.ok) {
-      await setMigrationMeta({
-        status: 'failed',
-        sourceVersion,
-        failedAtIso: nowIso,
-        error: readback.error,
-      });
-      return {
-        status: 'failed',
-        authoritativeSource: 'legacy_localstorage_fallback',
-        recoveredFromCorruptData: false,
-        corruptRawSnapshot: null,
-        error: readback.error,
-      };
-    }
-
+    if (!readback.ok) return failure(readback.error);
     const readbackChecksums = computeSnapshotChecksums(readback.snapshot);
     const mismatch = checksumsMatch(sourceChecksums, readbackChecksums);
-    if (mismatch) {
-      await setMigrationMeta({
-        status: 'failed',
-        sourceVersion,
-        failedAtIso: nowIso,
-        error: mismatch,
-      });
-      return {
-        status: 'failed',
-        authoritativeSource: 'legacy_localstorage_fallback',
-        recoveredFromCorruptData: false,
-        corruptRawSnapshot: null,
-        error: mismatch,
-      };
-    }
+    if (mismatch || readback.snapshot.activeDraft) return failure(mismatch ?? 'Unexpected active draft.');
 
     // Seed lightweight preferences storage if empty (without touching legacy STORAGE_KEY)
     if (storage) {
@@ -550,11 +435,12 @@ export async function ensureMigratedToIndexedDB(options?: {
         if (!storage.getItem(PREFS_KEY)) {
           storage.setItem(PREFS_KEY, JSON.stringify({ settings: legacyLoad.state.settings }));
         }
-      } catch {
-        // non-fatal if quota tight on prefs seeding
+      } catch (error) {
+        if (rawLegacy !== null) return failure(error);
       }
     }
 
+    if (storage.getItem(STORAGE_KEY) !== rawLegacy) return failure('Legacy data changed during migration.');
     const verifyMeta = await setMigrationMeta({
       status: 'verified',
       sourceVersion,
@@ -572,10 +458,10 @@ export async function ensureMigratedToIndexedDB(options?: {
     }
 
     return {
-      status: 'migrated',
+      status: rawLegacy === null ? 'initialized_empty' : 'migrated',
       authoritativeSource: 'indexeddb',
       recoveredFromCorruptData: false,
       corruptRawSnapshot: null,
     };
-  });
+  }).catch(failure);
 }

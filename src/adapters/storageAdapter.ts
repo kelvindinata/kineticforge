@@ -126,6 +126,16 @@ function validateFormAssessment(fa: unknown): boolean {
   return false;
 }
 
+function validTiming(row: Record<string, unknown>) {
+  return ['setupDurationSec', 'activeDurationSec', 'restDurationSec', 'pausedDurationSec',
+    'interruptedDurationSec', 'unknownElapsedSec', 'targetDurationSec'].every((k) => {
+    const v = row[k];
+    return v == null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
+  }) && ['startedAtIso', 'endedAtIso', 'createdAtIso', 'updatedAtIso', 'deletedAtIso'].every(
+    k => row[k] == null || (typeof row[k] === 'string' && Number.isFinite(Date.parse(row[k]))))
+    && (row.revision === undefined || (Number.isSafeInteger(row.revision) && Number(row.revision) >= 1));
+}
+
 function validateWorkoutSetLog(item: unknown): item is WorkoutSetLog {
   if (!isPlainObject(item)) return false;
   const estValid =
@@ -133,7 +143,10 @@ function validateWorkoutSetLog(item: unknown): item is WorkoutSetLog {
     (typeof item.estimated1RM === 'number' && Number.isFinite(item.estimated1RM));
   return (
     typeof item.id === 'string' &&
-    typeof item.clientToken === 'string' &&
+    item.id.length > 0 && validTiming(item) &&
+    (item.setType === undefined || ['working', 'warmup'].includes(String(item.setType))) &&
+    (item.trackingMode === undefined || ['duration', 'manual_reps_weight', 'pose_ai'].includes(String(item.trackingMode))) &&
+    typeof item.clientToken === 'string' && item.clientToken.length > 0 &&
     typeof item.timestampIso === 'string' &&
     typeof item.dateKey === 'string' &&
     typeof item.exerciseId === 'string' &&
@@ -313,13 +326,19 @@ function validateWorkoutSessionRecord(item: unknown): item is WorkoutSessionReco
     (item.endedAtIso === null || typeof item.endedAtIso === 'string') &&
     (item.status === 'completed' || item.status === 'abandoned' || item.status === 'recovered') &&
     Array.isArray(item.workingSetIds) &&
-    Array.isArray(item.warmupSetIds)
+    Array.isArray(item.warmupSetIds) && validTiming(item) &&
+    [...item.workingSetIds, ...item.warmupSetIds].every(id => typeof id === "string")
   );
 }
 
 function validateEquipmentInventory(raw: unknown): EquipmentInventory | null {
   if (raw === undefined || raw === null) return null;
   if (!isPlainObject(raw) || raw.id !== 'default' || !Array.isArray(raw.items)) return null;
+  if (!validTiming(raw) || !raw.items.every(x => isPlainObject(x) &&
+    typeof x.key === 'string' && typeof x.owned === 'boolean' &&
+    (x.quantity === undefined || (Number.isSafeInteger(x.quantity) && Number(x.quantity) >= 0)) &&
+    (x.availableWeightsKg === undefined || (Array.isArray(x.availableWeightsKg) &&
+      x.availableWeightsKg.every(w => Number.isFinite(w) && w >= 0))))) return null;
   return raw as unknown as EquipmentInventory;
 }
 
@@ -329,7 +348,8 @@ function validateTombstone(item: unknown): item is SyncTombstone {
     typeof item.compositeKey === 'string' &&
     typeof item.id === 'string' &&
     typeof item.storeName === 'string' &&
-    typeof item.deletedAtIso === 'string'
+    item.compositeKey === item.storeName + ':' + item.id && typeof item.ownerId === 'string' &&
+    typeof item.revision === 'number' && validTiming(item) && typeof item.deletedAtIso === 'string'
   );
 }
 
@@ -357,6 +377,36 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
     return { ok: false, error: 'Invalid savedWeightsKg array in state.' };
   }
 
+  const invalid = { ok: false as const, error: 'Invalid or conflicting record in backup. Original data preserved.' };
+  const byToken = new Map<string, WorkoutSetLog>();
+  const byId = new Map<string, WorkoutSetLog>();
+  for (const log of raw.workoutLogs) {
+    const prior = byToken.get(log.clientToken) ?? byId.get(log.id);
+    if (prior) {
+      // Legacy retries may have a new id and omit an existing clip link.
+      const keys = new Set([...Object.keys(prior), ...Object.keys(log)] as (keyof WorkoutSetLog)[]);
+      for (const k of keys) {
+        if (k === 'id' || (k === 'vaultClipId' && !log[k])) continue;
+        if (JSON.stringify(prior[k]) !== JSON.stringify(log[k])) return invalid;
+      }
+      if (byId.has(log.id) && byId.get(log.id)?.clientToken !== log.clientToken) return invalid;
+    } else byToken.set(log.clientToken, log);
+    byId.set(log.id, log);
+  }
+  const unique = (rows: unknown, key = 'id') => {
+    if (rows === undefined) return true;
+    const seen = new Set<string>();
+    return Array.isArray(rows) && rows.every(row => {
+      if (!isPlainObject(row) || typeof row[key] !== 'string' || !row[key] || seen.has(row[key])) return false;
+      seen.add(row[key]);
+      return validTiming(row);
+    });
+  };
+  for (const [section, keys] of [[raw.meals, ['logs','presets','customFoods']],
+    [raw.plan, ['customExercises']], [raw.zepp, ['entries']]] as const) {
+    if (section !== undefined && (!isPlainObject(section) || keys.some(k => !unique(section[k])))) return invalid;
+  }
+  if (!unique(raw.workoutSessions) || !unique(raw.tombstones, 'compositeKey')) return invalid;
   const settings = hydrateSettings(raw.settings);
 
   const lastUsedWeightsKg: Record<string, number> = {};
@@ -369,6 +419,13 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
   }
 
   const zeppHydrated = hydrateZeppState(raw.zepp);
+  const readings = new Map<string, string>();
+  for (const { id, ...entry } of zeppHydrated.entries) {
+    if (!entry.recordKey || typeof entry.recordKey !== 'string') return invalid;
+    const prior = readings.get(entry.recordKey);
+    if (prior && prior !== JSON.stringify(entry)) return invalid;
+    readings.set(entry.recordKey, JSON.stringify(entry));
+  }
   const dedupedZepp: ZeppState = {
     ...zeppHydrated,
     entries: deduplicateZeppEntries(zeppHydrated.entries),
@@ -383,6 +440,7 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
   }
 
   const equipmentInventory = validateEquipmentInventory(raw.equipmentInventory);
+  if (raw.equipmentInventory != null && !equipmentInventory) return invalid;
 
   let tombstones: SyncTombstone[] | undefined;
   if (raw.tombstones !== undefined) {
@@ -446,7 +504,11 @@ export function loadState(storage?: Storage): LoadStateResult {
   } catch {
     return { state: createDefaultState(), recoveredFromCorruptData: false, corruptRawSnapshot: null };
   }
-  if (!raw) {
+  return parseStoredState(raw);
+}
+
+export function parseStoredState(raw: string | null): LoadStateResult {
+  if (raw === null) {
     return { state: createDefaultState(), recoveredFromCorruptData: false, corruptRawSnapshot: null };
   }
   try {
@@ -551,7 +613,7 @@ export function parseAndValidateBackup(
   if (parsed.app !== 'KineticForge') {
     return { ok: false, error: 'This JSON file is not a KineticForge backup.' };
   }
-  if (typeof parsed.schemaVersion !== 'number' || parsed.schemaVersion > SCHEMA_VERSION) {
+  if (typeof parsed.schemaVersion !== 'number' || !Number.isInteger(parsed.schemaVersion) || parsed.schemaVersion < 1 || parsed.schemaVersion > SCHEMA_VERSION) {
     return {
       ok: false,
       error: `Unsupported backup schema version (${String(parsed.schemaVersion)}).`,

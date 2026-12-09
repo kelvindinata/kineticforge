@@ -284,6 +284,17 @@ export function getSetTelemetrySummary(log: WorkoutSetLog): SetTelemetrySummary 
   };
 }
 
+export function reconcileSession(prior: WorkoutSessionRecord, logs: WorkoutSetLog[], nowIso: string) {
+  const sets = logs.filter(log => log.sessionId === prior.id)
+    .sort((a, b) => Date.parse(a.timestampIso) - Date.parse(b.timestampIso));
+  return {
+    ...prior,
+    ...finalizeWorkoutSessionRecord({ ...prior, sets, nowIso }),
+    createdAtIso: prior.createdAtIso,
+    revision: prior.revision + 1,
+  };
+}
+
 function sumNullable(values: Array<number | null | undefined>, extra = 0): number | null {
   const present = values.filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
   if (present.length === 0 && extra === 0) return null;

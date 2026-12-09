@@ -152,8 +152,13 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
     }
   };
 
-  const handleExport = () => {
-    const { json, filename, persistOk, error } = exportBackup();
+  const handleExport = async () => {
+    const data = await exportBackup().catch(err => {
+      setStatusMsg({ kind: 'err', text: String(err) });
+      return null;
+    });
+    if (!data) return;
+    const { json, filename, persistOk, error } = data;
     const blob = new Blob([json], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');

@@ -440,6 +440,12 @@ describe('storageAdapter', () => {
     };
 
     const jsonV3 = createBackupJson(v3State, '2026-12-09T02:00:00.000Z');
+    const conflicting = JSON.parse(v1Raw);
+    conflicting.state.workoutLogs[1].reps = 42;
+    expect(parseAndValidateBackup(JSON.stringify(conflicting)).ok).toBe(false);
+    const invalid = JSON.parse(jsonV3);
+    invalid.state.equipmentInventory.items[0].owned = 'yes';
+    expect(parseAndValidateBackup(JSON.stringify(invalid)).ok).toBe(false);
     const parsedV3 = parseAndValidateBackup(jsonV3);
     expect(parsedV3.ok).toBe(true);
     if (parsedV3.ok) {

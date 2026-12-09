@@ -62,6 +62,7 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
         </div>
         <button
           type="button"
+          disabled={isSavingSet}
           onClick={discardPendingSet}
           aria-label="Discard pending set"
           className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#1E293B] text-slate-400 hover:text-rose-400"
@@ -145,7 +146,11 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
               inputMode="numeric"
               aria-label="Confirm reps"
               value={repsDraft}
-              onChange={(e) => setRepsDraft(e.target.value.replace(/[^\d]/g, ''))}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/[^\d]/g, '');
+                setRepsDraft(raw);
+                if (Number.isSafeInteger(Number(raw)) && Number(raw) > 0) updatePendingSet({ reps: Number(raw) });
+              }}
               onBlur={() => commitRepsDraft(repsDraft)}
               className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/15 bg-[#090D16] text-center font-mono text-base font-bold text-slate-100 tabular-nums"
             />

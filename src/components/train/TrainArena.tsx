@@ -92,6 +92,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     setRoutineStepIndex,
     clearWorkoutQueue,
     persistActiveDraft,
+    recordRest,
+    interruptedDraft,
     resumedDraftTarget,
     lastBanner,
     setBanner,
@@ -123,8 +125,15 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   useEffect(() => {
     if (resumedDraftTarget) {
       setSelectedExerciseId(resumedDraftTarget.exerciseId);
+      activeSessionIdRef.current = resumedDraftTarget.draft.sessionId;
+      if (resumedDraftTarget.draft.manualReps) setManualRepsDraft(String(resumedDraftTarget.draft.manualReps));
+      recovering.current = resumedDraftTarget.draft.pendingSetSnapshot ? null : resumedDraftTarget.draft;
     }
   }, [resumedDraftTarget]);
+
+  useEffect(() => {
+    if (activeQueue) activeSessionIdRef.current = crypto.randomUUID();
+  }, [activeQueue?.sessionId]);
 
   const [focusMode, setFocusMode] = useState(false);
   const [cameraMode, setCameraMode] = useState<'mirror' | 'vault_rec'>('mirror');
@@ -168,7 +177,9 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   const [coachCaption, setCoachCaption] = useState<CoachCaptionEvent | null>(null);
   const timerBarRunningRef = useRef(false);
   const routineRunningRef = useRef(false);
-  const activeSessionIdRef = useRef<string>(`sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+  const recovering = useRef<ActiveSessionDraft | null>(null);
+  const [initialSessionId] = useState(() => crypto.randomUUID());
+  const activeSessionIdRef = useRef<string>(initialSessionId);
   const setupStartedAtMsRef = useRef<number | null>(null);
   const setStartedAtMsRef = useRef<number | null>(null);
   const setTransitionsRef = useRef<TelemetryStateTransition[]>([]);
@@ -230,7 +241,9 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     exerciseRef.current = exercise;
     voiceCoach.cancelAll();
     const last = state.lastUsedWeightsKg[exercise.id];
-    if (last !== undefined) {
+    if (recovering.current?.exerciseId === exercise.id && recovering.current.enteredWeightRaw !== undefined) {
+      setWeightInput(recovering.current.enteredWeightRaw);
+    } else if (last !== undefined) {
       setWeightInput(last.toFixed(2));
     } else if (exercise.loadMode === 'bw_tiered') {
       setWeightInput('0.00');
@@ -251,12 +264,20 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     setGuardFlag({ isTimerRunning: timerBarRunningRef.current || routineRunningRef.current });
   }, [setGuardFlag]);
 
+  const trackedRest = useRef<{ token: string; start: number; seconds: number } | null>(null);
+  const finishRest = useCallback(() => {
+    const rest = trackedRest.current;
+    if (!rest) return;
+    trackedRest.current = null;
+    recordRest(rest.token, Math.max(0, Math.min(rest.seconds, Math.round((Date.now() - rest.start) / 1000))));
+  }, [recordRest]);
   const handleTimerRunningChange = useCallback(
     (running: boolean) => {
+      if (!running && timerBarRunningRef.current) finishRest();
       timerBarRunningRef.current = running;
       syncCombinedTimerGuard();
     },
-    [syncCombinedTimerGuard],
+    [syncCombinedTimerGuard, finishRest],
   );
 
   const handleRoutineRunningChange = useCallback(
@@ -511,13 +532,13 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       return {
         id: 'current',
         ownerId: sync.ownerId,
-        sessionId: activeSessionIdRef.current,
+        sessionId: activeQueue?.sessionId ?? activeSessionIdRef.current,
         dateKey: q?.dateKey ?? todayDateKey(),
         focusLabel: q?.focusLabel ?? 'Quick Workout',
         exerciseId: ex.id,
         exerciseName: ex.name,
         phase,
-        setType: 'working',
+        setType: activeQueue?.stage === 'warmup' ? 'warmup' : 'working',
         startedAtIso: setStartedAtMsRef.current
           ? new Date(setStartedAtMsRef.current).toISOString()
           : nowIso,
@@ -525,6 +546,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
         completedSetsCount: q
           ? Object.values(q.completedSetsByIndex).reduce((s, n) => s + n, 0)
           : 0,
+        enteredWeightRaw: weightInput, manualReps,
         transitions: [...setTransitionsRef.current],
         queueSnapshot: q
           ? {
@@ -534,6 +556,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
               stage: q.stage,
               completedSetsByIndex: q.completedSetsByIndex,
               itemExerciseIds: q.items.map((item) => item.exercise.id),
+              targets: q.items.map(({ targetSets, targetReps, restSeconds }) => ({ targetSets, targetReps, restSeconds })),
+              warmUp: q.warmUp, cooldown: q.cooldown, routineStepIndex: q.routineStepIndex,
             }
           : null,
         createdAtIso: sync.createdAtIso,
@@ -542,8 +566,19 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
         schemaVersion: sync.schemaVersion,
       };
     },
-    [activeQueue],
+    [activeQueue, weightInput, manualReps],
   );
+
+  // Bound the unknown tail after a process kill without counting a hidden tab as active.
+  useEffect(() => {
+    if (!isSetRunning) return;
+    const heartbeat = window.setInterval(() => {
+      if (isSetRunningRef.current && document.visibilityState === 'visible') {
+        void persistActiveDraft(buildSessionDraft(isSetPausedRef.current ? 'paused' : 'active'));
+      }
+    }, 15000);
+    return () => window.clearInterval(heartbeat);
+  }, [isSetRunning, buildSessionDraft, persistActiveDraft]);
 
   // Track visibility & pagehide lifecycle transitions during an active set (even gaps < 300s!)
   useEffect(() => {
@@ -593,12 +628,19 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
 
   const beginLiveSet = useCallback(() => {
     const nowMs = Date.now();
-    setStartedAtMsRef.current = nowMs;
+    const previous = recovering.current;
+    if (previous?.exerciseId === exerciseRef.current.id) {
+      setStartedAtMsRef.current = Date.parse(previous.startedAtIso);
+      setTransitionsRef.current = [...previous.transitions, {
+        atMs: Date.parse(previous.lastHeartbeatAtIso), from: previous.phase, to: 'interrupted', reason: 'recovery',
+      }];
+    } else setStartedAtMsRef.current = nowMs;
+    recovering.current = null;
     setTransitionsRef.current = [
       ...setTransitionsRef.current,
       {
         atMs: nowMs,
-        from: setupStartedAtMsRef.current ? 'setup' : 'idle',
+        from: previous ? 'interrupted' : setupStartedAtMsRef.current ? 'setup' : 'idle',
         to: 'active',
         reason: 'user',
       },
@@ -694,9 +736,10 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   };
 
   const handleStartSet = (viaVoice = false) => {
-    if (isSetRunning || walkBackTimer?.status === 'running' || pendingSet !== null) return;
+    if (updateGuard.isFinalizingRecording || interruptedDraft || isSetRunning || walkBackTimer?.status === 'running' || pendingSet !== null) return;
     voiceCoach.cancelAll();
     const nowMs = Date.now();
+    finishRest();
     setTransitionsRef.current = [];
     setupStartedAtMsRef.current = null;
     setStartedAtMsRef.current = null;
@@ -810,6 +853,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       activeQueueItem && activeQueueItem.exercise.id === savedExerciseId
         ? activeQueueItem.restSeconds
         : state.settings.defaultRestSeconds;
+    if (pendingSet) trackedRest.current = { token: pendingSet.clientToken, start: Date.now(), seconds: restSec };
     setRestTrigger({
       id: Date.now(),
       seconds: restSec,
@@ -833,6 +877,10 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   };
 
   const handleFinishSet = async () => {
+    if (!isSetRunningRef.current) return;
+    isSetRunningRef.current = false;
+    const endedAtMs = Date.now();
+    const finishedDraft = buildSessionDraft('completed');
     setIsSetRunning(false);
     setIsSetPaused(false);
     setGuardFlag({ isFinalizingRecording: true });
@@ -858,6 +906,46 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
         cfg,
       );
     }
+
+    const startedAtMs = setStartedAtMsRef.current ?? endedAtMs;
+    const computedTiming = computeSetTimingFromTransitions({
+      startedAtMs,
+      endedAtMs,
+      setupStartedAtMs: setupStartedAtMsRef.current,
+      transitions: setTransitionsRef.current,
+    });
+    const trackingMode: TrackingCapability =
+      (exercise.category === 'cardio' || exercise.category === 'hiit') && exercise.defaultWorkSec
+        ? 'duration'
+        : cameraActive &&
+            exercise.formScoringEnabled &&
+            state.settings.performanceMode !== 'mirror_only'
+          ? 'pose_ai'
+          : 'manual_reps_weight';
+
+    setupStartedAtMsRef.current = null;
+    setStartedAtMsRef.current = null;
+
+    const pending = {
+      clientToken: crypto.randomUUID(),
+      exerciseId: exercise.id,
+      enteredWeightRaw: weightInput,
+      reps: detectedReps,
+      formAssessment,
+      sessionId: activeQueue?.sessionId ?? activeSessionIdRef.current,
+      setType: finishedDraft.setType,
+      trackingMode,
+      startedAtIso: new Date(startedAtMs).toISOString(),
+      endedAtIso: new Date(endedAtMs).toISOString(),
+      setupDurationSec: computedTiming.setupDurationSec,
+      activeDurationSec: computedTiming.activeDurationSec,
+      pausedDurationSec: computedTiming.pausedDurationSec,
+      interruptedDurationSec: computedTiming.interruptedDurationSec,
+      unknownElapsedSec: computedTiming.unknownElapsedSec,
+      targetDurationSec: exercise.defaultWorkSec ?? null,
+    };
+    // Recording finalization may outlive the page. Save the set independently first.
+    if (isRecordingClip) void persistActiveDraft({ ...finishedDraft, pendingSetSnapshot: pending });
 
     let vaultClipId: string | undefined;
     let vaultError: string | null = null;
@@ -894,48 +982,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     }
 
     setGuardFlag({ isFinalizingRecording: false });
-
-    const endedAtMs = Date.now();
-    const startedAtMs = setStartedAtMsRef.current ?? endedAtMs;
-    const computedTiming = computeSetTimingFromTransitions({
-      startedAtMs,
-      endedAtMs,
-      setupStartedAtMs: setupStartedAtMsRef.current,
-      transitions: setTransitionsRef.current,
-    });
-    const trackingMode: TrackingCapability =
-      (exercise.category === 'cardio' || exercise.category === 'hiit') && exercise.defaultWorkSec
-        ? 'duration'
-        : cameraActive &&
-            exercise.formScoringEnabled &&
-            state.settings.performanceMode !== 'mirror_only'
-          ? 'pose_ai'
-          : 'manual_reps_weight';
-
-    void persistActiveDraft(null);
-    setupStartedAtMsRef.current = null;
-    setStartedAtMsRef.current = null;
-
-    openPendingSet({
-      clientToken: `tok_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-      exerciseId: exercise.id,
-      enteredWeightRaw: weightInput,
-      reps: detectedReps,
-      formAssessment,
-      vaultClipId,
-      vaultError,
-      sessionId: activeSessionIdRef.current,
-      setType: 'working',
-      trackingMode,
-      startedAtIso: new Date(startedAtMs).toISOString(),
-      endedAtIso: new Date(endedAtMs).toISOString(),
-      setupDurationSec: computedTiming.setupDurationSec,
-      activeDurationSec: computedTiming.activeDurationSec,
-      pausedDurationSec: computedTiming.pausedDurationSec,
-      interruptedDurationSec: computedTiming.interruptedDurationSec,
-      unknownElapsedSec: computedTiming.unknownElapsedSec,
-      targetDurationSec: exercise.defaultWorkSec ?? null,
-    });
+    openPendingSet({ ...pending, vaultClipId, vaultError }, finishedDraft);
   };
 
   const handleVoiceSavePendingSet = async () => {
@@ -1015,12 +1062,17 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   };
 
   const handleQuickManualLog = () => {
+    if (updateGuard.isFinalizingRecording || interruptedDraft) return;
+    finishRest();
     openPendingSet({
-      clientToken: `tok_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      clientToken: crypto.randomUUID(),
       exerciseId: exercise.id,
       enteredWeightRaw: weightInput,
       reps: manualReps,
-    });
+      trackingMode: 'manual_reps_weight',
+      setType: activeQueue?.stage === 'warmup' ? 'warmup' : 'working',
+      sessionId: activeQueue?.sessionId ?? activeSessionIdRef.current,
+    }, buildSessionDraft('completed'));
   };
 
   const handleSaveCurrentWeight = () => {
@@ -1501,7 +1553,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                 <button
                   type="button"
                   onClick={handleQuickManualLog}
-                  disabled={isSetRunning || pendingSet !== null || walkBackSec !== null}
+                  disabled={!!interruptedDraft || isSetRunning || pendingSet !== null || walkBackSec !== null}
                   className="min-h-[40px] rounded-lg bg-[#1E293B] px-3 py-1.5 font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-40"
                 >
                   Quick Manual Log
@@ -1702,7 +1754,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             {!isSetRunning && walkBackSec === null ? (
               <button
                 type="button"
-                disabled={pendingSet !== null}
+                disabled={!!interruptedDraft || pendingSet !== null}
                 onClick={() => handleStartSet(false)}
                 className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-bold text-[#090D16] hover:bg-emerald-400 disabled:opacity-40"
               >

@@ -52,6 +52,26 @@ describe('dataDB (kineticforge_data_v1)', () => {
     await clearAllVaultClipsForTest();
   });
 
+  it('protects existing history when metadata is absent', async () => {
+    await putWorkoutLog(makeWorkoutLog());
+    const { ensureMigratedToIndexedDB } = await import('./storageMigration');
+    const { STORAGE_KEY, createDefaultState } = await import('./storageAdapter');
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(createDefaultState()));
+    try {
+      expect((await ensureMigratedToIndexedDB()).status).toBe('failed');
+      const read = await loadAllUserData();
+      expect(read.ok && read.snapshot.workoutLogs[0].id).toBe('set_1');
+    } finally { localStorage.removeItem(STORAGE_KEY); }
+  });
+
+  it('retains the original tombstone across a repeated delete', async () => {
+    await putWorkoutLog(makeWorkoutLog({ revision: 6 }));
+    await deleteWorkoutLogWithTombstone('set_1', '2026-12-09T01:00:00Z');
+    await deleteWorkoutLogWithTombstone('set_1', '2026-12-09T02:00:00Z');
+    const read = await loadAllUserData();
+    expect(read.ok && read.snapshot.tombstones[0].revision).toBe(7);
+  });
+
   it('treats duplicate clientToken upserts in workoutLogs idempotently without ConstraintError', async () => {
     const first = await putWorkoutLog(makeWorkoutLog({ id: 'set_1', clientToken: 'tok_dup' }));
     expect(first).toEqual({ ok: true });
@@ -75,6 +95,28 @@ describe('dataDB (kineticforge_data_v1)', () => {
     savedWeights: { savedWeightsKg: [10], lastUsedWeightsKg: {} },
     backupStatus: { lastBackupAtIso: null, setsSinceBackup: 0 },
   };
+
+  it('reconciles a session after deletion and preserves measured rest', async () => {
+    const sessionId = 'session';
+    await commitWorkoutLog(makeWorkoutLog({ sessionId, activeDurationSec: 12 }), commitDefaults);
+    await commitWorkoutLog(makeWorkoutLog({ sessionId, id: 'second', clientToken: 'two', activeDurationSec: 25, restDurationSec: 8 }), commitDefaults);
+    await deleteWorkoutLogWithTombstone('set_1', '2026-12-09T02:00:00Z');
+    const data = await loadAllUserData();
+    expect(data.ok && data.snapshot.workoutSessions[0]).toMatchObject({
+      workingSetIds: ['second'], activeDurationSec: 25, restDurationSec: 8, revision: 3,
+    });
+  });
+
+  it('rolls back a replacement when the staged records fail verification', async () => {
+    await putWorkoutLog(makeWorkoutLog());
+    const data = await loadAllUserData();
+    if (!data.ok) throw new Error(data.error);
+    const result = await saveFullSnapshotToDB({ ...data.snapshot, workoutLogs: [] },
+      { clearExisting: true, verify: () => false });
+    expect(result.ok).toBe(false);
+    const read = await loadAllUserData();
+    expect(read.ok && read.snapshot.workoutLogs).toHaveLength(1);
+  });
 
   it('commits set bookkeeping atomically and returns the canonical row on retry', async () => {
     const first = await commitWorkoutLog(makeWorkoutLog(), commitDefaults);

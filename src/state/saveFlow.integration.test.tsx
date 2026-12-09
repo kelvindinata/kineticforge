@@ -17,7 +17,7 @@ import {
   loadAllUserData,
   saveActiveSessionDraft,
 } from '../adapters/dataDB';
-import { flushMigrationLockForTest } from '../adapters/storageMigration';
+import { ensureMigratedToIndexedDB, flushMigrationLockForTest } from '../adapters/storageMigration';
 import { clearAllVaultClipsForTest } from '../adapters/vaultDB';
 import { App } from '../App';
 import type { ActiveSessionDraft } from '../types/telemetry';
@@ -129,6 +129,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
         />
       </AppStoreProvider>,
     );
+    await waitFor(() => expect(screen.queryByText('Opening local data...')).toBeNull(), { timeout: 5000 });
 
     fireEvent.click(screen.getByText('Simulate Finish Set'));
     expect(screen.getByText(/video clip could not be saved/i)).toBeTruthy();
@@ -156,10 +157,41 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     }
   });
 
+  it('blocks editing when authoritative hydration fails', async () => {
+    render(<AppStoreProvider dbOverride={{ loadAllUserData: async () => ({ ok: false, error: 'read denied' }) }}>
+      <Harness />
+    </AppStoreProvider>);
+    expect((await screen.findByRole('alert')).textContent).toContain('read denied');
+    expect(screen.queryByText('Simulate Finish Set')).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it('persists pending confirmation and its session across a cold restart', async () => {
+    const view = render(<AppStoreProvider><Harness /></AppStoreProvider>);
+    fireEvent.click(await screen.findByText('Simulate Finish Set'));
+    await waitFor(async () => {
+      const data = await loadAllUserData();
+      expect(data.ok && data.snapshot.activeDraft?.pendingSetSnapshot?.reps).toBe(8);
+    });
+    view.unmount();
+    render(<App />);
+    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
+    fireEvent.click(await screen.findByRole('button', { name: /resume workout/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /^save set$/i }));
+    await waitFor(async () => {
+      const data = await loadAllUserData();
+      expect(data.ok && data.snapshot.activeDraft).toBeNull();
+      if (data.ok) {
+        expect(data.snapshot.workoutLogs[0].activeDurationSec).toBe(28);
+        expect(data.snapshot.workoutSessions[0].workingSetIds).toEqual([data.snapshot.workoutLogs[0].id]);
+      }
+    });
+  });
+
   it('retains pending set and shows retry error when IndexedDB write fails (never reports success)', async () => {
     const storage = createMemoryStorage();
     const failingDb: Partial<DataDBAdapter> = {
-      putWorkoutLog: async () => ({
+      commitWorkoutLog: async () => ({
         ok: false,
         isQuotaError: true,
         error: 'Device storage quota exceeded while saving workout data.',
@@ -171,6 +203,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
         <Harness />
       </AppStoreProvider>,
     );
+    await waitFor(() => expect(screen.queryByText('Opening local data...')).toBeNull(), { timeout: 5000 });
 
     fireEvent.click(screen.getByText('Simulate Finish Set'));
     fireEvent.click(screen.getByRole('button', { name: /save set/i }));
@@ -193,6 +226,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
         <Harness simulateSwUpdate={true} onReload={onReload} />
       </AppStoreProvider>,
     );
+    await waitFor(() => expect(screen.queryByText('Opening local data...')).toBeNull(), { timeout: 5000 });
 
     expect(screen.getByRole('button', { name: /reload/i })).toBeTruthy();
     expect(screen.getByTestId('update-blocked').textContent).toBe('false');
@@ -242,6 +276,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
         <DoubleTapHarness />
       </AppStoreProvider>,
     );
+    await waitFor(() => expect(screen.queryByText('Opening local data...')).toBeNull(), { timeout: 5000 });
 
     fireEvent.click(screen.getByText('Open Pending'));
     const saveBtn = screen.getByRole('button', { name: /save set/i });
@@ -259,6 +294,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     window.localStorage.setItem(STORAGE_KEY, rawCorrupt);
 
     render(<App />);
+    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
 
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toMatch(/corrupt local data/i);
@@ -295,6 +331,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
         <Harness />
       </AppStoreProvider>,
     );
+    await waitFor(() => expect(screen.queryByText('Opening local data...')).toBeNull(), { timeout: 5000 });
 
     await waitFor(() => {
       expect(screen.getByTestId('storage-mode').textContent).toBe('indexeddb');
@@ -330,9 +367,11 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
       revision: 1,
       schemaVersion: 3,
     };
+    await ensureMigratedToIndexedDB();
     await saveActiveSessionDraft(draft);
 
     render(<App />);
+    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
 
     await waitFor(() => {
       expect(screen.getByTestId('interrupted-draft-banner')).toBeTruthy();
@@ -393,6 +432,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
         <RestoreHarness />
       </AppStoreProvider>,
     );
+    await waitFor(() => expect(screen.queryByText('Opening local data...')).toBeNull(), { timeout: 5000 });
 
     const btn = screen.getByRole('button', { name: /restore twice/i });
     fireEvent.click(btn);
@@ -411,8 +451,9 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     }
   });
 
-  it('C1 & I5: keeps WorkoutTimerBar alive across Focus Mode & tab switches and disables Quick Manual Log while pendingSet is open', () => {
+  it('C1 & I5: keeps WorkoutTimerBar alive across Focus Mode & tab switches and disables Quick Manual Log while pendingSet is open', async () => {
     render(<App />);
+    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
 
     fireEvent.click(screen.getByRole('button', { name: /start .* rest/i }));
     expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
@@ -434,6 +475,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
 
   it('Voice Coach UI: Repeat Instructions, Bahasa Indonesia toggle, mode/speed persistence, and unavailable-TTS Test Voice fallback', async () => {
     render(<App />);
+    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
 
     fireEvent.click(screen.getByRole('button', { name: /open settings and backup/i }));
     fireEvent.click(screen.getByRole('button', { name: /^full$/i }));
@@ -456,8 +498,9 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     });
   });
 
-  it('Milestone 2 Plan -> Train Guided Queue: adding Ghost Jump Rope + launching Warm-Up -> Main -> Cooldown flow', () => {
+  it('Milestone 2 Plan -> Train Guided Queue: adding Ghost Jump Rope + launching Warm-Up -> Main -> Cooldown flow', async () => {
     render(<App />);
+    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
 
     fireEvent.click(screen.getByRole('button', { name: /^plan$/i }));
     fireEvent.click(screen.getByRole('button', { name: /mon/i }));
@@ -481,8 +524,9 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     expect(screen.getByTestId('cooldown-runner-card')).toBeTruthy();
   });
 
-  it('Meals tab: removes Copy Gemini Photo Prompt button, always shows Submit & Log Meal, and logs pasted Gemini markdown', () => {
+  it('Meals tab: removes Copy Gemini Photo Prompt button, always shows Submit & Log Meal, and logs pasted Gemini markdown', async () => {
     render(<App />);
+    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
 
     fireEvent.click(screen.getByRole('button', { name: /^meals$/i }));
 
@@ -502,8 +546,9 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     expect(screen.getByText(/600 kcal · 42g P/i)).toBeTruthy();
   });
 
-  it('Plan Rest Auto-Start + Pause/Resume + Voice Cmd unsupported fallback in TrainArena', async () => {
+  it('Plan Rest Auto-Start + Pause/Resume + Voice Cmd unsupported fallback in TrainArena', { timeout: 15000 }, async () => {
     render(<App />);
+    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
 
     fireEvent.click(screen.getByRole('button', { name: /^plan$/i }));
     fireEvent.click(screen.getByRole('button', { name: /mon/i }));
@@ -530,5 +575,10 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     expect(screen.getByText('02:00')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /stop timer/i }));
+    await waitFor(async () => {
+      const read = await loadAllUserData();
+      expect(read.ok && read.snapshot.workoutSessions[0].source).toBe('planned');
+      expect(read.ok && read.snapshot.workoutSessions[0].restDurationSec).toEqual(expect.any(Number));
+    }, { timeout: 5000 });
   });
 });

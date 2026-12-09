@@ -1,3 +1,4 @@
+import { finalizeWorkoutSessionRecord, reconcileSession } from '../engines/sessionTelemetry';
 import { createDefaultPlanState } from '../engines/planEngine';
 import { createDefaultMealsState, createDefaultZeppState } from './storageAdapter';
 import type {
@@ -342,94 +343,92 @@ export async function loadAllUserData(): Promise<DataDBLoadResult> {
     ];
     const tx = db.transaction(storeList, 'readonly');
 
-    const [
-      workoutLogs,
-      workoutSessions,
-      drafts,
-      mealLogs,
-      mealPresets,
-      customFoods,
-      zeppEntries,
-      customExercises,
-      equipmentList,
-      documentsList,
-      tombstones,
-    ] = await Promise.all([
-      requestToPromise(tx.objectStore(DATA_STORES.workoutLogs).getAll() as IDBRequest<WorkoutSetLog[]>),
-      requestToPromise(
-        tx.objectStore(DATA_STORES.workoutSessions).getAll() as IDBRequest<WorkoutSessionRecord[]>,
-      ),
-      requestToPromise(
-        tx.objectStore(DATA_STORES.activeDrafts).getAll() as IDBRequest<ActiveSessionDraft[]>,
-      ),
-      requestToPromise(tx.objectStore(DATA_STORES.mealLogs).getAll() as IDBRequest<MealLogEntry[]>),
-      requestToPromise(tx.objectStore(DATA_STORES.mealPresets).getAll() as IDBRequest<MealPreset[]>),
-      requestToPromise(tx.objectStore(DATA_STORES.customFoods).getAll() as IDBRequest<FoodEntry[]>),
-      requestToPromise(
-        tx.objectStore(DATA_STORES.zeppEntries).getAll() as IDBRequest<BodyMetricEntry[]>,
-      ),
-      requestToPromise(
-        tx.objectStore(DATA_STORES.customExercises).getAll() as IDBRequest<CustomExercise[]>,
-      ),
-      requestToPromise(
-        tx.objectStore(DATA_STORES.equipmentInventory).getAll() as IDBRequest<EquipmentInventory[]>,
-      ),
-      requestToPromise(
-        tx.objectStore(DATA_STORES.documents).getAll() as IDBRequest<
-          Array<{ key: string; value: unknown }>
-        >,
-      ),
-      requestToPromise(tx.objectStore(DATA_STORES.tombstones).getAll() as IDBRequest<SyncTombstone[]>),
-    ]);
-
+    const snapshot = await readSnapshot(tx);
     await awaitTx(tx);
-
-    const defaults = createEmptySnapshot();
-    const docMap = new Map(documentsList.map((d) => [d.key, d.value]));
-
-    workoutLogs.sort((a, b) => Date.parse(b.timestampIso) - Date.parse(a.timestampIso));
-    workoutSessions.sort((a, b) => Date.parse(b.startedAtIso) - Date.parse(a.startedAtIso));
-    mealLogs.sort((a, b) => Date.parse(b.timestampIso) - Date.parse(a.timestampIso));
-    zeppEntries.sort((a, b) => Date.parse(b.timestampIso) - Date.parse(a.timestampIso));
-
-    const snapshot: UserDataSnapshot = {
-      workoutLogs,
-      workoutSessions,
-      activeDraft: drafts.find((d) => d.id === 'current') ?? null,
-      mealLogs,
-      mealPresets: mealPresets.length > 0 ? mealPresets : defaults.mealPresets,
-      customFoods,
-      zeppEntries,
-      customExercises,
-      equipmentInventory: equipmentList.find((e) => e.id === 'default') ?? null,
-      planConfig: (docMap.get(DOC_KEYS.planConfig) as PlanConfigDoc | undefined) ?? defaults.planConfig,
-      mealsConfig:
-        (docMap.get(DOC_KEYS.mealsConfig) as MealsConfigDoc | undefined) ?? defaults.mealsConfig,
-      zeppConfig: (docMap.get(DOC_KEYS.zeppConfig) as ZeppConfigDoc | undefined) ?? defaults.zeppConfig,
-      backupStatus:
-        (docMap.get(DOC_KEYS.backupStatus) as BackupStatusDoc | undefined) ?? defaults.backupStatus,
-      savedWeights:
-        (docMap.get(DOC_KEYS.savedWeights) as SavedWeightsDoc | undefined) ?? defaults.savedWeights,
-      tombstones,
-    };
-
     return { ok: true, snapshot };
   } catch (err) {
-    const info = classifyDBError(err);
-    return {
-      ok: false,
-      error: info.error,
-      isUnavailable: info.isUnavailable,
-      isBlocked: info.isBlocked,
-    };
+    return { ok: false, ...classifyDBError(err) };
   } finally {
     db?.close();
   }
 }
 
+async function readSnapshot(tx: IDBTransaction): Promise<UserDataSnapshot> {
+  const [
+    workoutLogs,
+    workoutSessions,
+    drafts,
+    mealLogs,
+    mealPresets,
+    customFoods,
+    zeppEntries,
+    customExercises,
+    equipmentList,
+    documentsList,
+    tombstones,
+  ] = await Promise.all([
+    requestToPromise(tx.objectStore(DATA_STORES.workoutLogs).getAll() as IDBRequest<WorkoutSetLog[]>),
+    requestToPromise(
+      tx.objectStore(DATA_STORES.workoutSessions).getAll() as IDBRequest<WorkoutSessionRecord[]>,
+    ),
+    requestToPromise(
+      tx.objectStore(DATA_STORES.activeDrafts).getAll() as IDBRequest<ActiveSessionDraft[]>,
+    ),
+    requestToPromise(tx.objectStore(DATA_STORES.mealLogs).getAll() as IDBRequest<MealLogEntry[]>),
+    requestToPromise(tx.objectStore(DATA_STORES.mealPresets).getAll() as IDBRequest<MealPreset[]>),
+    requestToPromise(tx.objectStore(DATA_STORES.customFoods).getAll() as IDBRequest<FoodEntry[]>),
+    requestToPromise(
+      tx.objectStore(DATA_STORES.zeppEntries).getAll() as IDBRequest<BodyMetricEntry[]>,
+    ),
+    requestToPromise(
+      tx.objectStore(DATA_STORES.customExercises).getAll() as IDBRequest<CustomExercise[]>,
+    ),
+    requestToPromise(
+      tx.objectStore(DATA_STORES.equipmentInventory).getAll() as IDBRequest<EquipmentInventory[]>,
+    ),
+    requestToPromise(
+      tx.objectStore(DATA_STORES.documents).getAll() as IDBRequest<
+        Array<{ key: string; value: unknown }>
+      >,
+    ),
+    requestToPromise(tx.objectStore(DATA_STORES.tombstones).getAll() as IDBRequest<SyncTombstone[]>),
+  ]);
+
+  const defaults = createEmptySnapshot();
+  const docMap = new Map(documentsList.map((d) => [d.key, d.value]));
+
+  workoutLogs.sort((a, b) => Date.parse(b.timestampIso) - Date.parse(a.timestampIso));
+  workoutSessions.sort((a, b) => Date.parse(b.startedAtIso) - Date.parse(a.startedAtIso));
+  mealLogs.sort((a, b) => Date.parse(b.timestampIso) - Date.parse(a.timestampIso));
+  zeppEntries.sort((a, b) => Date.parse(b.timestampIso) - Date.parse(a.timestampIso));
+
+  const snapshot: UserDataSnapshot = {
+    workoutLogs,
+    workoutSessions,
+    activeDraft: drafts.find((d) => d.id === 'current') ?? null,
+    mealLogs,
+    mealPresets,
+    customFoods,
+    zeppEntries,
+    customExercises,
+    equipmentInventory: equipmentList.find((e) => e.id === 'default') ?? null,
+    planConfig: (docMap.get(DOC_KEYS.planConfig) as PlanConfigDoc | undefined) ?? defaults.planConfig,
+    mealsConfig:
+      (docMap.get(DOC_KEYS.mealsConfig) as MealsConfigDoc | undefined) ?? defaults.mealsConfig,
+    zeppConfig: (docMap.get(DOC_KEYS.zeppConfig) as ZeppConfigDoc | undefined) ?? defaults.zeppConfig,
+    backupStatus:
+      (docMap.get(DOC_KEYS.backupStatus) as BackupStatusDoc | undefined) ?? defaults.backupStatus,
+    savedWeights:
+      (docMap.get(DOC_KEYS.savedWeights) as SavedWeightsDoc | undefined) ?? defaults.savedWeights,
+    tombstones,
+  };
+
+  return snapshot;
+}
+
 export async function saveFullSnapshotToDB(
   snapshot: UserDataSnapshot,
-  options?: { clearExisting?: boolean },
+  options?: { clearExisting?: boolean; initialize?: MigrationMeta; restore?: MigrationMeta; verify?: (snapshot: UserDataSnapshot) => boolean },
 ): Promise<DBWriteResult> {
   const clearExisting = options?.clearExisting ?? false;
   const stores = [
@@ -446,7 +445,15 @@ export async function saveFullSnapshotToDB(
     DATA_STORES.tombstones,
   ];
 
-  return runWriteTx(stores, (tx) => {
+  const meta = options?.initialize ?? options?.restore;
+  return runWriteTx(meta ? [...stores, DATA_STORES.meta] : stores, async (tx) => {
+    if (options?.initialize) {
+      // Check emptiness and seed all stores under the same transaction lock.
+      const counts = await Promise.all([...stores, DATA_STORES.meta].map((name) =>
+        requestToPromise(tx.objectStore(name).count())));
+      if (counts.some(Boolean)) throw new Error('Existing IndexedDB data requires recovery. No records replaced.');
+    }
+    if (meta) tx.objectStore(DATA_STORES.meta).put({ key: 'migrationState', value: meta });
     if (clearExisting) {
       for (const name of stores) {
         tx.objectStore(name).clear();
@@ -504,6 +511,9 @@ export async function saveFullSnapshotToDB(
 
     const tombStore = tx.objectStore(DATA_STORES.tombstones);
     for (const t of snapshot.tombstones) tombStore.put(t);
+    if (options?.verify && !options.verify(await readSnapshot(tx))) {
+      throw new Error('Snapshot verification failed. Replacement cancelled.');
+    }
   });
 }
 
@@ -513,91 +523,124 @@ export async function saveFullSnapshotToDB(
  * preserves the canonical existing row instead of failing with a unique index ConstraintError.
  */
 export type WorkoutCommitResult =
-  | { ok: true; record: WorkoutSetLog; duplicateIgnored: boolean; savedWeights: SavedWeightsDoc; backupStatus: BackupStatusDoc }
+  | { ok: true; record: WorkoutSetLog; session?: WorkoutSessionRecord; duplicateIgnored: boolean; savedWeights: SavedWeightsDoc; backupStatus: BackupStatusDoc }
   | Extract<DBWriteResult, { ok: false }>;
 
 /** Commit a new set and its bookkeeping together. Retries return the stored canonical row. */
 export async function commitWorkoutLog(
   log: WorkoutSetLog,
-  defaults: { savedWeights: SavedWeightsDoc; backupStatus: BackupStatusDoc },
+  defaults: { focusLabel?: string; plannedDateKey?: string; savedWeights: SavedWeightsDoc; backupStatus: BackupStatusDoc },
 ): Promise<WorkoutCommitResult> {
+  let session: WorkoutSessionRecord | undefined;
   let record = log;
   let duplicateIgnored = false;
   let savedWeights = defaults.savedWeights;
   let backupStatus = defaults.backupStatus;
-  const result = await runWriteTx([DATA_STORES.workoutLogs, DATA_STORES.documents], (tx) => {
+  const result = await runWriteTx([
+    DATA_STORES.workoutLogs, DATA_STORES.documents, DATA_STORES.activeDrafts, DATA_STORES.workoutSessions,
+  ], async tx => {
     const logs = tx.objectStore(DATA_STORES.workoutLogs);
     const docs = tx.objectStore(DATA_STORES.documents);
-    const lookup = logs.index('clientToken').get(log.clientToken);
-    const weights = docs.get(DOC_KEYS.savedWeights);
-    const backup = docs.get(DOC_KEYS.backupStatus);
-    let pending = 3;
-    const finish = () => {
-      if (--pending !== 0) return;
-      const existing = lookup.result as WorkoutSetLog | undefined;
-      savedWeights = (weights.result?.value as SavedWeightsDoc | undefined) ?? defaults.savedWeights;
-      backupStatus = (backup.result?.value as BackupStatusDoc | undefined) ?? defaults.backupStatus;
-      if (existing) {
-        record = existing;
-        duplicateIgnored = true;
-        return;
+    const drafts = tx.objectStore(DATA_STORES.activeDrafts);
+    const sessions = tx.objectStore(DATA_STORES.workoutSessions);
+    const [existing, weights, backup, draft] = await Promise.all([
+      requestToPromise(logs.index('clientToken').get(log.clientToken)),
+      requestToPromise(docs.get(DOC_KEYS.savedWeights)),
+      requestToPromise(docs.get(DOC_KEYS.backupStatus)),
+      requestToPromise(drafts.get('current')),
+    ]);
+    savedWeights = weights?.value ?? defaults.savedWeights;
+    backupStatus = backup?.value ?? defaults.backupStatus;
+    if (draft?.pendingSetSnapshot?.clientToken === log.clientToken ||
+        (!draft?.pendingSetSnapshot && draft?.sessionId && draft.sessionId === log.sessionId)) {
+      drafts.delete('current');
+    }
+    if (existing) {
+      record = existing;
+      duplicateIgnored = true;
+      if (record.sessionId) session = await requestToPromise(sessions.get(record.sessionId));
+      return;
+    }
+    savedWeights = { ...savedWeights,
+      lastUsedWeightsKg: { ...savedWeights.lastUsedWeightsKg, [log.exerciseId]: log.enteredWeightKg } };
+    backupStatus = { ...backupStatus, setsSinceBackup: backupStatus.setsSinceBackup + 1 };
+    logs.add(log);
+    docs.put({ key: DOC_KEYS.savedWeights, value: savedWeights });
+    docs.put({ key: DOC_KEYS.backupStatus, value: backupStatus });
+    if (log.sessionId) {
+      const prior: WorkoutSessionRecord | undefined = await requestToPromise(sessions.get(log.sessionId));
+      const sets: WorkoutSetLog[] = await requestToPromise(logs.index('sessionId').getAll(log.sessionId));
+      session = finalizeWorkoutSessionRecord({
+        id: log.sessionId, dateKey: prior?.dateKey ?? log.dateKey,
+        focusLabel: prior?.focusLabel ?? defaults.focusLabel ?? 'Quick Workout',
+        startedAtIso: prior?.startedAtIso ?? log.startedAtIso ?? log.timestampIso,
+        endedAtIso: log.endedAtIso ?? log.timestampIso, status: 'completed', sets,
+        ownerId: log.ownerId, nowIso: log.timestampIso,
+      });
+      session.source = prior?.source ?? (defaults.plannedDateKey ? 'planned' : 'manual');
+      session.plannedDateKey = prior?.plannedDateKey ?? defaults.plannedDateKey;
+      session.totalDurationSec = log.endedAtIso && (log.startedAtIso || prior)
+        ? Math.max(0, Math.round((Date.parse(log.endedAtIso) - Date.parse(session.startedAtIso)) / 1000))
+        : null;
+      if (prior) {
+        session.createdAtIso = prior.createdAtIso;
+        session.revision = prior.revision + 1;
       }
-      savedWeights = {
-        ...savedWeights,
-        lastUsedWeightsKg: { ...savedWeights.lastUsedWeightsKg, [log.exerciseId]: log.enteredWeightKg },
-      };
-      backupStatus = { ...backupStatus, setsSinceBackup: backupStatus.setsSinceBackup + 1 };
-      // add rather than put: an unrelated ID collision must abort rather than overwrite.
-      logs.add(log);
-      docs.put({ key: DOC_KEYS.savedWeights, value: savedWeights });
-      docs.put({ key: DOC_KEYS.backupStatus, value: backupStatus });
-    };
-    lookup.onsuccess = finish;
-    weights.onsuccess = finish;
-    backup.onsuccess = finish;
+      sessions.put(session);
+    }
   });
   if (!result.ok) return result;
-  return { ok: true, record, duplicateIgnored, savedWeights, backupStatus };
+  return { ok: true, record, session, duplicateIgnored, savedWeights, backupStatus };
 }
 
 export async function putWorkoutLog(log: WorkoutSetLog): Promise<DBWriteResult> {
-  return runWriteTx(DATA_STORES.workoutLogs, (tx) => {
+  return runWriteTx([DATA_STORES.workoutLogs, DATA_STORES.workoutSessions, DATA_STORES.tombstones], async tx => {
     const store = tx.objectStore(DATA_STORES.workoutLogs);
-    const tokenIndex = store.index('clientToken');
-    const lookup = tokenIndex.get(log.clientToken);
-    lookup.onsuccess = () => {
-      const existingByToken = lookup.result as WorkoutSetLog | undefined;
-      if (existingByToken && existingByToken.id !== log.id) {
-        return; // Idempotent no-op for duplicate clientToken retry
-      }
+    const existing = await requestToPromise(store.index('clientToken').get(log.clientToken));
+    if (existing && existing.id !== log.id) return;
+    if (await requestToPromise(tx.objectStore(DATA_STORES.tombstones).get('workoutLogs:' + log.id))) {
+      throw new Error('Cannot edit a deleted set.');
+    }
+    if (existing && existing.restDurationSec !== log.restDurationSec && log.sessionId) {
       store.put(log);
-    };
+      await updateSession(tx, log.sessionId, log.updatedAtIso ?? log.timestampIso);
+    } else if (existing) store.put(log);
+    else store.add(log);
   });
 }
 
-async function deleteWithTombstone(
-  storeName: string,
-  id: string,
-  nowIso: string,
-): Promise<DBWriteResult> {
-  return runWriteTx([storeName, DATA_STORES.tombstones], (tx) => {
+async function updateSession(tx: IDBTransaction, sessionId: string, nowIso: string) {
+  const sessions = tx.objectStore(DATA_STORES.workoutSessions);
+  const prior: WorkoutSessionRecord | undefined = await requestToPromise(sessions.get(sessionId));
+  if (!prior) return;
+  const logs = await requestToPromise(tx.objectStore(DATA_STORES.workoutLogs).index('sessionId').getAll(sessionId));
+  if (logs.length) {
+    sessions.put(reconcileSession(prior, logs, nowIso));
+  } else {
+    sessions.delete(sessionId);
+    tx.objectStore(DATA_STORES.tombstones).put({
+      compositeKey: 'workoutSessions:' + sessionId, storeName: DATA_STORES.workoutSessions,
+      id: sessionId, ownerId: prior.ownerId, revision: prior.revision + 1, deletedAtIso: nowIso,
+    });
+  }
+}
+
+async function deleteWithTombstone(storeName: string, id: string, nowIso: string): Promise<DBWriteResult> {
+  const stores = [storeName, DATA_STORES.tombstones];
+  if (storeName === DATA_STORES.workoutLogs) stores.push(DATA_STORES.workoutSessions);
+  return runWriteTx(stores, async tx => {
     const store = tx.objectStore(storeName);
-    const getReq = store.get(id);
-    getReq.onsuccess = () => {
-      const existing = getReq.result as { ownerId?: string; revision?: number } | undefined;
-      const nextRevision =
-        typeof existing?.revision === 'number' && existing.revision >= 1 ? existing.revision + 1 : 1;
-      store.delete(id);
-      const tombstone: SyncTombstone = {
-        compositeKey: `${storeName}:${id}`,
-        id,
-        storeName,
-        ownerId: existing?.ownerId ?? DEFAULT_OWNER_ID,
-        revision: nextRevision,
-        deletedAtIso: nowIso,
-      };
-      tx.objectStore(DATA_STORES.tombstones).put(tombstone);
+    const existing = await requestToPromise(store.get(id));
+    if (!existing) return;
+    store.delete(id);
+    const tombstone: SyncTombstone = {
+      compositeKey: storeName + ':' + id, id, storeName, ownerId: existing.ownerId ?? DEFAULT_OWNER_ID,
+      revision: (existing.revision ?? 0) + 1, deletedAtIso: nowIso,
     };
+    tx.objectStore(DATA_STORES.tombstones).put(tombstone);
+    if (storeName === DATA_STORES.workoutLogs && existing.sessionId) {
+      await updateSession(tx, existing.sessionId, nowIso);
+    }
   });
 }
 
@@ -671,7 +714,10 @@ export async function upsertBodyMetrics(entries: BodyMetricEntry[]): Promise<DBW
   return runWriteTx(DATA_STORES.zeppEntries, (tx) => {
     const store = tx.objectStore(DATA_STORES.zeppEntries);
     const keyIndex = store.index('recordKey');
+    const seen = new Set<string>();
     for (const entry of entries) {
+      if (seen.has(entry.recordKey)) continue;
+      seen.add(entry.recordKey);
       const req = keyIndex.get(entry.recordKey);
       req.onsuccess = () => {
         if (!req.result) {
@@ -703,6 +749,7 @@ export async function saveDocuments(
     savedWeights: SavedWeightsDoc;
   }>,
   extra?: {
+    equipmentInventory?: EquipmentInventory;
     customExercises?: CustomExercise[];
     mealPresets?: MealPreset[];
     customFoods?: FoodEntry[];
@@ -711,6 +758,7 @@ export async function saveDocuments(
   },
 ): Promise<DBWriteResult> {
   const stores: string[] = [DATA_STORES.documents];
+  if (extra?.equipmentInventory) stores.push(DATA_STORES.equipmentInventory);
   if (extra?.customExercises) stores.push(DATA_STORES.customExercises);
   if (extra?.mealPresets) stores.push(DATA_STORES.mealPresets);
   if (extra?.customFoods) stores.push(DATA_STORES.customFoods);
@@ -719,6 +767,7 @@ export async function saveDocuments(
 
   return runWriteTx(stores, (tx) => {
     const docStore = tx.objectStore(DATA_STORES.documents);
+    if (extra?.equipmentInventory) tx.objectStore(DATA_STORES.equipmentInventory).put(extra.equipmentInventory);
     if (docs.planConfig) docStore.put({ key: DOC_KEYS.planConfig, value: docs.planConfig });
     if (docs.mealsConfig) docStore.put({ key: DOC_KEYS.mealsConfig, value: docs.mealsConfig });
     if (docs.zeppConfig) docStore.put({ key: DOC_KEYS.zeppConfig, value: docs.zeppConfig });
@@ -768,8 +817,6 @@ export async function getMigrationMeta(): Promise<MigrationMeta | null> {
       | undefined;
     await awaitTx(tx);
     return row?.value ?? null;
-  } catch {
-    return null;
   } finally {
     db?.close();
   }

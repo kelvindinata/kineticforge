@@ -186,9 +186,9 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
     setImportCandidate({ state: res.state, preview: res.preview });
   };
 
-  const handleConfirmRestore = () => {
+  const handleConfirmRestore = async () => {
     if (!importCandidate) return;
-    const res = applyBackupReplace(importCandidate.state);
+    const res = await applyBackupReplace(importCandidate.state);
     if (!res.ok) {
       setStatusMsg({ kind: 'err', text: res.error ?? 'Failed to restore backup.' });
       return;

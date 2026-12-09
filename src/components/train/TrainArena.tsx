@@ -54,9 +54,17 @@ import {
   type MovementTrackerState,
 } from '../../engines/formEvaluator';
 import { getAllAvailableExercises } from '../../engines/planEngine';
+import { computeSetTimingFromTransitions } from '../../engines/sessionTelemetry';
 import { createCountdownTimer, tickTimer, type WallClockTimer } from '../../engines/timerEngine';
 import { formatWeightKg, parseDecimalWeight } from '../../engines/workoutPlanner';
-import { useAppStore } from '../../state/useAppStore';
+import { todayDateKey, useAppStore } from '../../state/useAppStore';
+import {
+  createSyncMetadata,
+  DEFAULT_OWNER_ID,
+  type ActiveSessionDraft,
+  type TelemetryStateTransition,
+  type TrackingCapability,
+} from '../../types/telemetry';
 import { ConfirmSetBar } from './ConfirmSetBar';
 import { MotionAnimator } from './MotionAnimator';
 import { RoutineRunnerCard } from './RoutineRunnerCard';
@@ -83,6 +91,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     setQueueStage,
     setRoutineStepIndex,
     clearWorkoutQueue,
+    persistActiveDraft,
+    resumedDraftTarget,
     lastBanner,
     setBanner,
   } = useAppStore();
@@ -108,6 +118,13 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       setManualRepsDraft(String(activeQueueItem.targetReps));
     }
   }, [activeQueueItem?.exercise.id, activeQueue?.currentIndex]);
+
+  // Restore exercise selection if user explicitly confirmed an interrupted workout draft (camera/mic stay off!)
+  useEffect(() => {
+    if (resumedDraftTarget) {
+      setSelectedExerciseId(resumedDraftTarget.exerciseId);
+    }
+  }, [resumedDraftTarget]);
 
   const [focusMode, setFocusMode] = useState(false);
   const [cameraMode, setCameraMode] = useState<'mirror' | 'vault_rec'>('mirror');
@@ -151,6 +168,10 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   const [coachCaption, setCoachCaption] = useState<CoachCaptionEvent | null>(null);
   const timerBarRunningRef = useRef(false);
   const routineRunningRef = useRef(false);
+  const activeSessionIdRef = useRef<string>(`sess_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`);
+  const setupStartedAtMsRef = useRef<number | null>(null);
+  const setStartedAtMsRef = useRef<number | null>(null);
+  const setTransitionsRef = useRef<TelemetryStateTransition[]>([]);
 
   const voiceConfig = useMemo(() => voiceConfigFromSettings(state.settings), [state.settings]);
   const voiceConfigRef = useRef(voiceConfig);
@@ -481,12 +502,113 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     });
   }, [liveHud, isRecordingClip]);
 
+  const buildSessionDraft = useCallback(
+    (phase: ActiveSessionDraft['phase']): ActiveSessionDraft => {
+      const nowIso = new Date().toISOString();
+      const ex = exerciseRef.current;
+      const sync = createSyncMetadata('current', nowIso, 3, DEFAULT_OWNER_ID);
+      const q = activeQueue;
+      return {
+        id: 'current',
+        ownerId: sync.ownerId,
+        sessionId: activeSessionIdRef.current,
+        dateKey: q?.dateKey ?? todayDateKey(),
+        focusLabel: q?.focusLabel ?? 'Quick Workout',
+        exerciseId: ex.id,
+        exerciseName: ex.name,
+        phase,
+        setType: 'working',
+        startedAtIso: setStartedAtMsRef.current
+          ? new Date(setStartedAtMsRef.current).toISOString()
+          : nowIso,
+        lastHeartbeatAtIso: nowIso,
+        completedSetsCount: q
+          ? Object.values(q.completedSetsByIndex).reduce((s, n) => s + n, 0)
+          : 0,
+        transitions: [...setTransitionsRef.current],
+        queueSnapshot: q
+          ? {
+              dateKey: q.dateKey,
+              focusLabel: q.focusLabel,
+              currentIndex: q.currentIndex,
+              stage: q.stage,
+              completedSetsByIndex: q.completedSetsByIndex,
+              itemExerciseIds: q.items.map((item) => item.exercise.id),
+            }
+          : null,
+        createdAtIso: sync.createdAtIso,
+        updatedAtIso: sync.updatedAtIso,
+        revision: sync.revision,
+        schemaVersion: sync.schemaVersion,
+      };
+    },
+    [activeQueue],
+  );
+
+  // Track visibility & pagehide lifecycle transitions during an active set (even gaps < 300s!)
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (!isSetRunningRef.current) return;
+      const nowMs = Date.now();
+      if (document.visibilityState === 'hidden') {
+        const fromPhase = isSetPausedRef.current ? 'paused' : 'active';
+        setTransitionsRef.current.push({
+          atMs: nowMs,
+          from: fromPhase,
+          to: 'interrupted',
+          reason: 'visibility_hidden',
+        });
+        void persistActiveDraft(buildSessionDraft('interrupted'));
+      } else if (document.visibilityState === 'visible') {
+        const toPhase = isSetPausedRef.current ? 'paused' : 'active';
+        setTransitionsRef.current.push({
+          atMs: nowMs,
+          from: 'interrupted',
+          to: toPhase,
+          reason: 'visibility_visible',
+        });
+        void persistActiveDraft(buildSessionDraft(toPhase));
+      }
+    };
+
+    const onPageHide = () => {
+      if (!isSetRunningRef.current) return;
+      const fromPhase = isSetPausedRef.current ? 'paused' : 'active';
+      setTransitionsRef.current.push({
+        atMs: Date.now(),
+        from: fromPhase,
+        to: 'interrupted',
+        reason: 'pagehide',
+      });
+      void persistActiveDraft(buildSessionDraft('interrupted'));
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('pagehide', onPageHide);
+    };
+  }, [buildSessionDraft, persistActiveDraft]);
+
   const beginLiveSet = useCallback(() => {
+    const nowMs = Date.now();
+    setStartedAtMsRef.current = nowMs;
+    setTransitionsRef.current = [
+      ...setTransitionsRef.current,
+      {
+        atMs: nowMs,
+        from: setupStartedAtMsRef.current ? 'setup' : 'idle',
+        to: 'active',
+        reason: 'user',
+      },
+    ];
     trackerRef.current = createMovementTrackerState(exerciseRef.current.formTrackKind ?? 'squat');
     voiceCoach.resetSetCounters();
     setIsSetPaused(false);
     setLiveHud((prev) => ({ ...prev, repCount: 0 }));
     setIsSetRunning(true);
+    void persistActiveDraft(buildSessionDraft('active'));
     playAudioCue('work_start');
     const cfg = voiceConfigRef.current;
     const scripts = buildVoiceScripts(cfg.language, cfg.tone);
@@ -513,7 +635,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
         });
       }
     }
-  }, [cameraActive, cameraMode, setBanner]);
+  }, [buildSessionDraft, cameraActive, cameraMode, persistActiveDraft, setBanner]);
 
   // Walk-back wall-clock countdown (StrictMode-safe & synchronized with wall-clock timer)
   const isWalkBackRunning = walkBackTimer?.status === 'running';
@@ -574,6 +696,11 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   const handleStartSet = (viaVoice = false) => {
     if (isSetRunning || walkBackTimer?.status === 'running' || pendingSet !== null) return;
     voiceCoach.cancelAll();
+    const nowMs = Date.now();
+    setTransitionsRef.current = [];
+    setupStartedAtMsRef.current = null;
+    setStartedAtMsRef.current = null;
+
     const walkSec =
       viaVoice && cameraActive
         ? state.settings.walkBackSeconds > 0
@@ -581,6 +708,13 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
           : 3
         : state.settings.walkBackSeconds;
     if (walkSec > 0 && cameraActive) {
+      setupStartedAtMsRef.current = nowMs;
+      setTransitionsRef.current.push({
+        atMs: nowMs,
+        from: 'idle',
+        to: 'setup',
+        reason: 'user',
+      });
       // Warm up Web Audio inside user gesture so mobile autoplay permits countdown & start tones
       playAudioCue('tick');
       const next = createCountdownTimer('walkback', walkSec, Date.now());
@@ -618,8 +752,16 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
 
   const handlePauseSet = () => {
     if (!isSetRunning || isSetPaused) return;
+    const nowMs = Date.now();
+    setTransitionsRef.current.push({
+      atMs: nowMs,
+      from: 'active',
+      to: 'paused',
+      reason: 'user',
+    });
     setIsSetPaused(true);
     engineRef.current?.pauseRecording();
+    void persistActiveDraft(buildSessionDraft('paused'));
     playAudioCue('tick');
     const cfg = voiceConfigRef.current;
     const scripts = buildVoiceScripts(cfg.language, cfg.tone);
@@ -637,8 +779,16 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
 
   const handleResumeSet = () => {
     if (!isSetRunning || !isSetPaused) return;
+    const nowMs = Date.now();
+    setTransitionsRef.current.push({
+      atMs: nowMs,
+      from: 'paused',
+      to: 'active',
+      reason: 'user',
+    });
     setIsSetPaused(false);
     engineRef.current?.resumeRecording();
+    void persistActiveDraft(buildSessionDraft('active'));
     playAudioCue('work_start');
     const cfg = voiceConfigRef.current;
     const scripts = buildVoiceScripts(cfg.language, cfg.tone);
@@ -745,6 +895,27 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
 
     setGuardFlag({ isFinalizingRecording: false });
 
+    const endedAtMs = Date.now();
+    const startedAtMs = setStartedAtMsRef.current ?? endedAtMs;
+    const computedTiming = computeSetTimingFromTransitions({
+      startedAtMs,
+      endedAtMs,
+      setupStartedAtMs: setupStartedAtMsRef.current,
+      transitions: setTransitionsRef.current,
+    });
+    const trackingMode: TrackingCapability =
+      (exercise.category === 'cardio' || exercise.category === 'hiit') && exercise.defaultWorkSec
+        ? 'duration'
+        : cameraActive &&
+            exercise.formScoringEnabled &&
+            state.settings.performanceMode !== 'mirror_only'
+          ? 'pose_ai'
+          : 'manual_reps_weight';
+
+    void persistActiveDraft(null);
+    setupStartedAtMsRef.current = null;
+    setStartedAtMsRef.current = null;
+
     openPendingSet({
       clientToken: `tok_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       exerciseId: exercise.id,
@@ -753,10 +924,21 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       formAssessment,
       vaultClipId,
       vaultError,
+      sessionId: activeSessionIdRef.current,
+      setType: 'working',
+      trackingMode,
+      startedAtIso: new Date(startedAtMs).toISOString(),
+      endedAtIso: new Date(endedAtMs).toISOString(),
+      setupDurationSec: computedTiming.setupDurationSec,
+      activeDurationSec: computedTiming.activeDurationSec,
+      pausedDurationSec: computedTiming.pausedDurationSec,
+      interruptedDurationSec: computedTiming.interruptedDurationSec,
+      unknownElapsedSec: computedTiming.unknownElapsedSec,
+      targetDurationSec: exercise.defaultWorkSec ?? null,
     });
   };
 
-  const handleVoiceSavePendingSet = () => {
+  const handleVoiceSavePendingSet = async () => {
     if (!pendingSet) return;
     const pendingEx = allExercises.find((e) => e.id === pendingSet.exerciseId) ?? exercise;
     const parsed = parseDecimalWeight(pendingSet.enteredWeightRaw, pendingEx.loadMode);
@@ -764,7 +946,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       setBanner({ kind: 'warning', text: `Voice save skipped: ${parsed.error}` });
       return;
     }
-    const res = confirmSavePendingSet(parsed.valueKg, pendingSet.reps);
+    const res = await confirmSavePendingSet(parsed.valueKg, pendingSet.reps);
     if (res.ok && !res.duplicateIgnored) {
       triggerRestAfterSave(pendingSet.exerciseId, res.isNewPR);
     }
@@ -780,7 +962,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     } else if (action === 'stop') {
       void handleFinishSet();
     } else if (action === 'save') {
-      handleVoiceSavePendingSet();
+      void handleVoiceSavePendingSet();
     }
   };
 

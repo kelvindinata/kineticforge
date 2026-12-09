@@ -4,6 +4,7 @@ import {
   Calendar,
   Dumbbell,
   History,
+  Play,
   Scale,
   Utensils,
 } from 'lucide-react';
@@ -22,7 +23,12 @@ import { AppStoreProvider, useAppStore } from './state/useAppStore';
 type TabId = 'train' | 'plan' | 'meals' | 'zepp' | 'history';
 
 function KineticForgeShell() {
-  const { corruptRecovery } = useAppStore();
+  const {
+    corruptRecovery,
+    interruptedDraft,
+    confirmResumeInterruptedDraft,
+    dismissInterruptedDraft,
+  } = useAppStore();
   const [activeTab, setActiveTab] = useState<TabId>('train');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
@@ -84,6 +90,44 @@ function KineticForgeShell() {
               className="min-h-[36px] rounded-lg border border-white/15 px-3 text-slate-200"
             >
               Dismiss & Start Fresh
+            </button>
+          </div>
+        </div>
+      )}
+
+      {interruptedDraft && (
+        <div
+          data-testid="interrupted-draft-banner"
+          role="region"
+          aria-label="Interrupted Workout Recovery"
+          className="mx-auto mt-2 flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-100"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-semibold text-amber-300">
+              Interrupted Workout Found: {interruptedDraft.exerciseName}
+            </p>
+            <p className="text-slate-300">
+              {interruptedDraft.focusLabel} · {interruptedDraft.completedSetsCount} sets completed · Camera and rep tracking stay off until you confirm.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('train');
+                void confirmResumeInterruptedDraft();
+              }}
+              className="flex min-h-[36px] items-center gap-1.5 rounded-lg bg-amber-500 px-3 font-semibold text-[#090D16] hover:bg-amber-400"
+            >
+              <Play className="h-3.5 w-3.5" />
+              Resume Workout
+            </button>
+            <button
+              type="button"
+              onClick={() => void dismissInterruptedDraft()}
+              className="min-h-[36px] rounded-lg border border-white/15 px-3 text-slate-200 hover:bg-white/5"
+            >
+              Discard Draft
             </button>
           </div>
         </div>

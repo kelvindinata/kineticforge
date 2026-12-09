@@ -31,7 +31,7 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
     return valid;
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (isSavingSet) return;
     const parsed = parseDecimalWeight(pendingSet.enteredWeightRaw, exercise.loadMode);
     if (!parsed.ok) {
@@ -40,7 +40,7 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
     }
     const finalReps = commitRepsDraft(repsDraft);
     setValidationError(null);
-    const res = confirmSavePendingSet(parsed.valueKg, finalReps);
+    const res = await confirmSavePendingSet(parsed.valueKg, finalReps);
     if (res.ok && !res.duplicateIgnored) {
       onSaved({ isNewPR: res.isNewPR, prReason: res.prReason });
     }

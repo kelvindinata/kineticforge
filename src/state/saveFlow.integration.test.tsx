@@ -1,10 +1,26 @@
-import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
-import { AppStoreProvider, useAppStore } from './useAppStore';
+import 'fake-indexeddb/auto';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { AppStoreProvider, useAppStore, type DataDBAdapter } from './useAppStore';
 import { ConfirmSetBar } from '../components/train/ConfirmSetBar';
 import { SafeUpdateBanner } from '../components/layout/SafeUpdateBanner';
 import { getExerciseById } from '../data/exercises';
-import { loadState } from '../adapters/storageAdapter';
+import {
+  createBackupJson,
+  createDefaultState,
+  loadPreferences,
+  PREFS_STORAGE_KEY,
+  STORAGE_KEY,
+} from '../adapters/storageAdapter';
+import {
+  clearDataDBForTest,
+  loadAllUserData,
+  saveActiveSessionDraft,
+} from '../adapters/dataDB';
+import { flushMigrationLockForTest } from '../adapters/storageMigration';
+import { clearAllVaultClipsForTest } from '../adapters/vaultDB';
+import { App } from '../App';
+import type { ActiveSessionDraft } from '../types/telemetry';
 
 vi.mock('virtual:pwa-register/react', () => ({
   useRegisterSW: () => ({
@@ -40,19 +56,22 @@ function createMemoryStorage(initial: Record<string, string> = {}): Storage {
 
 function Harness({
   vaultError,
+  vaultClipId,
   simulateSwUpdate = false,
   onReload = vi.fn(),
 }: {
   vaultError?: string | null;
+  vaultClipId?: string;
   simulateSwUpdate?: boolean;
   onReload?: () => void;
 }) {
-  const { openPendingSet, state, lastBanner, isUpdateBlocked } = useAppStore();
+  const { openPendingSet, state, storageMode, lastBanner, isUpdateBlocked } = useAppStore();
   const squat = getExerciseById('barbell_squat')!;
 
   return (
     <div>
       <SafeUpdateBanner overrideNeedRefresh={simulateSwUpdate} onOverrideReload={onReload} />
+      <span data-testid="storage-mode">{storageMode}</span>
       <span data-testid="update-blocked">{String(isUpdateBlocked)}</span>
       <span data-testid="log-count">{state.workoutLogs.length}</span>
       {lastBanner && <span data-testid="banner-kind">{lastBanner.kind}</span>}
@@ -64,7 +83,14 @@ function Harness({
             exerciseId: squat.id,
             enteredWeightRaw: '62,50',
             reps: 8,
+            vaultClipId,
             vaultError: vaultError ?? null,
+            activeDurationSec: 28,
+            pausedDurationSec: 0,
+            interruptedDurationSec: 0,
+            unknownElapsedSec: 0,
+            setType: 'working',
+            trackingMode: 'manual_reps_weight',
           })
         }
       >
@@ -75,20 +101,32 @@ function Harness({
   );
 }
 
-import { App } from '../App';
-import { STORAGE_KEY } from '../adapters/storageAdapter';
-
-describe('Milestone 1 Save Flow & Update Guard Integration', () => {
-  afterEach(() => {
-    cleanup();
+describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', () => {
+  beforeEach(async () => {
+    await flushMigrationLockForTest();
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(PREFS_STORAGE_KEY);
+    await clearDataDBForTest();
+    await clearAllVaultClipsForTest();
   });
 
-  it('saves workout set and survives reload even when video vault storage failed', () => {
+  afterEach(async () => {
+    cleanup();
+    await flushMigrationLockForTest();
+    window.localStorage.removeItem(STORAGE_KEY);
+    window.localStorage.removeItem(PREFS_STORAGE_KEY);
+    await clearDataDBForTest();
+  });
+
+  it('saves workout set durably to IndexedDB and preserves Vault link even when video storage failed on a later clip', async () => {
     const storage = createMemoryStorage();
 
     const { unmount } = render(
       <AppStoreProvider storageOverride={storage}>
-        <Harness vaultError="Device storage is low — video clip could not be saved, but your workout set can still be saved." />
+        <Harness
+          vaultClipId="clip_assoc_1"
+          vaultError="Device storage is low — video clip could not be saved, but your workout set can still be saved."
+        />
       </AppStoreProvider>,
     );
 
@@ -96,30 +134,37 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     expect(screen.getByText(/video clip could not be saved/i)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /save set/i }));
-    expect(screen.getByTestId('log-count').textContent).toBe('1');
-    expect(screen.queryByTestId('confirm-set-bar')).toBeNull();
 
-    // Simulate full app reload from same storage
+    await waitFor(() => {
+      expect(screen.getByTestId('log-count').textContent).toBe('1');
+      expect(screen.queryByTestId('confirm-set-bar')).toBeNull();
+    });
+
+    // Simulate full app reload directly from IndexedDB
     unmount();
-    const reloaded = loadState(storage);
-    expect(reloaded.recoveredFromCorruptData).toBe(false);
-    expect(reloaded.state.workoutLogs).toHaveLength(1);
-    expect(reloaded.state.workoutLogs[0].enteredWeightKg).toBe(62.5);
-    expect(reloaded.state.workoutLogs[0].reps).toBe(8);
+    const reloaded = await loadAllUserData();
+    expect(reloaded.ok).toBe(true);
+    if (reloaded.ok) {
+      expect(reloaded.snapshot.workoutLogs).toHaveLength(1);
+      expect(reloaded.snapshot.workoutLogs[0].enteredWeightKg).toBe(62.5);
+      expect(reloaded.snapshot.workoutLogs[0].reps).toBe(8);
+      expect(reloaded.snapshot.workoutLogs[0].vaultClipId).toBe('clip_assoc_1');
+      expect(reloaded.snapshot.workoutLogs[0].activeDurationSec).toBe(28);
+    }
   });
 
-  it('retains pending set and shows unsaved/retry error when workout persistence fails (never reports success)', () => {
-    const failingStorage: Storage = {
-      ...createMemoryStorage(),
-      setItem() {
-        const err = new Error('Storage full');
-        err.name = 'QuotaExceededError';
-        throw err;
-      },
+  it('retains pending set and shows retry error when IndexedDB write fails (never reports success)', async () => {
+    const storage = createMemoryStorage();
+    const failingDb: Partial<DataDBAdapter> = {
+      putWorkoutLog: async () => ({
+        ok: false,
+        isQuotaError: true,
+        error: 'Device storage quota exceeded while saving workout data.',
+      }),
     };
 
     render(
-      <AppStoreProvider storageOverride={failingStorage}>
+      <AppStoreProvider storageOverride={storage} dbOverride={failingDb}>
         <Harness />
       </AppStoreProvider>,
     );
@@ -127,15 +172,16 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     fireEvent.click(screen.getByText('Simulate Finish Set'));
     fireEvent.click(screen.getByRole('button', { name: /save set/i }));
 
-    // Pending confirmation bar MUST remain open with retry button & error banner
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /retry save set/i })).toBeTruthy();
+    });
     expect(screen.getByTestId('confirm-set-bar')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /retry save set/i })).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toMatch(/could not save workout locally/i);
     expect(screen.getByTestId('banner-kind').textContent).toBe('error');
     expect(screen.getByTestId('log-count').textContent).toBe('0');
   });
 
-  it('blocks PWA reload update between Finish Set and Save Set so pending set cannot be discarded', () => {
+  it('blocks PWA reload update between Finish Set and Save Set so pending set cannot be discarded', async () => {
     const storage = createMemoryStorage();
     const onReload = vi.fn();
 
@@ -145,23 +191,22 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
       </AppStoreProvider>,
     );
 
-    // Before finishing a set (idle), update banner is visible
     expect(screen.getByRole('button', { name: /reload/i })).toBeTruthy();
     expect(screen.getByTestId('update-blocked').textContent).toBe('false');
 
-    // Finish Set opens pending confirmation -> update banner MUST be blocked/hidden immediately
     fireEvent.click(screen.getByText('Simulate Finish Set'));
     expect(screen.getByTestId('update-blocked').textContent).toBe('true');
     expect(screen.queryByRole('button', { name: /reload/i })).toBeNull();
     expect(onReload).not.toHaveBeenCalled();
 
-    // Once user saves the pending set, update prompt safely reappears
     fireEvent.click(screen.getByRole('button', { name: /save set/i }));
-    expect(screen.getByTestId('update-blocked').textContent).toBe('false');
+    await waitFor(() => {
+      expect(screen.getByTestId('update-blocked').textContent).toBe('false');
+    });
     expect(screen.getByRole('button', { name: /reload/i })).toBeTruthy();
   });
 
-  it('C2: blocks synchronous rapid double-tap on Save Set so only one set is saved and onSaved fires once', () => {
+  it('C2: blocks synchronous rapid double-tap on Save Set so only one set is saved and onSaved fires once', async () => {
     const storage = createMemoryStorage();
     const onSaved = vi.fn();
     const squat = getExerciseById('barbell_squat')!;
@@ -197,132 +242,251 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
 
     fireEvent.click(screen.getByText('Open Pending'));
     const saveBtn = screen.getByRole('button', { name: /save set/i });
-    // Two synchronous clicks in same tick
     fireEvent.click(saveBtn);
     fireEvent.click(saveBtn);
 
-    expect(screen.getByTestId('log-count').textContent).toBe('1');
+    await waitFor(() => {
+      expect(screen.getByTestId('log-count').textContent).toBe('1');
+    });
     expect(onSaved).toHaveBeenCalledTimes(1);
   });
 
-  it('C4: surfaces corrupt JSON recovery banner on main screen and refuses to overwrite raw storage until acknowledged', () => {
+  it('C4: surfaces corrupt JSON recovery banner on main screen and refuses to overwrite raw storage until acknowledged', async () => {
     const rawCorrupt = '{"schemaVersion":1, corrupted';
     window.localStorage.setItem(STORAGE_KEY, rawCorrupt);
 
     render(<App />);
 
-    // Visible immediately on main screen without opening Settings
-    expect(screen.getByRole('alert').textContent).toMatch(/corrupt local data/i);
-    // Attempting to save a quick weight must NOT silently destroy the raw corrupt snapshot
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toMatch(/corrupt local data/i);
+    });
     fireEvent.click(screen.getByRole('button', { name: /save weight/i }));
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawCorrupt);
+  });
 
-    window.localStorage.removeItem(STORAGE_KEY);
+  it('M2.5A: migrates existing v2 localStorage data automatically on boot while keeping legacy snapshot intact', async () => {
+    const v2State = {
+      ...createDefaultState(),
+      schemaVersion: 2,
+      workoutLogs: [
+        {
+          id: 'v2_boot_1',
+          clientToken: 'tok_v2_boot_1',
+          timestampIso: '2026-12-08T12:00:00.000Z',
+          dateKey: '2026-12-08',
+          exerciseId: 'barbell_squat',
+          loadMode: 'bb_total' as const,
+          enteredWeightKg: 70,
+          reps: 5,
+          volumeKg: 350,
+          estimated1RM: 81.67,
+          vaultClipId: 'clip_v2_boot',
+        },
+      ],
+    };
+    const rawLegacy = JSON.stringify(v2State);
+    const storage = createMemoryStorage({ [STORAGE_KEY]: rawLegacy });
+
+    render(
+      <AppStoreProvider storageOverride={storage}>
+        <Harness />
+      </AppStoreProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('storage-mode').textContent).toBe('indexeddb');
+      expect(screen.getByTestId('log-count').textContent).toBe('1');
+    });
+    expect(storage.getItem(STORAGE_KEY)).toBe(rawLegacy);
+
+    const dbData = await loadAllUserData();
+    expect(dbData.ok).toBe(true);
+    if (dbData.ok) {
+      expect(dbData.snapshot.workoutLogs).toHaveLength(1);
+      expect(dbData.snapshot.workoutLogs[0].vaultClipId).toBe('clip_v2_boot');
+    }
+  });
+
+  it('M2.5A: shows interrupted workout recovery banner requiring explicit confirmation without auto-activating camera or mic', async () => {
+    const draft: ActiveSessionDraft = {
+      id: 'current',
+      ownerId: 'local',
+      sessionId: 'sess_recover_1',
+      dateKey: '2026-12-09',
+      focusLabel: 'Upper Push',
+      exerciseId: 'pushup',
+      exerciseName: 'Standard Push-Up',
+      phase: 'interrupted',
+      setType: 'working',
+      startedAtIso: '2026-12-09T01:00:00.000Z',
+      lastHeartbeatAtIso: '2026-12-09T01:04:00.000Z',
+      completedSetsCount: 2,
+      transitions: [{ atMs: 1_000, from: 'idle', to: 'active', reason: 'user' }],
+      createdAtIso: '2026-12-09T01:00:00.000Z',
+      updatedAtIso: '2026-12-09T01:04:00.000Z',
+      revision: 1,
+      schemaVersion: 3,
+    };
+    await saveActiveSessionDraft(draft);
+
+    render(<App />);
+
+    await waitFor(() => {
+      expect(screen.getByTestId('interrupted-draft-banner')).toBeTruthy();
+    });
+    expect(screen.getByTestId('interrupted-draft-banner').textContent).toMatch(/Standard Push-Up/i);
+
+    // Explicit confirmation button
+    fireEvent.click(screen.getByRole('button', { name: /resume workout/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('interrupted-draft-banner')).toBeNull();
+    });
+    // Camera & tracking MUST NOT auto-activate on recovery
+    expect(screen.getByRole('button', { name: /start camera/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /finish set/i })).toBeNull();
+  });
+
+  it('M2.5A: restoring the same backup JSON twice remains idempotent without duplicate records', async () => {
+    const backupState = {
+      ...createDefaultState(),
+      workoutLogs: [
+        {
+          id: 'b1',
+          clientToken: 'tok_b1',
+          timestampIso: '2026-12-09T01:00:00.000Z',
+          dateKey: '2026-12-09',
+          exerciseId: 'barbell_squat',
+          loadMode: 'bb_total' as const,
+          enteredWeightKg: 60,
+          reps: 8,
+          volumeKg: 480,
+          estimated1RM: 76,
+        },
+      ],
+    };
+    const json = createBackupJson(backupState, '2026-12-09T02:00:00.000Z');
+
+    function RestoreHarness() {
+      const { previewBackup, applyBackupReplace, state } = useAppStore();
+      return (
+        <div>
+          <span data-testid="restored-count">{state.workoutLogs.length}</span>
+          <button
+            type="button"
+            onClick={async () => {
+              const p = previewBackup(json);
+              if (p.ok) await applyBackupReplace(p.state);
+            }}
+          >
+            Restore Twice
+          </button>
+        </div>
+      );
+    }
+
+    render(
+      <AppStoreProvider>
+        <RestoreHarness />
+      </AppStoreProvider>,
+    );
+
+    const btn = screen.getByRole('button', { name: /restore twice/i });
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(screen.getByTestId('restored-count').textContent).toBe('1');
+    });
+
+    fireEvent.click(btn);
+    await waitFor(() => {
+      expect(screen.getByTestId('restored-count').textContent).toBe('1');
+    });
+    const dbData = await loadAllUserData();
+    expect(dbData.ok).toBe(true);
+    if (dbData.ok) {
+      expect(dbData.snapshot.workoutLogs).toHaveLength(1);
+    }
   });
 
   it('C1 & I5: keeps WorkoutTimerBar alive across Focus Mode & tab switches and disables Quick Manual Log while pendingSet is open', () => {
-    window.localStorage.removeItem(STORAGE_KEY);
     render(<App />);
 
-    // Start Rest Timer
     fireEvent.click(screen.getByRole('button', { name: /start .* rest/i }));
     expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
 
-    // Toggle Focus Mode on and off -> timer MUST stay running (not unmounted!)
     fireEvent.click(screen.getByRole('button', { name: /enter focus mode/i }));
     fireEvent.click(screen.getByRole('button', { name: /exit focus mode/i }));
     expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
 
-    // Switch to History tab and back -> timer MUST still be running
     fireEvent.click(screen.getByRole('button', { name: /^history$/i }));
     fireEvent.click(screen.getByRole('button', { name: /^train$/i }));
     expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
 
-    // Stop timer cleanly
     fireEvent.click(screen.getByRole('button', { name: /stop timer/i }));
 
-    // Open Quick Manual Log -> Quick Manual Log & Start Set must be disabled while pendingSet is open
     const quickLogBtn = screen.getByRole('button', { name: /quick manual log/i }) as HTMLButtonElement;
     fireEvent.click(quickLogBtn);
     expect(quickLogBtn.disabled).toBe(true);
   });
 
-  it('Voice Coach UI: Repeat Instructions, Bahasa Indonesia toggle, mode/speed persistence, and unavailable-TTS Test Voice fallback', () => {
-    window.localStorage.removeItem(STORAGE_KEY);
+  it('Voice Coach UI: Repeat Instructions, Bahasa Indonesia toggle, mode/speed persistence, and unavailable-TTS Test Voice fallback', async () => {
     render(<App />);
 
-    // Open Settings/Backup in TopHudBar, switch to Full + Bahasa Indonesia + 1.15x speed, click Test Voice
     fireEvent.click(screen.getByRole('button', { name: /open settings and backup/i }));
     fireEvent.click(screen.getByRole('button', { name: /^full$/i }));
     fireEvent.change(screen.getByLabelText(/coach language/i), { target: { value: 'id-ID' } });
     fireEvent.change(screen.getByLabelText(/speech speed/i), { target: { value: '1.15' } });
     fireEvent.click(screen.getByRole('button', { name: /test voice/i }));
 
-    // In jsdom, speechSynthesis is unavailable -> must fall back gracefully to beep/caption note
     expect(screen.getByTestId('voice-test-note').textContent).toMatch(/fell back to audio beep/i);
 
-    // Close settings and click Repeat Instructions -> Bahasa Indonesia caption appears on TrainArena
     fireEvent.click(screen.getByRole('button', { name: /close settings/i }));
     fireEvent.click(screen.getByRole('button', { name: /repeat instructions/i }));
     expect(screen.getByTestId('voice-coach-caption').textContent).toMatch(/dumbbell goblet squat/i);
-
-    // Verify Start Position photo renders by default on Train tab
     expect(screen.getByAltText(/dumbbell goblet squat start position/i)).toBeTruthy();
 
-    // Verify Voice Coach settings persisted to storage
-    const saved = loadState(window.localStorage);
-    expect(saved.state.settings.voiceCoachMode).toBe('full');
-    expect(saved.state.settings.voiceLanguage).toBe('id-ID');
-    expect(saved.state.settings.voiceRate).toBe(1.15);
+    await waitFor(() => {
+      const prefs = loadPreferences(window.localStorage);
+      expect(prefs.settings.voiceCoachMode).toBe('full');
+      expect(prefs.settings.voiceLanguage).toBe('id-ID');
+      expect(prefs.settings.voiceRate).toBe(1.15);
+    });
   });
 
   it('Milestone 2 Plan -> Train Guided Queue: adding Ghost Jump Rope + launching Warm-Up -> Main -> Cooldown flow', () => {
-    window.localStorage.removeItem(STORAGE_KEY);
     render(<App />);
 
-    // Open Plan tab and pick Monday (guaranteed training day in default Upper/Lower split)
     fireEvent.click(screen.getByRole('button', { name: /^plan$/i }));
     fireEvent.click(screen.getByRole('button', { name: /mon/i }));
 
-    // Warm-Up & Cooldown blocks should be shown on the training day
     expect(screen.getByText(/1\. warm-up before workout/i)).toBeTruthy();
     expect(screen.getByText(/3\. cooldown stretch after workout/i)).toBeTruthy();
 
-    // Add Ghost Jump Rope as a home Cardio / HIIT finisher for today
     fireEvent.click(screen.getByRole('button', { name: /\+ add cardio \/ hiit/i }));
     fireEvent.click(screen.getByRole('button', { name: /ghost jump rope/i }));
     expect(screen.getByRole('button', { name: /remove ghost jump rope/i })).toBeTruthy();
 
-    // Launch Monday's full session into Train
     fireEvent.click(screen.getByRole('button', { name: /start mon.*workout/i }));
 
-    // Starts in Guided Warm-Up stage first
     expect(screen.getByTestId('warmup-runner-card')).toBeTruthy();
     expect(screen.getByTestId('active-queue-bar').textContent).toMatch(/dynamic warm-up/i);
 
-    // Skip/finish Warm-Up -> enters Main workout queue with Exercise 1/5 (4 base + Ghost Jump Rope)
     fireEvent.click(screen.getByRole('button', { name: /skip to main workout/i }));
     expect(screen.getByTestId('active-queue-bar').textContent).toMatch(/exercise 1\/5/i);
 
-    // Switch to Cooldown stage -> Guided Cooldown Stretch card renders
     fireEvent.click(screen.getByRole('button', { name: /3\. cooldown/i }));
     expect(screen.getByTestId('cooldown-runner-card')).toBeTruthy();
   });
 
   it('Meals tab: removes Copy Gemini Photo Prompt button, always shows Submit & Log Meal, and logs pasted Gemini markdown', () => {
-    window.localStorage.removeItem(STORAGE_KEY);
     render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: /^meals$/i }));
 
-    // Copy Gemini Photo Prompt button must NOT exist
     expect(screen.queryByRole('button', { name: /copy gemini photo prompt/i })).toBeNull();
-
-    // Submit & Log Meal button must be immediately visible even before typing
     const submitBtn = screen.getByRole('button', { name: /submit & log meal/i });
     expect(submitBtn).toBeTruthy();
 
-    // Paste realistic markdown Gemini output and submit
     const textarea = screen.getByLabelText(/meal input or paste gemini macro output/i);
     fireEvent.change(textarea, {
       target: {
@@ -332,25 +496,20 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     });
     fireEvent.click(submitBtn);
 
-    // Appears in Logged Today with 600 kcal & 42g P
     expect(screen.getByText(/600 kcal · 42g P/i)).toBeTruthy();
   });
 
-  it('Plan Rest Auto-Start + Pause/Resume + Voice Cmd unsupported fallback in TrainArena', () => {
-    window.localStorage.removeItem(STORAGE_KEY);
+  it('Plan Rest Auto-Start + Pause/Resume + Voice Cmd unsupported fallback in TrainArena', async () => {
     render(<App />);
 
-    // Open Plan -> Monday (Barbell Squat has 120s rest vs default 90s)
     fireEvent.click(screen.getByRole('button', { name: /^plan$/i }));
     fireEvent.click(screen.getByRole('button', { name: /mon/i }));
     fireEvent.click(screen.getByRole('button', { name: /start mon.*workout/i }));
     fireEvent.click(screen.getByRole('button', { name: /skip to main workout/i }));
 
-    // Test Voice Cmd button gracefully handles unsupported SpeechRecognition in jsdom
     fireEvent.click(screen.getByRole('button', { name: /enable voice commands/i }));
     expect(screen.getByTestId('voice-cmd-status').textContent).toMatch(/not supported/i);
 
-    // Test Start Set -> Pause -> Resume -> Finish Set & Review
     fireEvent.click(screen.getByRole('button', { name: /^start set/i }));
     fireEvent.click(screen.getByRole('button', { name: /^pause$/i }));
     expect(screen.getByRole('button', { name: /^resume$/i })).toBeTruthy();
@@ -358,9 +517,10 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     expect(screen.getByRole('button', { name: /^pause$/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /finish set & review/i }));
 
-    // Save set -> Rest Timer must auto-start at 02:00 (120s prescribed for Barbell Squat, not 01:30 default!)
     fireEvent.click(screen.getByRole('button', { name: /save set/i }));
-    expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
+    });
     expect(screen.getByText('02:00')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /stop timer/i }));

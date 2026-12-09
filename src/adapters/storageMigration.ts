@@ -351,10 +351,15 @@ function resolveStorage(storage?: Storage): Storage | null {
   return null;
 }
 
+export async function flushMigrationLockForTest(): Promise<void> {
+  await inProcessLock;
+}
+
 export async function ensureMigratedToIndexedDB(options?: {
   storage?: Storage;
   nowIso?: string;
   simulateFailBeforeVerify?: boolean;
+  signal?: AbortSignal;
 }): Promise<MigrationOutcome> {
   const nowIso = options?.nowIso ?? new Date().toISOString();
   const storage = resolveStorage(options?.storage);
@@ -371,6 +376,16 @@ export async function ensureMigratedToIndexedDB(options?: {
   }
 
   return acquireCrossTabMigrationLock(async () => {
+    if (options?.signal?.aborted) {
+      return {
+        status: 'failed',
+        authoritativeSource: 'legacy_localstorage_fallback',
+        recoveredFromCorruptData: false,
+        corruptRawSnapshot: null,
+        error: 'Migration aborted cleanly on unmount.',
+      };
+    }
+
     const existingMeta = await getMigrationMeta();
     if (existingMeta?.status === 'verified') {
       // Authoritative IDB safeguard: never overwrite newer IDB state from stale legacy localStorage

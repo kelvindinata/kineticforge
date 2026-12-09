@@ -460,8 +460,6 @@ export async function saveFullSnapshotToDB(
     const draftStore = tx.objectStore(DATA_STORES.activeDrafts);
     if (snapshot.activeDraft) {
       draftStore.put(snapshot.activeDraft);
-    } else if (!clearExisting) {
-      draftStore.delete('current');
     }
 
     const mealLogStore = tx.objectStore(DATA_STORES.mealLogs);

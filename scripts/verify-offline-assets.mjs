@@ -10,6 +10,8 @@ const REQUIRED_FILES = [
   'public/mediapipe/wasm/vision_wasm_nosimd_internal.wasm',
   'public/icons/icon-192.svg',
   'public/icons/icon-512.svg',
+  'public/icons/icon-192.png',
+  'public/icons/icon-512.png',
 ];
 
 const missing = [];

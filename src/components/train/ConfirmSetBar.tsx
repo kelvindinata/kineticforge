@@ -51,20 +51,20 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
   return (
     <div
       data-testid="confirm-set-bar"
-      className="rounded-2xl border-2 border-amber-500/60 bg-[#111827] p-3.5 shadow-xl"
+      className="w-full min-w-0 overflow-hidden rounded-2xl border-2 border-amber-500/60 bg-[#111827] p-3 shadow-xl sm:p-3.5"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
             Confirm & Save Set
           </p>
-          <p className="text-xs text-slate-300">{exercise.name}</p>
+          <p className="truncate text-xs text-slate-300">{exercise.name}</p>
         </div>
         <button
           type="button"
           onClick={discardPendingSet}
           aria-label="Discard pending set"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-white/10 bg-[#1E293B] text-slate-400 hover:text-rose-400"
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/10 bg-[#1E293B] text-slate-400 hover:text-rose-400"
         >
           <Trash2 className="h-4 w-4" />
         </button>
@@ -114,10 +114,10 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
       )}
 
       {/* Editable Weight & Reps */}
-      <div className="mb-3 grid grid-cols-2 gap-2.5">
-        <label className="space-y-1">
-          <span className="block text-[11px] text-slate-400">
-            Weight ({exercise.loadMode === 'db_per_hand' ? 'kg / hand' : exercise.loadMode === 'bw_tiered' ? '-kg / 0 / +kg' : 'kg total'})
+      <div className="mb-3 grid grid-cols-2 gap-2">
+        <label className="min-w-0 space-y-1">
+          <span className="block truncate text-[11px] text-slate-400">
+            Weight ({exercise.loadMode === 'db_per_hand' ? 'kg/hand' : exercise.loadMode === 'bw_tiered' ? '-kg/0/+kg' : 'kg total'})
           </span>
           <input
             type="text"
@@ -125,18 +125,18 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
             aria-label="Confirm weight kg"
             value={pendingSet.enteredWeightRaw}
             onChange={(e) => updatePendingSet({ enteredWeightRaw: e.target.value, saveError: null })}
-            className="min-h-[44px] w-full rounded-xl border border-white/15 bg-[#090D16] px-3 font-mono text-sm text-slate-100 tabular-nums"
+            className="min-h-[44px] w-full min-w-0 rounded-xl border border-white/15 bg-[#090D16] px-2.5 font-mono text-sm text-slate-100 tabular-nums"
           />
         </label>
 
-        <div className="space-y-1">
-          <span className="block text-[11px] text-slate-400">Reps (editable)</span>
-          <div className="flex items-center gap-1.5">
+        <div className="min-w-0 space-y-1">
+          <span className="block truncate text-[11px] text-slate-400">Reps (editable)</span>
+          <div className="flex min-w-0 items-center gap-1">
             <button
               type="button"
               aria-label="Decrease pending reps"
               onClick={() => updatePendingSet({ reps: Math.max(1, pendingSet.reps - 1) })}
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-[#1E293B] text-slate-100"
+              className="flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#1E293B] text-slate-100 sm:w-11"
             >
               <Minus className="h-4 w-4" />
             </button>
@@ -147,13 +147,13 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
               value={repsDraft}
               onChange={(e) => setRepsDraft(e.target.value.replace(/[^\d]/g, ''))}
               onBlur={() => commitRepsDraft(repsDraft)}
-              className="min-h-[44px] w-full rounded-xl border border-white/15 bg-[#090D16] text-center font-mono text-base font-bold text-slate-100 tabular-nums"
+              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/15 bg-[#090D16] text-center font-mono text-base font-bold text-slate-100 tabular-nums"
             />
             <button
               type="button"
               aria-label="Increase pending reps"
               onClick={() => updatePendingSet({ reps: pendingSet.reps + 1 })}
-              className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-[#1E293B] text-slate-100"
+              className="flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#1E293B] text-slate-100 sm:w-11"
             >
               <Plus className="h-4 w-4" />
             </button>
@@ -170,8 +170,8 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
         </div>
       )}
 
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-mono text-[11px] text-slate-400 tabular-nums">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="min-w-0 truncate font-mono text-[11px] text-slate-400 tabular-nums">
           {(() => {
             const p = parseDecimalWeight(pendingSet.enteredWeightRaw, exercise.loadMode);
             return p.ok ? `${formatWeightKg(p.valueKg, exercise.loadMode)} × ${pendingSet.reps}` : 'Check weight';
@@ -181,7 +181,7 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
           type="button"
           onClick={handleSave}
           disabled={isSavingSet}
-          className="flex min-h-[44px] items-center gap-2 rounded-xl bg-emerald-500 px-5 text-sm font-bold text-[#090D16] hover:bg-emerald-400 disabled:opacity-50"
+          className="flex min-h-[44px] shrink-0 items-center gap-2 rounded-xl bg-emerald-500 px-5 text-sm font-bold text-[#090D16] hover:bg-emerald-400 disabled:opacity-50"
         >
           <Check className="h-4 w-4" />
           {pendingSet.saveError ? 'Retry Save Set' : 'Save Set'}

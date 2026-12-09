@@ -335,4 +335,34 @@ describe('Milestone 1 Save Flow & Update Guard Integration', () => {
     // Appears in Logged Today with 600 kcal & 42g P
     expect(screen.getByText(/600 kcal · 42g P/i)).toBeTruthy();
   });
+
+  it('Plan Rest Auto-Start + Pause/Resume + Voice Cmd unsupported fallback in TrainArena', () => {
+    window.localStorage.removeItem(STORAGE_KEY);
+    render(<App />);
+
+    // Open Plan -> Monday (Barbell Squat has 120s rest vs default 90s)
+    fireEvent.click(screen.getByRole('button', { name: /^plan$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /mon/i }));
+    fireEvent.click(screen.getByRole('button', { name: /start mon.*workout/i }));
+    fireEvent.click(screen.getByRole('button', { name: /skip to main workout/i }));
+
+    // Test Voice Cmd button gracefully handles unsupported SpeechRecognition in jsdom
+    fireEvent.click(screen.getByRole('button', { name: /enable voice commands/i }));
+    expect(screen.getByTestId('voice-cmd-status').textContent).toMatch(/not supported/i);
+
+    // Test Start Set -> Pause -> Resume -> Finish Set & Review
+    fireEvent.click(screen.getByRole('button', { name: /^start set/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^pause$/i }));
+    expect(screen.getByRole('button', { name: /^resume$/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^resume$/i }));
+    expect(screen.getByRole('button', { name: /^pause$/i })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /finish set & review/i }));
+
+    // Save set -> Rest Timer must auto-start at 02:00 (120s prescribed for Barbell Squat, not 01:30 default!)
+    fireEvent.click(screen.getByRole('button', { name: /save set/i }));
+    expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
+    expect(screen.getByText('02:00')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /stop timer/i }));
+  });
 });

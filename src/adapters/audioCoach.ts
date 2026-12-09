@@ -233,6 +233,8 @@ export function buildVoiceScripts(language: VoiceLanguage, tone: VoiceTone = 'up
     return {
       countdownNumber: (sec: number) => countWords[sec] ?? String(sec),
       startSet: () => (upbeat ? 'Ayo gas! Mulai set sekarang!' : 'Mulai set!'),
+      paused: () => 'Jeda.',
+      resumed: () => (upbeat ? 'Lanjut! Ayo semangat!' : 'Lanjutkan set!'),
       repCount: (n: number) =>
         upbeat && n > 0 && n % 5 === 0
           ? `Repetisi ${n}! Mantap, terus dorong!`
@@ -287,6 +289,8 @@ export function buildVoiceScripts(language: VoiceLanguage, tone: VoiceTone = 'up
   return {
     countdownNumber: (sec: number) => String(sec),
     startSet: () => (upbeat ? "Let's go! Strong drive!" : 'Start set!'),
+    paused: () => 'Paused.',
+    resumed: () => (upbeat ? 'Resumed! Keep pushing!' : 'Resume set!'),
     repCount: (n: number) =>
       upbeat && n > 0 && n % 5 === 0 ? `Rep ${n}! Awesome pace, keep pushing!` : `Rep ${n}`,
     repDepthCue: () =>
@@ -406,6 +410,10 @@ export class VoiceCoachController {
 
   resetSetCounters(): void {
     this.repeatsPerSetByKey.clear();
+  }
+
+  isSpeaking(): boolean {
+    return this.activeSpeech !== null;
   }
 
   cancelAll(): void {

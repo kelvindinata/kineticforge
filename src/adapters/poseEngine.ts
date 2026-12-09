@@ -588,6 +588,26 @@ export class PoseEngineController {
     }
   }
 
+  pauseRecording(): void {
+    if (this.recorder && this.recorder.state === 'recording') {
+      try {
+        this.recorder.pause();
+      } catch {
+        // ignore browsers without MediaRecorder pause
+      }
+    }
+  }
+
+  resumeRecording(): void {
+    if (this.recorder && this.recorder.state === 'paused') {
+      try {
+        this.recorder.resume();
+      } catch {
+        // ignore browsers without MediaRecorder resume
+      }
+    }
+  }
+
   stopRecording(): Promise<RecordingResult | null> {
     const rec = this.recorder;
     if (!rec || rec.state === 'inactive') {

@@ -9,7 +9,10 @@ import {
   Flame,
   Image as ImageIcon,
   Maximize2,
+  Mic,
+  MicOff,
   Minimize2,
+  Pause,
   Play,
   RefreshCw,
   Sparkles,
@@ -32,6 +35,11 @@ import {
   type PoseEngineStatus,
 } from '../../adapters/poseEngine';
 import { saveVaultClip, type SaveVaultClipInput } from '../../adapters/vaultDB';
+import {
+  isVoiceCommandSupported,
+  VoiceCommandController,
+  type VoiceCommandAction,
+} from '../../adapters/voiceCommands';
 import {
   acquireWakeLock,
   bindWakeLockVisibility,
@@ -65,6 +73,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     updateGuard,
     pendingSet,
     openPendingSet,
+    confirmSavePendingSet,
     setGuardFlag,
     saveQuickWeight,
     deleteQuickWeight,
@@ -113,7 +122,14 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   // Unified set lifecycle state
   const [walkBackTimer, setWalkBackTimer] = useState<WallClockTimer | null>(null);
   const [isSetRunning, setIsSetRunning] = useState(false);
+  const [isSetPaused, setIsSetPaused] = useState(false);
   const [isRecordingClip, setIsRecordingClip] = useState(false);
+  const [voiceCmdEnabled, setVoiceCmdEnabled] = useState(false);
+  const [voiceCmdStatus, setVoiceCmdStatus] = useState<{
+    listening: boolean;
+    error: string | null;
+    lastHeard?: string;
+  }>({ listening: false, error: null });
   const [liveHud, setLiveHud] = useState({
     repCount: 0,
     kneeAngleDeg: null as number | null,
@@ -144,11 +160,32 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   const engineRef = useRef<PoseEngineController | null>(null);
   const trackerRef = useRef<MovementTrackerState>(createMovementTrackerState('squat'));
   const isSetRunningRef = useRef(false);
+  const isSetPausedRef = useRef(false);
   const exerciseRef = useRef(exercise);
+  const speechGraceUntilRef = useRef(0);
+  const voiceCtrlRef = useRef<VoiceCommandController | null>(null);
+  const voiceHandlerRef = useRef<(action: VoiceCommandAction) => void>(() => {});
+  const voiceCtxRef = useRef({
+    isSetRunning: false,
+    isSetPaused: false,
+    hasPendingSet: false,
+  });
 
   useEffect(() => {
     isSetRunningRef.current = isSetRunning;
   }, [isSetRunning]);
+
+  useEffect(() => {
+    isSetPausedRef.current = isSetPaused;
+  }, [isSetPaused]);
+
+  useEffect(() => {
+    voiceCtxRef.current = {
+      isSetRunning,
+      isSetPaused,
+      hasPendingSet: pendingSet !== null,
+    };
+  }, [isSetRunning, isSetPaused, pendingSet]);
 
   useEffect(() => {
     voiceConfigRef.current = voiceConfig;
@@ -264,7 +301,19 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
           setLiveHud((prev) => ({
             ...prev,
             trackingOk: landmarks !== null,
-            statusMessage: landmarks ? 'Live skeleton active' : 'Step into frame',
+            statusMessage:
+              isSetRunningRef.current && isSetPausedRef.current
+                ? 'Paused — tap Resume or say Resume'
+                : landmarks
+                  ? 'Live skeleton active'
+                  : 'Step into frame',
+          }));
+          return;
+        }
+        if (isSetRunningRef.current && isSetPausedRef.current) {
+          setLiveHud((prev) => ({
+            ...prev,
+            statusMessage: 'Paused — tap Resume or say Resume',
           }));
           return;
         }
@@ -435,6 +484,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   const beginLiveSet = useCallback(() => {
     trackerRef.current = createMovementTrackerState(exerciseRef.current.formTrackKind ?? 'squat');
     voiceCoach.resetSetCounters();
+    setIsSetPaused(false);
     setLiveHud((prev) => ({ ...prev, repCount: 0 }));
     setIsSetRunning(true);
     playAudioCue('work_start');
@@ -521,18 +571,24 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     setCameraActive(true);
   };
 
-  const handleStartSet = () => {
+  const handleStartSet = (viaVoice = false) => {
     if (isSetRunning || walkBackTimer?.status === 'running' || pendingSet !== null) return;
     voiceCoach.cancelAll();
-    if (state.settings.walkBackSeconds > 0 && cameraActive) {
+    const walkSec =
+      viaVoice && cameraActive
+        ? state.settings.walkBackSeconds > 0
+          ? Math.min(3, state.settings.walkBackSeconds)
+          : 3
+        : state.settings.walkBackSeconds;
+    if (walkSec > 0 && cameraActive) {
       // Warm up Web Audio inside user gesture so mobile autoplay permits countdown & start tones
       playAudioCue('tick');
-      const next = createCountdownTimer('walkback', state.settings.walkBackSeconds, Date.now());
+      const next = createCountdownTimer('walkback', walkSec, Date.now());
       walkBackRef.current = next;
       setWalkBackTimer(next);
       const cfg = voiceConfigRef.current;
       const scripts = buildVoiceScripts(cfg.language);
-      if (cfg.mode === 'full' && state.settings.walkBackSeconds >= 5) {
+      if (cfg.mode === 'full' && walkSec >= 5) {
         voiceCoach.announce(
           {
             key: `walkback_prep:${exercise.id}`,
@@ -543,13 +599,13 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
           },
           cfg,
         );
-      } else if (state.settings.walkBackSeconds <= 3) {
+      } else if (walkSec <= 3) {
         voiceCoach.announce(
           {
-            key: `walkback:${state.settings.walkBackSeconds}`,
+            key: `walkback:${walkSec}`,
             category: 'countdown',
             priority: 'critical',
-            text: scripts.countdownNumber(state.settings.walkBackSeconds),
+            text: scripts.countdownNumber(walkSec),
             maxAgeMs: 850,
           },
           cfg,
@@ -558,6 +614,56 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     } else {
       beginLiveSet();
     }
+  };
+
+  const handlePauseSet = () => {
+    if (!isSetRunning || isSetPaused) return;
+    setIsSetPaused(true);
+    engineRef.current?.pauseRecording();
+    playAudioCue('tick');
+    const cfg = voiceConfigRef.current;
+    const scripts = buildVoiceScripts(cfg.language, cfg.tone);
+    voiceCoach.announce(
+      {
+        key: `pause_set:${Date.now()}`,
+        category: 'rest',
+        priority: 'high',
+        text: scripts.paused(),
+        maxAgeMs: 1500,
+      },
+      cfg,
+    );
+  };
+
+  const handleResumeSet = () => {
+    if (!isSetRunning || !isSetPaused) return;
+    setIsSetPaused(false);
+    engineRef.current?.resumeRecording();
+    playAudioCue('work_start');
+    const cfg = voiceConfigRef.current;
+    const scripts = buildVoiceScripts(cfg.language, cfg.tone);
+    voiceCoach.announce(
+      {
+        key: `resume_set:${Date.now()}`,
+        category: 'countdown',
+        priority: 'high',
+        text: scripts.resumed(),
+        maxAgeMs: 1500,
+      },
+      cfg,
+    );
+  };
+
+  const triggerRestAfterSave = (savedExerciseId: string, isNewPR?: boolean) => {
+    if (isNewPR) playAudioCue('pr');
+    const restSec =
+      activeQueueItem && activeQueueItem.exercise.id === savedExerciseId
+        ? activeQueueItem.restSeconds
+        : state.settings.defaultRestSeconds;
+    setRestTrigger({
+      id: Date.now(),
+      seconds: restSec,
+    });
   };
 
   const handleRepeatInstructions = () => {
@@ -578,6 +684,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
 
   const handleFinishSet = async () => {
     setIsSetRunning(false);
+    setIsSetPaused(false);
     setGuardFlag({ isFinalizingRecording: true });
 
     let formAssessment = undefined;
@@ -649,6 +756,82 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
     });
   };
 
+  const handleVoiceSavePendingSet = () => {
+    if (!pendingSet) return;
+    const pendingEx = allExercises.find((e) => e.id === pendingSet.exerciseId) ?? exercise;
+    const parsed = parseDecimalWeight(pendingSet.enteredWeightRaw, pendingEx.loadMode);
+    if (!parsed.ok) {
+      setBanner({ kind: 'warning', text: `Voice save skipped: ${parsed.error}` });
+      return;
+    }
+    const res = confirmSavePendingSet(parsed.valueKg, pendingSet.reps);
+    if (res.ok && !res.duplicateIgnored) {
+      triggerRestAfterSave(pendingSet.exerciseId, res.isNewPR);
+    }
+  };
+
+  voiceHandlerRef.current = (action: VoiceCommandAction) => {
+    if (action === 'start') {
+      handleStartSet(true);
+    } else if (action === 'pause') {
+      handlePauseSet();
+    } else if (action === 'resume') {
+      handleResumeSet();
+    } else if (action === 'stop') {
+      void handleFinishSet();
+    } else if (action === 'save') {
+      handleVoiceSavePendingSet();
+    }
+  };
+
+  useEffect(() => {
+    const ctrl = new VoiceCommandController({
+      getContext: () => voiceCtxRef.current,
+      shouldIgnore: () => {
+        if (voiceCoach.isSpeaking()) {
+          speechGraceUntilRef.current = Date.now() + 700;
+          return true;
+        }
+        return Date.now() < speechGraceUntilRef.current;
+      },
+      onCommand: (action) => voiceHandlerRef.current(action),
+      onStatusChange: (status) => {
+        setVoiceCmdStatus(status);
+        if (!status.listening && status.error) {
+          setVoiceCmdEnabled(false);
+        }
+      },
+    });
+    voiceCtrlRef.current = ctrl;
+    return () => {
+      ctrl.stop();
+      voiceCtrlRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    voiceCtrlRef.current?.setLanguage(state.settings.voiceLanguage);
+  }, [state.settings.voiceLanguage]);
+
+  const handleToggleVoiceCommands = () => {
+    const ctrl = voiceCtrlRef.current;
+    if (!ctrl) return;
+    if (voiceCmdEnabled) {
+      ctrl.stop();
+      setVoiceCmdEnabled(false);
+      return;
+    }
+    if (!isVoiceCommandSupported()) {
+      setVoiceCmdStatus({
+        listening: false,
+        error: 'Hands-free voice commands are not supported in this browser.',
+      });
+      return;
+    }
+    const res = ctrl.start(state.settings.voiceLanguage);
+    setVoiceCmdEnabled(res.ok);
+  };
+
   const handleQuickManualLog = () => {
     openPendingSet({
       clientToken: `tok_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
@@ -674,7 +857,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   const walkBackSec = walkBackTimer?.status === 'running' ? Math.ceil(walkBackTimer.remainingMs / 1000) : null;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-3 px-3 pb-24 pt-3">
+    <div className="mx-auto w-full max-w-5xl space-y-3 overflow-x-clip px-3 pb-24 pt-3">
       {lastBanner && (
         <div
           role="status"
@@ -916,29 +1099,23 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
       {pendingSet && (
         <ConfirmSetBar
           exercise={allExercises.find((e) => e.id === pendingSet.exerciseId) ?? exercise}
-          onSaved={({ isNewPR }) => {
-            if (isNewPR) playAudioCue('pr');
-            setRestTrigger({
-              id: Date.now(),
-              seconds: state.settings.defaultRestSeconds,
-            });
-          }}
+          onSaved={({ isNewPR }) => triggerRestAfterSave(pendingSet.exerciseId, isNewPR)}
         />
       )}
 
       {/* Main Responsive Arena (50/50 Portrait/Landscape Split OR 1-Tap Focus Mode) */}
       <div className={focusMode ? 'arena-focus' : 'arena-split'}>
         {/* TOP / LEFT PANEL: Guide, Load Logger & Timers */}
-        <section className="space-y-3">
+        <section className="min-w-0 space-y-3">
           <div className="rounded-2xl border border-white/10 bg-[#111827] p-3">
             {/* Exercise Selector + Focus Toggle */}
-            <div className="mb-2.5 flex items-center justify-between gap-2">
+            <div className="mb-2.5 flex min-w-0 items-center justify-between gap-2">
               <select
                 aria-label="Select exercise"
                 value={exercise.id}
                 onChange={(e) => setSelectedExerciseId(e.target.value)}
                 disabled={isSetRunning || pendingSet !== null}
-                className="min-h-[44px] flex-1 rounded-xl border border-white/15 bg-[#090D16] px-3 text-sm font-semibold text-slate-100 disabled:opacity-50"
+                className="min-h-[44px] min-w-0 flex-1 truncate rounded-xl border border-white/15 bg-[#090D16] px-3 text-sm font-semibold text-slate-100 disabled:opacity-50"
               >
                 {allExercises.map((ex) => (
                   <option key={ex.id} value={ex.id}>
@@ -951,7 +1128,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                 type="button"
                 onClick={() => setFocusMode((v) => !v)}
                 aria-label={focusMode ? 'Exit Focus Mode' : 'Enter Focus Mode'}
-                className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-white/15 bg-[#1E293B] px-3 text-xs font-semibold text-slate-100"
+                className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-white/15 bg-[#1E293B] px-3 text-xs font-semibold text-slate-100"
               >
                 {focusMode ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
                 <span>{focusMode ? 'Split' : 'Focus'}</span>
@@ -980,7 +1157,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                     )}
                   </div>
 
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex flex-wrap items-center gap-1.5">
                     <div className="flex rounded-lg border border-white/10 bg-[#090D16] p-0.5 text-[11px]">
                       <button
                         type="button"
@@ -1041,8 +1218,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
 
             {/* 2-Decimal Weight Input & Saved Quick-Pick Chips */}
             <div className="space-y-2 rounded-xl border border-white/10 bg-[#090D16] p-2.5">
-              <div className="flex items-end gap-2">
-                <label className="flex-1 space-y-1">
+              <div className="flex min-w-0 items-end gap-2">
+                <label className="min-w-0 flex-1 space-y-1">
                   <span className="block text-[11px] text-slate-400">
                     Weight ({exercise.loadMode === 'db_per_hand' ? 'kg / hand' : exercise.loadMode === 'bw_tiered' ? '-kg assisted / 0 BW / +kg' : 'kg total'})
                   </span>
@@ -1162,10 +1339,10 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
         </section>
 
         {/* BOTTOM / RIGHT PANEL: Live Camera, Worker MediaPipe Pose & Composited Vault Rec */}
-        <section className="flex flex-col rounded-2xl border border-white/10 bg-[#111827] p-3">
+        <section className="flex min-w-0 flex-col rounded-2xl border border-white/10 bg-[#111827] p-3">
           {/* Camera Controls Header */}
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 disabled={isSetRunning || isRecordingClip || walkBackSec !== null}
@@ -1192,6 +1369,20 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                   {facingMode === 'user' ? 'Front' : 'Rear'}
                 </button>
               )}
+
+              <button
+                type="button"
+                onClick={handleToggleVoiceCommands}
+                aria-label={voiceCmdEnabled ? 'Disable Voice Commands' : 'Enable Voice Commands'}
+                className={`flex min-h-[44px] items-center gap-1.5 rounded-xl border px-2.5 text-xs font-semibold ${
+                  voiceCmdEnabled
+                    ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                    : 'border-white/15 bg-[#1E293B] text-slate-200'
+                }`}
+              >
+                {voiceCmdEnabled ? <Mic className="h-3.5 w-3.5 text-emerald-400" /> : <MicOff className="h-3.5 w-3.5 text-slate-400" />}
+                <span>{voiceCmdEnabled ? 'Voice On' : 'Voice Cmd'}</span>
+              </button>
             </div>
 
             <div className="flex rounded-lg border border-white/10 bg-[#090D16] p-0.5 text-[11px]">
@@ -1295,35 +1486,80 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             </span>
           </div>
 
-          {/* Unified Start Set / Finish Set CTA */}
-          <div className="mt-2.5 flex gap-2">
+          {(voiceCmdEnabled || voiceCmdStatus.error) && (
+            <div
+              data-testid="voice-cmd-status"
+              className={`mt-2 rounded-xl border px-2.5 py-1.5 text-[11px] ${
+                voiceCmdStatus.error
+                  ? 'border-amber-500/35 bg-amber-500/10 text-amber-200'
+                  : 'border-emerald-500/35 bg-emerald-500/10 text-emerald-200'
+              }`}
+            >
+              {voiceCmdStatus.error ? (
+                <span>{voiceCmdStatus.error}</span>
+              ) : (
+                <span>
+                  Listening ({state.settings.voiceLanguage === 'id-ID' ? 'ID' : 'EN'}): say{' '}
+                  <strong>
+                    {pendingSet
+                      ? '"Save"'
+                      : !isSetRunning
+                        ? '"Start"'
+                        : isSetPaused
+                          ? '"Resume" or "Stop"'
+                          : '"Pause" or "Stop"'}
+                  </strong>
+                  {voiceCmdStatus.lastHeard ? ` · Last: ${voiceCmdStatus.lastHeard}` : ''}
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* Unified Start Set / Pause / Finish Set CTA */}
+          <div className="mt-2.5 flex flex-wrap gap-2">
             {!isSetRunning && walkBackSec === null ? (
               <button
                 type="button"
                 disabled={pendingSet !== null}
-                onClick={handleStartSet}
+                onClick={() => handleStartSet(false)}
                 className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-bold text-[#090D16] hover:bg-emerald-400 disabled:opacity-40"
               >
                 <Play className="h-4 w-4" />
                 Start Set {cameraMode === 'vault_rec' && cameraActive ? '(+ Vault Rec)' : ''}
               </button>
             ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  if (walkBackSec !== null) {
-                    voiceCoach.cancelAll();
-                    walkBackRef.current = null;
-                    setWalkBackTimer(null);
-                  } else {
-                    void handleFinishSet();
-                  }
-                }}
-                className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 text-sm font-bold text-white hover:bg-rose-400"
-              >
-                <Square className="h-4 w-4" />
-                {walkBackSec !== null ? 'Cancel Countdown' : 'Finish Set & Review'}
-              </button>
+              <>
+                {isSetRunning && (
+                  <button
+                    type="button"
+                    onClick={isSetPaused ? handleResumeSet : handlePauseSet}
+                    className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl px-4 text-sm font-bold ${
+                      isSetPaused
+                        ? 'bg-amber-500 text-[#090D16] hover:bg-amber-400'
+                        : 'border border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                    }`}
+                  >
+                    {isSetPaused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                    {isSetPaused ? 'Resume' : 'Pause'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (walkBackSec !== null) {
+                      voiceCoach.cancelAll();
+                      walkBackRef.current = null;
+                      setWalkBackTimer(null);
+                    } else {
+                      void handleFinishSet();
+                    }
+                  }}
+                  className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 text-sm font-bold text-white hover:bg-rose-400"
+                >
+                  <Square className="h-4 w-4" />
+                  {walkBackSec !== null ? 'Cancel Countdown' : 'Finish Set & Review'}
+                </button>
+              </>
             )}
           </div>
         </section>

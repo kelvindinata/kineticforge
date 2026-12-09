@@ -45,7 +45,7 @@ function KineticForgeShell() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#090D16] text-slate-100">
+    <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-[#090D16] text-slate-100">
       <TopHudBar
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenVault={() => setVaultOpen(true)}
@@ -90,7 +90,7 @@ function KineticForgeShell() {
       )}
 
       {/* Keep TrainArena mounted across all tab switches so active timers, camera & Vault recordings never die */}
-      <main className="flex-1">
+      <main className="w-full min-w-0 flex-1">
         <div className={activeTab === 'train' ? '' : 'hidden'}>
           <TrainArena />
         </div>

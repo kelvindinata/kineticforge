@@ -10,6 +10,7 @@ import {
 } from 'react';
 import { voiceCoach } from '../adapters/audioCoach';
 import {
+  commitWorkoutLog,
   deleteMealLogWithTombstone,
   deleteMealPresetWithTombstone,
   deleteWorkoutLogWithTombstone,
@@ -93,6 +94,7 @@ import {
 } from '../types/telemetry';
 
 export interface DataDBAdapter {
+  commitWorkoutLog: typeof commitWorkoutLog;
   loadAllUserData: typeof loadAllUserData;
   saveFullSnapshotToDB: typeof saveFullSnapshotToDB;
   putWorkoutLog: typeof putWorkoutLog;
@@ -112,6 +114,7 @@ export interface DataDBAdapter {
 }
 
 const DEFAULT_DB_ADAPTER: DataDBAdapter = {
+  commitWorkoutLog,
   loadAllUserData,
   saveFullSnapshotToDB,
   putWorkoutLog,
@@ -717,7 +720,7 @@ export function AppStoreProvider({
           targetDurationSec: pendingSet.targetDurationSec,
         };
 
-        const committed = commitSetLog(currentState.workoutLogs, candidate);
+        let committed = commitSetLog(currentState.workoutLogs, candidate);
         if (committed.duplicateIgnored) {
           committedTokensRef.current.add(pendingSet.clientToken);
           setPendingSet(null);
@@ -730,7 +733,7 @@ export function AppStoreProvider({
         };
         const nextSetsSinceBackup = currentState.setsSinceBackup + 1;
 
-        const nextState: AppState = {
+        let nextState: AppState = {
           ...currentState,
           workoutLogs: committed.nextLogs,
           lastUsedWeightsKg: nextLastUsed,
@@ -741,28 +744,37 @@ export function AppStoreProvider({
 
         // Durable persistence BEFORE UI confirmation (Safeguard #5)
         if (storageModeRef.current === 'indexeddb') {
-          const putRes = await db.putWorkoutLog(candidate);
-          if (!putRes.ok) {
-            const errMsg = `Could not save workout locally (${putRes.error}). Your set is still open — free storage or retry.`;
+          const result = await db.commitWorkoutLog(candidate, {
+            savedWeights: {
+              savedWeightsKg: currentState.savedWeightsKg,
+              lastUsedWeightsKg: currentState.lastUsedWeightsKg,
+            },
+            backupStatus: {
+              lastBackupAtIso: currentState.lastBackupAtIso,
+              setsSinceBackup: currentState.setsSinceBackup,
+            },
+          });
+          if (!result.ok) {
+            const errMsg = `Could not save workout locally (${result.error}). Your set is still open — free storage or retry.`;
             setPendingSet((prev) => (prev ? { ...prev, saveError: errMsg } : prev));
             setBanner({ kind: 'error', text: errMsg });
             return { ok: false, error: errMsg };
           }
-          const docsRes = await db.saveDocuments({
-            savedWeights: {
-              savedWeightsKg: nextState.savedWeightsKg,
-              lastUsedWeightsKg: nextLastUsed,
-            },
-            backupStatus: {
-              lastBackupAtIso: nextState.lastBackupAtIso,
-              setsSinceBackup: nextSetsSinceBackup,
-            },
-          });
-          if (!docsRes.ok) {
-            const errMsg = `Could not save workout locally (${docsRes.error}). Your set is still open — free storage or retry.`;
-            setPendingSet((prev) => (prev ? { ...prev, saveError: errMsg } : prev));
-            setBanner({ kind: 'error', text: errMsg });
-            return { ok: false, error: errMsg };
+          // Reconcile with the canonical row returned by the atomic transaction.
+          const latest = stateRef.current;
+          committed = commitSetLog(latest.workoutLogs, result.record);
+          nextState = {
+            ...latest,
+            workoutLogs: committed.nextLogs,
+            ...result.savedWeights,
+            ...result.backupStatus,
+          };
+          if (result.duplicateIgnored) {
+            stateRef.current = nextState;
+            setState(nextState);
+            committedTokensRef.current.add(pendingSet.clientToken);
+            setPendingSet(null);
+            return { ok: true, duplicateIgnored: true };
           }
         } else {
           const legacySave = saveState(nextState, storageOverride);

@@ -9,6 +9,11 @@ import {
   shouldShowBackupReminder,
 } from './storageAdapter';
 import { SCHEMA_VERSION, type AppState } from '../types/domain';
+import {
+  createSyncMetadata,
+  bumpSyncMetadata,
+  rebindOwnerId,
+} from '../types/telemetry';
 
 function createMemoryStorage(initial: Record<string, string> = {}): Storage {
   const map = new Map<string, string>(Object.entries(initial));
@@ -244,5 +249,40 @@ describe('storageAdapter', () => {
       expect(res.state.settings.voiceRate).toBe(1.0);
       expect(res.state.settings.voiceRepCountingEnabled).toBe(true);
     }
+  });
+
+  it('provides Schema v3 sync metadata and safe ownerId rebinding helpers', () => {
+    expect(SCHEMA_VERSION).toBe(3);
+
+    const created = createSyncMetadata('rec_1', '2026-12-09T00:00:00.000Z');
+    expect(created).toEqual({
+      id: 'rec_1',
+      ownerId: 'local',
+      createdAtIso: '2026-12-09T00:00:00.000Z',
+      updatedAtIso: '2026-12-09T00:00:00.000Z',
+      revision: 1,
+      deletedAtIso: null,
+      schemaVersion: 3,
+    });
+
+    const bumped = bumpSyncMetadata(created, 'rec_1', '2026-12-09T00:05:00.000Z');
+    expect(bumped.revision).toBe(2);
+    expect(bumped.updatedAtIso).toBe('2026-12-09T00:05:00.000Z');
+    expect(bumped.createdAtIso).toBe('2026-12-09T00:00:00.000Z');
+
+    const rebound = rebindOwnerId(bumped, 'uid_user_1', '2026-12-09T00:10:00.000Z');
+    expect(rebound.ok).toBe(true);
+    if (rebound.ok) {
+      expect(rebound.record.ownerId).toBe('uid_user_1');
+      expect(rebound.record.revision).toBe(3);
+      expect(rebound.record.updatedAtIso).toBe('2026-12-09T00:10:00.000Z');
+    }
+
+    const rejected = rebindOwnerId(
+      { id: 'rec_2', ownerId: 'uid_other', revision: 1, updatedAtIso: '2026-12-09T00:00:00.000Z' },
+      'uid_user_1',
+      '2026-12-09T00:10:00.000Z',
+    );
+    expect(rejected.ok).toBe(false);
   });
 });

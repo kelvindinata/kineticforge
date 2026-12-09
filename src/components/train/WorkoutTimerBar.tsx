@@ -18,6 +18,7 @@ interface WorkoutTimerBarProps {
   voiceConfig: VoiceCoachConfig;
   externalRestTrigger?: { id: number; seconds: number } | null;
   externalIntervalPreset?: { id: number; workSec: number; restSec: number; rounds: number } | null;
+  skipRest?: number;
   compactHidden?: boolean;
   onRunningChange: (running: boolean) => void;
 }
@@ -32,6 +33,7 @@ export function WorkoutTimerBar({
   voiceConfig,
   externalRestTrigger,
   externalIntervalPreset,
+  skipRest,
   compactHidden = false,
   onRunningChange,
 }: WorkoutTimerBarProps) {
@@ -86,6 +88,9 @@ export function WorkoutTimerBar({
     }
   }, [externalRestTrigger]);
 
+  useEffect(()=>{
+    if(skipRest && timerRef.current?.mode==='rest') setTimerSynced(null);
+  },[skipRest]);
   const isRunning = timer?.status === 'running';
   useEffect(() => {
     onRunningChange(isRunning);

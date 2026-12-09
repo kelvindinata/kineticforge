@@ -1,3 +1,4 @@
+import { Library, Equipment } from '../Library';
 import { useMemo, useState } from 'react';
 import {
   Ban,
@@ -60,14 +61,16 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
     state.plan.maxHomeWeightKg ? String(state.plan.maxHomeWeightKg) : '',
   );
 
+  const [stretching,setStretching]=useState(false);
+  const rotation=state.settings.cooldownRotation??0;
   const weekDates = useMemo(() => getCurrentWeekDates(), []);
   const weekPlans = useMemo(
-    () => weekDates.map((dk) => resolveDayPlan(state.plan, dk, state.workoutLogs)),
-    [weekDates, state.plan, state.workoutLogs],
+    () => weekDates.map((dk) => resolveDayPlan(state.plan, dk, state.workoutLogs,rotation,stretching)),
+    [weekDates, state.plan, state.workoutLogs,rotation,stretching],
   );
   const selectedDay: ResolvedWorkoutDay =
     weekPlans.find((d) => d.dateKey === selectedDateKey) ?? weekPlans[0];
-  const catalog = useMemo(() => getAllAvailableExercises(state.plan), [state.plan]);
+  const catalog = useMemo(() => getAllAvailableExercises(state.plan).filter(ex=>!ex.library), [state.plan]);
 
   const handleStartDay = (day: ResolvedWorkoutDay) => {
     if (day.exercises.length === 0) return;
@@ -87,7 +90,7 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
   };
 
   const addExerciseForDate = (dateKey: string, exerciseId: string, wasRestDay: boolean) => {
-    const ex = catalog.find((e) => e.id === exerciseId);
+    const ex = getAllAvailableExercises(state.plan).find((e) => e.id === exerciseId);
     updatePlan((prev) => {
       const existing = prev.dateOverrides[dateKey];
       const nextAdded = [...(existing?.addedExerciseIds ?? []), exerciseId];
@@ -100,7 +103,7 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
             isRestDay: wasRestDay ? false : existing?.isRestDay,
             focusLabel:
               wasRestDay && !existing?.focusLabel
-                ? 'Home Cardio & HIIT (Today Only)'
+                ? ex?.library ? ex.name : 'Home Cardio & HIIT (Today Only)'
                 : existing?.focusLabel,
             addedExerciseIds: nextAdded,
           },
@@ -141,7 +144,7 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
       const has = prev.ownedToolIds.includes(toolId);
       return {
         ...prev,
-        ownedToolIds: has
+        inventoryConfigured: true, ownedToolIds: has
           ? prev.ownedToolIds.filter((id) => id !== toolId)
           : [...prev.ownedToolIds, toolId],
       };
@@ -155,7 +158,7 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
     updatePlan((prev) => ({
       ...prev,
       customTools: [...prev.customTools, { id, name: trimmed, category: newToolCat }],
-      ownedToolIds: [...prev.ownedToolIds, id],
+      inventoryConfigured: true, ownedToolIds: [...prev.ownedToolIds, id],
     }));
     setNewToolName('');
     setBanner({ kind: 'success', text: `Added "${trimmed}" to My Gym Tools.` });
@@ -375,6 +378,8 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
               </div>
             </div>
 
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={stretching} onChange={e=>setStretching(e.target.checked)}/>Extended stretching cooldown</label>
+            <Library action={'Add to '+selectedDay.dayName} choose={id=>addExerciseForDate(selectedDay.dateKey,id,selectedDay.isRestDay)} />
             {selectedDay.exercises.length === 0 ? (
               <div className="space-y-3 rounded-xl border border-dashed border-white/10 bg-[#090D16] p-5 text-center text-xs text-slate-400">
                 <p>Rest &amp; mobility day. Tap &ldquo;Restore Workout Today&rdquo; or add a quick home cardio session below.</p>
@@ -598,6 +603,7 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
         </div>
       )}
 
+      {section==='tools' && <Equipment />}
       {/* SECTION 2: My Gym Tools & Custom Exercises */}
       {section === 'tools' && (
         <div className="space-y-3">
@@ -614,7 +620,7 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
                   onClick={() =>
                     updatePlan((p) => ({
                       ...p,
-                      ownedToolIds: [...preset.toolIds, ...p.customTools.map((t) => t.id)],
+                      inventoryConfigured: true, ownedToolIds: [...preset.toolIds, ...p.customTools.map((t) => t.id)],
                     }))
                   }
                   className="min-h-[54px] rounded-xl border border-white/15 bg-[#090D16] p-2.5 text-left hover:border-amber-400/50"

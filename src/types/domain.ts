@@ -127,6 +127,8 @@ export interface DayPlanOverride {
 }
 
 export interface PlanState {
+  inventoryConfigured?: boolean;
+  gearDetails?: Record<string,{quantity?:number;options?:string}>;
   selectedSplitId: string;
   difficultyLevel: DifficultyLevel;
   ownedToolIds: string[];
@@ -244,6 +246,8 @@ export interface AppSettings {
   voiceUri: string | null;
   voiceRate: number;
   voiceRepCountingEnabled: boolean;
+  cooldownRotation?: number;
+  autoCompleteAtTargetReps?: boolean;
   walkBackSeconds: number;
   defaultRestSeconds: number;
   performanceMode: PerformanceMode;

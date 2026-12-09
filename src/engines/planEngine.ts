@@ -1,6 +1,7 @@
 import { GEAR_PRESETS } from '../data/equipment';
+import { imported } from '../data/catalog';
 import { EXERCISES, type ExerciseDefinition } from '../data/exercises';
-import { pickWarmupAndCooldown, type RoutineFocus, type RoutineStep } from '../data/routines';
+import { exerciseFocus, pickWarmupAndCooldown, type RoutineFocus, type RoutineStep } from '../data/routines';
 import { getSplitTemplateById } from '../data/splits';
 import type {
   CustomExercise,
@@ -75,7 +76,7 @@ function customToExerciseDef(custom: CustomExercise): ExerciseDefinition {
 }
 
 export function getAllAvailableExercises(plan: PlanState): ExerciseDefinition[] {
-  return [...EXERCISES, ...plan.customExercises.map(customToExerciseDef)];
+  return [...EXERCISES, ...plan.customExercises.map(customToExerciseDef), ...imported];
 }
 
 export function dayIndexFromDateKey(dateKey: string): number {
@@ -153,8 +154,8 @@ function pickExerciseForLevelAndGear(
   if (familyCandidates.length > 0) {
     familyCandidates.sort(
       (a, b) =>
-        Math.abs(DIFFICULTY_RANK[a.difficulty] - DIFFICULTY_RANK[difficulty]) -
-        Math.abs(DIFFICULTY_RANK[b.difficulty] - DIFFICULTY_RANK[difficulty]),
+        Math.abs(DIFFICULTY_RANK[a.difficulty ?? 'intermediate'] - DIFFICULTY_RANK[difficulty]) -
+        Math.abs(DIFFICULTY_RANK[b.difficulty ?? 'intermediate'] - DIFFICULTY_RANK[difficulty]),
     );
     return {
       exercise: familyCandidates[0],
@@ -182,6 +183,7 @@ export function resolveDayPlan(
   plan: PlanState,
   dateKey: string,
   historyLogs: WorkoutSetLog[],
+  rotation=0, stretching=false,
 ): ResolvedWorkoutDay {
   const split = getSplitTemplateById(plan.selectedSplitId);
   const dayIndex = dayIndexFromDateKey(dateKey);
@@ -235,7 +237,7 @@ export function resolveDayPlan(
     } else {
       chosen = pickExerciseForLevelAndGear(
         rawId,
-        catalog,
+        catalog.filter(ex => !ex.library),
         ownedSet,
         excludedSet,
         plan.difficultyLevel,
@@ -326,7 +328,9 @@ export function resolveDayPlan(
   } else if (/upper|push|pull/.test(focusLower)) {
     routineFocus = 'upper';
   }
-  const { warmUp, cooldown } = pickWarmupAndCooldown(routineFocus);
+  const focuses = new Set(resolved.map(item=>exerciseFocus(item.exercise)));
+  if(focuses.size===1) routineFocus=exerciseFocus(resolved[0].exercise);
+  const { warmUp, cooldown } = pickWarmupAndCooldown(routineFocus,rotation,stretching);
 
   return {
     dateKey,

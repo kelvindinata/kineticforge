@@ -215,6 +215,16 @@ export function buildEquipmentInventoryFromLegacyPlan(
     if (key === 'dumbbells' && itemOwned && savedWeightsKg.length > 0) {
       item.availableWeightsKg = [...savedWeightsKg].sort((a, b) => a - b);
     }
+    const mapped:Partial<Record<EquipmentKey,string>>={
+      dumbbells:'adjustable_dumbbells',barbells:'barbell',kettlebells:'kettlebell',chair_or_bench:'weight_bench'
+    };
+    const detail=plan.gearDetails?.[mapped[key]??key];
+    if(detail?.quantity) item.quantity=detail.quantity;
+    if(detail?.options!==undefined){
+      const values=detail.options.split(',').map(s=>s.trim()).filter(Boolean);
+      if(key==='resistance_bands') item.resistanceLevels=values;
+      else item.availableWeightsKg=values.map(Number).filter(v=>Number.isFinite(v)&&v>0);
+    }
     return item;
   });
 

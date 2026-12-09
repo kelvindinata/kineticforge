@@ -44,6 +44,8 @@ export function createDefaultSettings(): AppSettings {
     voiceUri: null,
     voiceRate: 1.0,
     voiceRepCountingEnabled: true,
+    cooldownRotation:0,
+    autoCompleteAtTargetReps:false,
     walkBackSeconds: 5,
     defaultRestSeconds: 90,
     performanceMode: 'smooth_15',
@@ -167,6 +169,9 @@ function hydratePlanState(raw: unknown): PlanState {
   if (!isPlainObject(raw)) return def;
   const cap = raw.sessionMinutesCap;
   return {
+    ...(raw.inventoryConfigured === true ? {inventoryConfigured:true} : {}),
+    ...(isPlainObject(raw.gearDetails) ? {gearDetails:Object.fromEntries(Object.entries(raw.gearDetails)
+      .filter((pair): pair is [string,Record<string,unknown>]=>isPlainObject(pair[1])).map(([id,v])=>[id,{quantity:typeof v.quantity==='number'?v.quantity:1,options:typeof v.options==='string'?v.options:''}]))} : {}),
     selectedSplitId: typeof raw.selectedSplitId === 'string' ? raw.selectedSplitId : def.selectedSplitId,
     difficultyLevel:
       raw.difficultyLevel === 'beginner' ||
@@ -277,6 +282,8 @@ function hydrateSettings(rawSettingsInput: unknown): AppSettings {
       typeof rawSettings.voiceRepCountingEnabled === 'boolean'
         ? rawSettings.voiceRepCountingEnabled
         : defaults.voiceRepCountingEnabled,
+    cooldownRotation: Number.isSafeInteger(rawSettings.cooldownRotation) ? Number(rawSettings.cooldownRotation) : 0,
+    autoCompleteAtTargetReps: rawSettings.autoCompleteAtTargetReps===true,
     walkBackSeconds:
       typeof rawSettings.walkBackSeconds === 'number' && rawSettings.walkBackSeconds >= 0
         ? rawSettings.walkBackSeconds

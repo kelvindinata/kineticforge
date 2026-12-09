@@ -28,7 +28,7 @@ export default defineConfig(({ mode }) => {
         workbox: {
           // Keep initial SW precache small (<850 KiB) so Android Chrome installs & activates in <1s.
           // Large MediaPipe WASM/model and exercise photos are cached permanently via CacheFirst runtimeCaching + background warm-up.
-          globPatterns: ['**/*.{js,css,html,png,svg}'],
+          globPatterns: ['**/*.{js,css,html,png,svg,bin}'],
           globIgnores: ['**/mediapipe/**', '**/exercise-guides/**'],
           clientsClaim: true,
           cleanupOutdatedCaches: true,

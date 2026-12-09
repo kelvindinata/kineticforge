@@ -5,6 +5,7 @@ export interface BuiltInTool {
 }
 
 export const BUILT_IN_TOOLS: BuiltInTool[] = [
+  ...Object.entries({chair:'Chair', wall:'Wall', stairs:'Stairs', stability_ball:'Stability ball',medicine_ball:'Medicine ball', bosu:'BOSU ball',roller:'Foam roller',rope:'Rope',ez_bar:'EZ curl bar',olympic_bar:'Olympic bar',trap_bar:'Trap bar'}).map(([id,name])=>({id,name,category:'conditioning' as const})),
   { id: 'adjustable_dumbbells', name: 'Adjustable Dumbbells', category: 'weighted' },
   { id: 'light_dumbbells_2kg', name: '2 kg Light Dumbbells', category: 'weighted' },
   { id: 'barbell', name: 'Barbell & Plates', category: 'weighted' },

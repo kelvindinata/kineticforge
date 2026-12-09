@@ -16,6 +16,7 @@ import {
   voiceCoach,
   type VoiceCoachConfig,
 } from '../../adapters/audioCoach';
+import { RoutineFigure } from './RoutineFigure';
 import type { RoutineStep } from '../../data/routines';
 import { createCountdownTimer, tickTimer, type WallClockTimer } from '../../engines/timerEngine';
 
@@ -52,7 +53,7 @@ export function RoutineRunnerCard({
   useEffect(() => {
     timerRef.current = null;
     setTimer(null);
-  }, [kind, safeIndex]);
+  }, [kind, safeIndex, step?.id]);
 
   const isRunning = timer?.status === 'running';
   useEffect(() => {
@@ -189,6 +190,7 @@ export function RoutineRunnerCard({
         </button>
       </div>
 
+      <RoutineFigure id={step.id} title={title}/>
       {/* Step Progress Dots */}
       <div className="mb-2.5 flex gap-1">
         {steps.map((s, idx) => (

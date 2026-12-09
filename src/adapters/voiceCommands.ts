@@ -1,6 +1,6 @@
 import type { VoiceLanguage } from '../types/domain';
 
-export type VoiceCommandAction = 'start' | 'pause' | 'resume' | 'stop' | 'save';
+export type VoiceCommandAction = 'start' | 'pause' | 'resume' | 'stop' | 'save' | 'repeat' | 'skipRest' | 'next';
 
 export interface VoiceCommandStateContext {
   isSetRunning: boolean;
@@ -68,6 +68,9 @@ export function parseVoiceCommand(
     .trim();
 
   if (!clean) return null;
+  if (/^(repeat instructions|repeat|ulangi instruksi|ulangi)$/.test(clean)) return 'repeat';
+  if (!ctx.isSetRunning && /^(skip rest|lewati istirahat)$/.test(clean)) return 'skipRest';
+  if (!ctx.isSetRunning && !ctx.hasPendingSet && /^(next exercise|latihan berikutnya|gerakan berikutnya)$/.test(clean)) return 'next';
 
   const hasWord = (words: string[]) =>
     words.some((w) => new RegExp(`\\b${w}\\b`, 'i').test(clean));

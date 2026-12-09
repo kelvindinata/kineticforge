@@ -703,10 +703,15 @@ export function AppStoreProvider({
     [pendingSet, isSavingSet, corruptRecoveryActive, enqueue, db],
   );
 
+  const deferredRest = useRef<{token:string;seconds:number}|null>(null);
   const recordRest = useCallback((token: string, seconds: number) => {
     const current = stateRef.current;
     const set = current.workoutLogs.find(log => log.clientToken === token);
-    if (!set?.sessionId) return;
+    if (!set?.sessionId) {
+      if(savingLockRef.current) deferredRest.current={token,seconds};
+      else if(pendingDraft.current?.pendingSetSnapshot?.clientToken===token) updatePendingSet({restDurationSec:seconds});
+      return;
+    }
     const now = new Date().toISOString();
     const updated = { ...bumpSyncMetadata(set, set.id, now), restDurationSec: seconds };
     const workoutLogs = current.workoutLogs.map(row => row.id === set.id ? updated : row);
@@ -715,7 +720,15 @@ export function AppStoreProvider({
     persistNextState({ ...current, workoutLogs, workoutSessions }, {
       onAsyncIDBWrite: () => db.putWorkoutLog(updated),
     });
-  }, [db, persistNextState]);
+  }, [db, persistNextState, updatePendingSet]);
+
+  useEffect(()=>{
+    if(!isSavingSet && deferredRest.current){
+      const {token,seconds}=deferredRest.current;
+      deferredRest.current=null;
+      recordRest(token,seconds);
+    }
+  },[isSavingSet,recordRest]);
 
   const editLoggedSet = useCallback(
     (setId: string, weightKg: number, reps: number) => {

@@ -1,3 +1,5 @@
+import { Equipment } from '../Library';
+import license from '../../../THIRD_PARTY_LICENSES.md?raw';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -238,6 +240,9 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
           </button>
         </div>
 
+        <Equipment />
+        <details className="mb-3 text-xs"><summary className="cursor-pointer py-3 text-teal-200">About &amp; Licenses</summary><pre className="whitespace-pre-wrap">{license}</pre></details>
+        <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={!!state.settings.autoCompleteAtTargetReps} onChange={e=>updateSettings({autoCompleteAtTargetReps:e.target.checked})}/>Auto-finish stable Pose AI reps at target</label>
         {corruptRecovery.recovered && (
           <div className="mb-4 rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-100">
             <div className="flex items-start gap-2">
@@ -548,7 +553,8 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
                 <option value={0}>0s (Immediate)</option>
                 <option value={3}>3 seconds</option>
                 <option value={5}>5 seconds</option>
-                <option value={8}>8 seconds</option>
+                {state.settings.walkBackSeconds===8 && <option value={8}>8 seconds (legacy)</option>}
+                <option value={10}>10 seconds</option>
               </select>
             </label>
 

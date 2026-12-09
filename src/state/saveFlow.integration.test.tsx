@@ -564,6 +564,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     fireEvent.click(screen.getByRole('button', { name: /^resume$/i }));
     expect(screen.getByRole('button', { name: /^pause$/i })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /finish set & review/i }));
+    expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /save set/i }));
     await waitFor(
@@ -572,7 +573,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
       },
       { timeout: 5000 },
     );
-    expect(screen.getByText('02:00')).toBeTruthy();
+    expect(screen.getByText(/^(02:00|01:5[0-9])$/)).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /stop timer/i }));
     await waitFor(async () => {

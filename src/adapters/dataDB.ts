@@ -304,8 +304,17 @@ async function runWriteTx(
       // ignore non-critical storage.persist failures
     }
     const tx = db.transaction(storeNames, 'readwrite');
-    await fn(tx);
-    await awaitTx(tx);
+    const completion = awaitTx(tx);
+    // Observe completion immediately, including aborts during synchronous setup.
+    void completion.catch(() => undefined);
+    try {
+      await fn(tx);
+    } catch (err) {
+      try { tx.abort(); } catch { /* already finished */ }
+      await completion.catch(() => undefined);
+      throw err;
+    }
+    await completion;
     return { ok: true };
   } catch (err) {
     return { ok: false, ...classifyDBError(err) };
@@ -503,6 +512,54 @@ export async function saveFullSnapshotToDB(
  * If `clientToken` already exists under another ID (e.g., retry after a partial crash),
  * preserves the canonical existing row instead of failing with a unique index ConstraintError.
  */
+export type WorkoutCommitResult =
+  | { ok: true; record: WorkoutSetLog; duplicateIgnored: boolean; savedWeights: SavedWeightsDoc; backupStatus: BackupStatusDoc }
+  | Extract<DBWriteResult, { ok: false }>;
+
+/** Commit a new set and its bookkeeping together. Retries return the stored canonical row. */
+export async function commitWorkoutLog(
+  log: WorkoutSetLog,
+  defaults: { savedWeights: SavedWeightsDoc; backupStatus: BackupStatusDoc },
+): Promise<WorkoutCommitResult> {
+  let record = log;
+  let duplicateIgnored = false;
+  let savedWeights = defaults.savedWeights;
+  let backupStatus = defaults.backupStatus;
+  const result = await runWriteTx([DATA_STORES.workoutLogs, DATA_STORES.documents], (tx) => {
+    const logs = tx.objectStore(DATA_STORES.workoutLogs);
+    const docs = tx.objectStore(DATA_STORES.documents);
+    const lookup = logs.index('clientToken').get(log.clientToken);
+    const weights = docs.get(DOC_KEYS.savedWeights);
+    const backup = docs.get(DOC_KEYS.backupStatus);
+    let pending = 3;
+    const finish = () => {
+      if (--pending !== 0) return;
+      const existing = lookup.result as WorkoutSetLog | undefined;
+      savedWeights = (weights.result?.value as SavedWeightsDoc | undefined) ?? defaults.savedWeights;
+      backupStatus = (backup.result?.value as BackupStatusDoc | undefined) ?? defaults.backupStatus;
+      if (existing) {
+        record = existing;
+        duplicateIgnored = true;
+        return;
+      }
+      savedWeights = {
+        ...savedWeights,
+        lastUsedWeightsKg: { ...savedWeights.lastUsedWeightsKg, [log.exerciseId]: log.enteredWeightKg },
+      };
+      backupStatus = { ...backupStatus, setsSinceBackup: backupStatus.setsSinceBackup + 1 };
+      // add rather than put: an unrelated ID collision must abort rather than overwrite.
+      logs.add(log);
+      docs.put({ key: DOC_KEYS.savedWeights, value: savedWeights });
+      docs.put({ key: DOC_KEYS.backupStatus, value: backupStatus });
+    };
+    lookup.onsuccess = finish;
+    weights.onsuccess = finish;
+    backup.onsuccess = finish;
+  });
+  if (!result.ok) return result;
+  return { ok: true, record, duplicateIgnored, savedWeights, backupStatus };
+}
+
 export async function putWorkoutLog(log: WorkoutSetLog): Promise<DBWriteResult> {
   return runWriteTx(DATA_STORES.workoutLogs, (tx) => {
     const store = tx.objectStore(DATA_STORES.workoutLogs);

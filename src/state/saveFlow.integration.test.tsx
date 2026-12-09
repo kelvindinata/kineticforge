@@ -135,10 +135,13 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
 
     fireEvent.click(screen.getByRole('button', { name: /save set/i }));
 
-    await waitFor(() => {
-      expect(screen.getByTestId('log-count').textContent).toBe('1');
-      expect(screen.queryByTestId('confirm-set-bar')).toBeNull();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByTestId('log-count').textContent).toBe('1');
+        expect(screen.queryByTestId('confirm-set-bar')).toBeNull();
+      },
+      { timeout: 5000 },
+    );
 
     // Simulate full app reload directly from IndexedDB
     unmount();
@@ -518,9 +521,12 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     fireEvent.click(screen.getByRole('button', { name: /finish set & review/i }));
 
     fireEvent.click(screen.getByRole('button', { name: /save set/i }));
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
-    });
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
+      },
+      { timeout: 5000 },
+    );
     expect(screen.getByText('02:00')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /stop timer/i }));

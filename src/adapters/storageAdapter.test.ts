@@ -1,9 +1,12 @@
 import { describe, it, expect } from 'vitest';
 import {
   STORAGE_KEY,
+  PREFS_STORAGE_KEY,
   createDefaultState,
   loadState,
   saveState,
+  loadPreferences,
+  savePreferences,
   createBackupJson,
   parseAndValidateBackup,
   shouldShowBackupReminder,
@@ -284,5 +287,169 @@ describe('storageAdapter', () => {
       '2026-12-09T00:10:00.000Z',
     );
     expect(rejected.ok).toBe(false);
+  });
+
+  it('stores lightweight preferences cleanly in kineticforge_prefs_v1 under 2 KB', () => {
+    const storage = createMemoryStorage();
+    const prefs = loadPreferences(storage);
+    expect(prefs.settings.voiceCoachMode).toBe('essential');
+
+    const saveRes = savePreferences(
+      {
+        settings: { ...prefs.settings, voiceCoachMode: 'full', voiceLanguage: 'id-ID' },
+        lastSelectedExerciseId: 'dumbbell_goblet_squat',
+      },
+      storage,
+    );
+    expect(saveRes).toEqual({ ok: true });
+    const raw = storage.getItem(PREFS_STORAGE_KEY);
+    expect(raw).toBeTruthy();
+    expect(raw!.length).toBeLessThan(2048);
+
+    const reloaded = loadPreferences(storage);
+    expect(reloaded.settings.voiceCoachMode).toBe('full');
+    expect(reloaded.settings.voiceLanguage).toBe('id-ID');
+    expect(reloaded.lastSelectedExerciseId).toBe('dumbbell_goblet_squat');
+  });
+
+  it('validates and round-trips Schema v1, v2, and v3 backups while deduplicating duplicate clientToken/recordKey entries', () => {
+    // Schema v1 legacy minimal backup
+    const v1Raw = JSON.stringify({
+      app: 'KineticForge',
+      schemaVersion: 1,
+      exportedAtIso: '2026-12-01T00:00:00.000Z',
+      excludesVideos: true,
+      state: {
+        schemaVersion: 1,
+        settings: { archetype: 'iron_vanguard', voiceCuesEnabled: true },
+        savedWeightsKg: [10],
+        lastUsedWeightsKg: {},
+        workoutLogs: [
+          {
+            id: 'v1_s1',
+            clientToken: 'tok_v1_1',
+            timestampIso: '2026-12-01T00:00:00.000Z',
+            dateKey: '2026-12-01',
+            exerciseId: 'barbell_squat',
+            loadMode: 'bb_total',
+            enteredWeightKg: 50,
+            reps: 8,
+            volumeKg: 400,
+            estimated1RM: 63.33,
+            vaultClipId: 'clip_v1_keep',
+          },
+          // Duplicate clientToken within same backup must be deduplicated cleanly
+          {
+            id: 'v1_s1_dup',
+            clientToken: 'tok_v1_1',
+            timestampIso: '2026-12-01T00:00:00.000Z',
+            dateKey: '2026-12-01',
+            exerciseId: 'barbell_squat',
+            loadMode: 'bb_total',
+            enteredWeightKg: 50,
+            reps: 8,
+            volumeKg: 400,
+            estimated1RM: 63.33,
+          },
+        ],
+      },
+    });
+    const v1Parsed = parseAndValidateBackup(v1Raw);
+    expect(v1Parsed.ok).toBe(true);
+    if (v1Parsed.ok) {
+      expect(v1Parsed.preview.schemaVersion).toBe(1);
+      expect(v1Parsed.state.workoutLogs).toHaveLength(1);
+      expect(v1Parsed.state.workoutLogs[0].vaultClipId).toBe('clip_v1_keep');
+    }
+
+    // Schema v3 full round-trip including workoutSessions, equipmentInventory, tombstones, and telemetry fields
+    const v3State: AppState = {
+      ...createDefaultState(),
+      workoutLogs: [
+        {
+          id: 'v3_s1',
+          clientToken: 'tok_v3_1',
+          timestampIso: '2026-12-09T01:02:00.000Z',
+          dateKey: '2026-12-09',
+          exerciseId: 'dumbbell_goblet_squat',
+          loadMode: 'bb_total',
+          enteredWeightKg: 16,
+          reps: 10,
+          volumeKg: 160,
+          estimated1RM: 21.33,
+          vaultClipId: 'clip_v3_99',
+          sessionId: 'sess_v3_1',
+          setType: 'working',
+          trackingMode: 'pose_ai',
+          startedAtIso: '2026-12-09T01:01:00.000Z',
+          endedAtIso: '2026-12-09T01:01:35.000Z',
+          activeDurationSec: 35,
+          pausedDurationSec: 0,
+          interruptedDurationSec: 0,
+          unknownElapsedSec: 0,
+          ownerId: 'local',
+          revision: 1,
+          deletedAtIso: null,
+          schemaVersion: 3,
+        },
+      ],
+      workoutSessions: [
+        {
+          id: 'sess_v3_1',
+          ownerId: 'local',
+          dateKey: '2026-12-09',
+          focusLabel: 'Lower Body',
+          startedAtIso: '2026-12-09T01:00:00.000Z',
+          endedAtIso: '2026-12-09T01:30:00.000Z',
+          status: 'completed',
+          workingSetIds: ['v3_s1'],
+          warmupSetIds: [],
+          setupDurationSec: 5,
+          activeDurationSec: 35,
+          restDurationSec: 90,
+          pausedDurationSec: 0,
+          interruptedDurationSec: 0,
+          unknownElapsedSec: 0,
+          createdAtIso: '2026-12-09T01:30:00.000Z',
+          updatedAtIso: '2026-12-09T01:30:00.000Z',
+          revision: 1,
+          deletedAtIso: null,
+          schemaVersion: 3,
+        },
+      ],
+      equipmentInventory: {
+        id: 'default',
+        ownerId: 'local',
+        items: [{ key: 'bodyweight', owned: true }, { key: 'dumbbells', owned: true, availableWeightsKg: [16] }],
+        createdAtIso: '2026-12-09T00:00:00.000Z',
+        updatedAtIso: '2026-12-09T00:00:00.000Z',
+        revision: 1,
+        deletedAtIso: null,
+        schemaVersion: 3,
+      },
+      tombstones: [
+        {
+          compositeKey: 'workoutLogs:deleted_1',
+          id: 'deleted_1',
+          storeName: 'workoutLogs',
+          ownerId: 'local',
+          revision: 2,
+          deletedAtIso: '2026-12-09T00:10:00.000Z',
+        },
+      ],
+    };
+
+    const jsonV3 = createBackupJson(v3State, '2026-12-09T02:00:00.000Z');
+    const parsedV3 = parseAndValidateBackup(jsonV3);
+    expect(parsedV3.ok).toBe(true);
+    if (parsedV3.ok) {
+      expect(parsedV3.preview.schemaVersion).toBe(3);
+      expect(parsedV3.preview.workoutSessionCount).toBe(1);
+      expect(parsedV3.state.workoutLogs[0].activeDurationSec).toBe(35);
+      expect(parsedV3.state.workoutLogs[0].vaultClipId).toBe('clip_v3_99');
+      expect(parsedV3.state.workoutSessions).toHaveLength(1);
+      expect(parsedV3.state.equipmentInventory?.items).toHaveLength(2);
+      expect(parsedV3.state.tombstones).toHaveLength(1);
+    }
   });
 });

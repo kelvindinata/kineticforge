@@ -147,6 +147,9 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
   const [cameraMode, setCameraMode] = useState<'mirror' | 'vault_rec'>('mirror');
   const [facingMode, setFacingMode] = useState<CameraFacingMode>('user');
   const [cameraActive, setCameraActive] = useState(false);
+  const cameraOpening = useRef(false);
+  const [openingCamera, setOpeningCamera] = useState(false);
+  const routineStartedCamera = useRef(false);
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [poseStatus, setPoseStatus] = useState<PoseEngineStatus>({
     modelState: 'idle',
@@ -197,6 +200,13 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
     stepIndex: number;
   } | null>(null);
   const [coachCaption, setCoachCaption] = useState<CoachCaptionEvent | null>(null);
+  const routineVisible = activeQueue
+    ? (activeQueue.stage === 'warmup' && activeQueue.warmUp.length > 0) ||
+      (activeQueue.stage === 'cooldown' && activeQueue.cooldown.length > 0)
+    : Boolean(standaloneRoutine);
+  const routinePreview = routineVisible && !isSetRunning && !isRecordingClip && walkBackTimer?.status !== 'running';
+  const routinePreviewRef = useRef(routinePreview);
+  routinePreviewRef.current = routinePreview;
   const timerBarRunningRef = useRef(false);
   const routineRunningRef = useRef(false);
   const recovering = useRef<ActiveSessionDraft | null>(null);
@@ -212,6 +222,17 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const engineRef = useRef<PoseEngineController | null>(null);
+  const attachRoutineCanvas = useCallback((canvas: HTMLCanvasElement | null) => {
+    engineRef.current?.setRoutineCanvas(canvas);
+  }, []);
+  useEffect(() => {
+    if (!routineVisible && routineStartedCamera.current && !cameraOpening.current) {
+      routineStartedCamera.current = false;
+      if (isSetRunning || isRecordingClip || walkBackTimer?.status === 'running') return;
+      engineRef.current?.stopCamera();
+      setCameraActive(false);
+    }
+  }, [routineVisible, isSetRunning, isRecordingClip, walkBackTimer]);
   const trackerRef = useRef<MovementTrackerState>(createMovementTrackerState('squat'));
   const isSetRunningRef = useRef(false);
   const isSetPausedRef = useRef(false);
@@ -350,6 +371,15 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
     const controller = new PoseEngineController({
       onStatusChange: (status) => setPoseStatus(status),
       onFrame: ({ landmarks, dims, timestampMs }) => {
+        if (routinePreviewRef.current) {
+          const visibleJoint = (index: number) => (landmarks?.[index]?.visibility ?? 0) >= 0.5;
+          const trackingOk = (visibleJoint(11) || visibleJoint(12)) && (visibleJoint(23) || visibleJoint(24));
+          const statusMessage = trackingOk ? 'Body tracked' : 'Step into frame with shoulders and hips visible';
+          setLiveHud(prev => prev.statusMessage === statusMessage ? prev : {
+            repCount: 0, kneeAngleDeg: null, torsoLeanDeg: null, trackingOk, statusMessage,
+          });
+          return;
+        }
         const cfg = voiceConfigRef.current;
         const scripts = buildVoiceScripts(cfg.language, cfg.tone);
 
@@ -761,24 +791,49 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
     return () => window.clearInterval(interval);
   }, [isWalkBackRunning, beginLiveSet]);
 
-  const handleToggleCamera = async (nextFacing: CameraFacingMode = facingMode) => {
+  const handleToggleCamera = async (nextFacing: CameraFacingMode = facingMode, fromRoutine = false) => {
     const engine = engineRef.current;
-    if (!engine || !videoRef.current || !canvasRef.current) return;
+    if (!engine || !videoRef.current || !canvasRef.current || cameraOpening.current) return;
     if (cameraActive && nextFacing === facingMode) {
       engine.stopCamera();
+      routineStartedCamera.current = false;
       setCameraActive(false);
       setIsRecordingClip(false);
       return;
     }
     setCameraError(null);
+    cameraOpening.current = true;
+    setOpeningCamera(true);
+    routineStartedCamera.current ||= fromRoutine;
     const res = await engine.startCamera(videoRef.current, canvasRef.current, nextFacing);
+    cameraOpening.current = false;
+    setOpeningCamera(false);
+    if ((routineStartedCamera.current && !routinePreviewRef.current) || engine !== engineRef.current) {
+      engine.stopCamera();
+      routineStartedCamera.current = false;
+      setCameraActive(false);
+      return;
+    }
     if (!res.ok) {
+      routineStartedCamera.current = false;
       setCameraActive(false);
       setCameraError(res.error);
       return;
     }
     setFacingMode(nextFacing);
     setCameraActive(true);
+  };
+
+  const routineCamera = {
+    active: cameraActive && routinePreview,
+    busy: openingCamera || !routinePreview,
+    attachCanvas: attachRoutineCanvas,
+    toggle: () => void handleToggleCamera(facingMode, true),
+    message: cameraError ?? (!cameraActive || !routinePreview ? null :
+      state.settings.performanceMode === 'mirror_only' ? 'Mirror only · enable Pose AI in Settings for tracking' :
+      poseStatus.modelState === 'error' ? 'Pose AI unavailable · camera mirror active' :
+      poseStatus.modelState !== 'ready' ? 'Loading Pose AI…' :
+      liveHud.statusMessage === 'Body tracked' ? 'Body tracked' : 'Step into frame with shoulders and hips visible'),
   };
 
   const handleStartSet = () => {
@@ -1326,6 +1381,7 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
       {activeQueue && activeQueue.stage === 'warmup' && activeQueue.warmUp.length > 0 && (
         <RoutineRunnerCard
           kind="warmup"
+          camera={routineCamera}
           steps={activeQueue.warmUp}
           stepIndex={activeQueue.routineStepIndex}
           voiceConfig={voiceConfig}
@@ -1341,6 +1397,7 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
       {activeQueue && activeQueue.stage === 'cooldown' && activeQueue.cooldown.length > 0 && (
         <RoutineRunnerCard
           kind="cooldown"
+          camera={routineCamera}
           steps={activeQueue.cooldown}
           stepIndex={activeQueue.routineStepIndex}
           voiceConfig={voiceConfig}
@@ -1356,6 +1413,7 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
       {!activeQueue && standaloneRoutine && (
         <RoutineRunnerCard
           kind={standaloneRoutine.kind}
+          camera={routineCamera}
           steps={pickWarmupAndCooldown(exerciseFocus(exercise),rotation,longStretch)[standaloneRoutine.kind==='warmup'?'warmUp':'cooldown']}
           stepIndex={standaloneRoutine.stepIndex}
           voiceConfig={voiceConfig}
@@ -1715,7 +1773,10 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
             />
             <canvas ref={canvasRef} className="h-full w-full object-cover" />
 
-            {clip && <MotionAnimator key={exercise.id} clip={clip} camera={cameraActive} slot={guideSlot}
+            {routineCamera.active && <div className="absolute inset-0 grid place-items-center bg-slate-950 p-4 text-center text-sm text-teal-200">
+              Live camera is in the routine above
+            </div>}
+            {clip && !routineCamera.active && <MotionAnimator key={exercise.id} clip={clip} camera={cameraActive} slot={guideSlot}
               visible={visible} countdown={walkBackSec !== null} focus={focusMode} controls={controls}/>}
             {!cameraActive && (
               <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center">
@@ -1745,7 +1806,7 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
             )}
 
             {/* Giant Distance-Readable HUD Overlay in Focus Mode */}
-            {cameraActive && focusMode && (
+            {cameraActive && focusMode && !routineCamera.active && (
               <div className="pointer-events-none absolute bottom-3 left-3 right-3 flex items-end justify-between">
                 <div className="rounded-xl border border-white/15 bg-black/75 px-3 py-2 backdrop-blur-sm">
                   <span className="block text-[10px] uppercase text-slate-400">Reps</span>

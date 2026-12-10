@@ -139,6 +139,12 @@ export class PoseEngineController {
     return this.status;
   }
 
+  private routineCanvas: HTMLCanvasElement | null = null;
+
+  setRoutineCanvas(canvas: HTMLCanvasElement | null): void {
+    this.routineCanvas = canvas;
+  }
+
   setHudSnapshot(snapshot: OverlayHudSnapshot): void {
     this.hudSnapshot = snapshot;
   }
@@ -394,7 +400,7 @@ export class PoseEngineController {
 
   private renderFrame(nowMs: number): void {
     const video = this.videoEl;
-    const canvas = this.canvasEl;
+    const canvas = this.routineCanvas ?? this.canvasEl;
     if (!video || !canvas || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
       return;
     }
@@ -478,7 +484,7 @@ export class PoseEngineController {
     }
 
     // 4. Bake compact angle/rep HUD directly into the composited canvas so Vault recordings keep guides
-    this.drawBakedHud(ctx, targetW);
+    if (!this.routineCanvas) this.drawBakedHud(ctx, targetW);
   }
 
   private drawSkeletonOverlay(

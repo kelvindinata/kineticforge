@@ -21,6 +21,13 @@ import type { RoutineStep } from '../../data/routines';
 import { createCountdownTimer, tickTimer, type WallClockTimer } from '../../engines/timerEngine';
 
 interface RoutineRunnerCardProps {
+  camera: {
+    active: boolean;
+    busy: boolean;
+    message: string | null;
+    toggle: () => void;
+    attachCanvas: (canvas: HTMLCanvasElement | null) => void;
+  };
   kind: 'warmup' | 'cooldown';
   steps: RoutineStep[];
   stepIndex: number;
@@ -31,6 +38,7 @@ interface RoutineRunnerCardProps {
 }
 
 export function RoutineRunnerCard({
+  camera,
   kind,
   steps,
   stepIndex,
@@ -190,7 +198,21 @@ export function RoutineRunnerCard({
         </button>
       </div>
 
-      <RoutineFigure id={step.id} title={title}/>
+      <div className="relative overflow-hidden rounded-xl bg-slate-950">
+        {camera.active && (
+          <canvas ref={camera.attachCanvas} className="block aspect-[3/4] max-h-[60vh] w-full" aria-label="Live routine skeleton tracking" />
+        )}
+        <div className={camera.active ? 'absolute right-2 top-2 w-1/4 max-w-28 overflow-hidden rounded-lg [&_svg]:h-auto' : ''}>
+          <RoutineFigure id={step.id} title={title}/>
+        </div>
+      </div>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <button type="button" disabled={camera.busy} onClick={camera.toggle}
+          className="min-h-11 rounded-lg border border-teal-400/50 px-3 text-sm text-teal-200 disabled:opacity-50">
+          {camera.active ? 'Stop routine camera' : 'Track with camera'}
+        </button>
+        {camera.message && <span role="status" className="text-xs text-slate-200">{camera.message}</span>}
+      </div>
       {/* Step Progress Dots */}
       <div className="mb-2.5 flex gap-1">
         {steps.map((s, idx) => (

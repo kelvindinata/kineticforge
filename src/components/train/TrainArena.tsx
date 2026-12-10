@@ -67,16 +67,19 @@ import {
 } from '../../types/telemetry';
 import { ConfirmSetBar } from './ConfirmSetBar';
 import { Library } from '../Library';
+import { MuscleMap } from '../MuscleMap';
+import { clips } from '../../engines/motionRig';
 import { MotionAnimator } from './MotionAnimator';
 import { RoutineRunnerCard } from './RoutineRunnerCard';
 import { WorkoutTimerBar } from './WorkoutTimerBar';
 
 interface TrainArenaProps {
+  visible?: boolean;
   /** Optional dependency injection for integration tests simulating vault failure */
   saveVaultClipImpl?: typeof saveVaultClip;
 }
 
-export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProps) {
+export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }: TrainArenaProps) {
   const {
     state,
     updateGuard,
@@ -105,6 +108,9 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
   const [selectedExerciseId, setSelectedExerciseId] = useState<string>('goblet_squat');
   const [guideView, setGuideView] = useState<'photo' | 'motion'>('photo');
   const exercise = allExercises.find((e) => e.id === selectedExerciseId) ?? EXERCISES[0];
+  const clip = clips.get(exercise.id);
+  const [guideSlot, setGuideSlot] = useState<HTMLDivElement | null>(null);
+  const [controls, setControls] = useState<HTMLDivElement | null>(null);
 
   const [weightInput, setWeightInput] = useState<string>(() => {
     const last = state.lastUsedWeightsKg['goblet_squat'];
@@ -1416,6 +1422,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             {!focusMode && (
               exercise.library ? <div className="space-y-2 text-sm"><h3 className="font-bold capitalize text-teal-200">{exercise.name}</h3>
                 <p>{exercise.library.target} · {exercise.library.equipment} · Manual tracking</p>
+                <MuscleMap exercise={exercise}/>
+                <div ref={setGuideSlot}/>
                 <ol className="list-decimal space-y-1 pl-5 text-slate-300">{exercise.cues.map((s,i)=><li key={i}>{s}</li>)}</ol></div> :
               <div className="mb-3 space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1438,7 +1446,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <div className="flex rounded-lg border border-white/10 bg-[#090D16] p-0.5 text-[11px]">
+                    {clip && !cameraActive && <div className="flex rounded-lg border border-white/10 bg-[#090D16] p-0.5 text-[11px]">
                       <button
                         type="button"
                         onClick={() => setGuideView('photo')}
@@ -1458,7 +1466,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                       >
                         Motion Loop
                       </button>
-                    </div>
+                    </div>}
                     <button
                       type="button"
                       onClick={handleRepeatInstructions}
@@ -1470,7 +1478,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                   </div>
                 </div>
 
-                {guideView === 'photo' ? (
+                {(!clip || cameraActive || guideView === 'photo') ? (
                   <figure className="overflow-hidden rounded-xl border border-white/10 bg-[#090D16]">
                     <img
                       src={`${import.meta.env.BASE_URL}${exercise.startPhotoPath}`}
@@ -1482,9 +1490,10 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
                     </figcaption>
                   </figure>
                 ) : (
-                  <MotionAnimator pattern={exercise.movementPattern} />
+                  <div ref={setGuideSlot}/>
                 )}
 
+                <MuscleMap exercise={exercise}/>
                 <ul className="space-y-1 text-xs text-slate-300">
                   {exercise.cues.map((cue) => (
                     <li key={cue} className="flex items-start gap-1.5">
@@ -1706,6 +1715,8 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             />
             <canvas ref={canvasRef} className="h-full w-full object-cover" />
 
+            {clip && <MotionAnimator key={exercise.id} clip={clip} camera={cameraActive} slot={guideSlot}
+              visible={visible} countdown={walkBackSec !== null} focus={focusMode} controls={controls}/>}
             {!cameraActive && (
               <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center">
                 <Camera className="mb-2 h-8 w-8 text-slate-500" />
@@ -1752,6 +1763,7 @@ export function TrainArena({ saveVaultClipImpl = saveVaultClip }: TrainArenaProp
             )}
           </div>
 
+          <div ref={setControls}/>
           {/* Model Status & Live Tracking Message */}
           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
             <span className={liveHud.trackingOk ? 'text-emerald-300' : 'text-amber-300'}>

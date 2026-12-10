@@ -1,3 +1,4 @@
+import { MuscleMap } from './MuscleMap';
 import { useRef, useState } from 'react';
 import { BUILT_IN_TOOLS } from '../data/equipment';
 import { getAllAvailableExercises } from '../engines/planEngine';
@@ -40,7 +41,7 @@ export function Library({choose, action, disabled=false}:{choose:(id:string)=>vo
       {!imported.length&&<p>Extended catalog unavailable. Reconnect and reload.</p>}
       {!matches.length&&<p>Clear a filter or turn off My equipment only to see more.</p>}
       {matches.slice(0,limit).map(ex=><details key={ex.id} className="border-t border-white/10 py-3">
-        <summary className="cursor-pointer text-sm font-semibold capitalize">{ex.name}
+        <summary className="cursor-pointer text-sm font-semibold capitalize"><MuscleMap exercise={ex} small/>{ex.name}
           <span className="mt-1 block text-xs font-normal text-slate-400">{ex.library ? [ex.library.target,ex.library.equipment,ex.library.tier].join(' · ') : ex.formScoringEnabled?'Pose AI':'Manual'}</span>
         </summary>
         <p className="my-2 text-xs text-teal-200">{ex.difficulty??'Unrated'} · {ex.requiredToolIds.map(gearName).join(', ') || ex.library?.equipment || 'No gear'}</p>

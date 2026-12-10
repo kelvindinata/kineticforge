@@ -136,7 +136,7 @@ function KineticForgeShell() {
       {/* Keep TrainArena mounted across all tab switches so active timers, camera & Vault recordings never die */}
       <main className="w-full min-w-0 flex-1">
         <div className={activeTab === 'train' ? '' : 'hidden'}>
-          <TrainArena />
+          <TrainArena visible={activeTab === 'train'} />
         </div>
         {activeTab === 'plan' && <PlanView onLaunchTrain={() => setActiveTab('train')} />}
         {activeTab === 'meals' && <MealsView />}

@@ -19,7 +19,7 @@ const url = 'http://127.0.0.1:4174/';
 const server = await preview({ preview: { host: '127.0.0.1', port: 4174, strictPort: true } });
 const profile = await mkdtemp(join(tmpdir(), 'kineticforge-test-'));
 const chrome = spawn(process.env.CHROME_PATH ?? 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe',
-  ['--headless=new', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0',
+  ['--headless=new', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0',
     '--user-data-dir=' + profile, 'about:blank'], { windowsHide: true, stdio: 'ignore' });
 let startupError;
 chrome.on('error', error => { startupError = error; });
@@ -44,7 +44,11 @@ async function tab() {
     const msg = JSON.parse(event.data);
     if (msg.method === 'Runtime.exceptionThrown' || (msg.method === 'Runtime.consoleAPICalled' &&
       msg.params.type === 'error') || (msg.method === 'Log.entryAdded' && msg.params.entry.level === 'error')) {
-      errors.push(event.data.slice(0, 400));
+      // MediaPipe sends this startup notice through the WASM stderr stream.
+      const entry=msg.params.entry;
+      if (!(entry?.source==='worker' && entry.text==='INFO: Created TensorFlow Lite XNNPACK delegate for CPU.')) {
+        errors.push(event.data.slice(0, 400));
+      }
     }
     pending.get(msg.id)?.(msg);
     pending.delete(msg.id);
@@ -71,7 +75,7 @@ async function tab() {
 }
 
 function inspectControls(pending) {
-  const labels = pending ? ['Save Set'] : ['Select exercise', 'Enter Focus Mode', 'Start Camera',
+  const labels = pending ? ['Save Set'] : ['Select exercise', 'Enter Focus Mode', 'Start Camera', 'Guide speed', 'Pause guide',
     'Enable Voice Commands', 'Start Set', 'Train', 'Plan', 'Meals', 'Zepp', 'History'];
   const issues = [];
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
@@ -127,6 +131,82 @@ try {
   await until(() => secondary.evaluate('document.body?.innerText.includes("another tab")'), 'second tab protection');
   console.log('Manifest, installability and second tab protection passed');
   const widths = [320, 360, 375, 390, 393, 412, 430, 768, 1024];
+  await send('Page.bringToFront');
+  await click('Motion Loop');
+  const guide = 'button[aria-label="Motion demonstration"] svg';
+  await until(()=>evaluate(`!!document.querySelector('${guide}')`),'motion player');
+  const frame = () => evaluate(`document.querySelector('${guide}').outerHTML`);
+  await click('Pause guide');
+  const still = await frame();
+  await sleep(240);
+  assert.equal(await frame(),still);
+  await click('Play guide');
+  await until(async()=>await frame()!==still,'guide playback');
+  await click('Pause guide');
+  await click('Start Camera');
+  const inset = 'button[aria-label="Expand guide"]';
+  await until(()=>evaluate(`!!document.querySelector('${inset}')`),'simulated camera');
+  assert.ok(await evaluate('document.body.innerText.includes("Play guide")'));
+  await click('Play guide');
+  await until(()=>evaluate('document.body.innerText.includes("AI: ready")'),'Pose AI model');
+  await sleep(1200);
+  await send('Performance.enable');
+  async function sample(){
+    const cpu=async()=>(await send('Performance.getMetrics')).metrics.find(m=>m.name==='TaskDuration').value;
+    const before=await cpu(), start=performance.now();
+    const fps=await evaluate(`new Promise(resolve=>{
+      const el=document.querySelector('${inset} svg');
+      let frames=0;
+      const observer=new MutationObserver(()=>frames++);
+      observer.observe(el,{attributes:true,subtree:true});
+      const begin=performance.now();
+      setTimeout(()=>{observer.disconnect();resolve(frames*1000/(performance.now()-begin))},2000);
+    })`);
+    console.log('Guide updates/s',fps.toFixed(1),'Chrome main-thread busy %',((await cpu()-before)*100000/(performance.now()-start)).toFixed(1));
+    return fps;
+  }
+  assert.ok(await sample()>0);
+  await click('Pause guide');
+  await sleep(100);
+  assert.equal(await sample(),0);
+  for(const width of widths){
+    await send('Emulation.setDeviceMetricsOverride',{width,height:844,deviceScaleFactor:1,mobile:true});
+    await sleep(80);
+    assert.ok(await evaluate(`(()=>{
+      const el=document.querySelector('${inset}');
+      const box=el.getBoundingClientRect(), parent=el.parentElement.getBoundingClientRect();
+      return box.width>=44 && box.width<=parent.width*.26 && parent.right-box.right<14 &&
+        box.top-parent.top<14 && document.documentElement.scrollWidth<=innerWidth;
+    })()`),'camera inset at '+width);
+  }
+  await evaluate(`document.querySelector('${inset}').click()`);
+  await until(()=>evaluate(`!!document.querySelector('button[aria-label="Minimize guide"]')`),'expand');
+  const expanded='button[aria-label="Minimize guide"]';
+  const center=()=>evaluate(`(()=>{
+    const el=document.querySelector('${expanded}');
+    el.scrollIntoView({block:'center',behavior:'instant'});
+    const b=el.getBoundingClientRect();
+    return {x:b.x+b.width/2,y:b.y+b.height/2};
+  })()`);
+  const mouse=(type,point)=>send('Input.dispatchMouseEvent',{type,...point,button:'left',clickCount:1});
+  const start=await center();
+  await mouse('mousePressed',start);
+  await mouse('mouseMoved',{x:4,y:start.y});
+  await mouse('mouseReleased',{x:4,y:start.y});
+  await sleep(350);
+  const moved=await center();
+  assert.ok(moved.x<start.x,'drag guide to left corner');
+  for(let i=0;i<2;i++){
+    await mouse('mousePressed',moved);
+    await mouse('mouseReleased',moved);
+  }
+  await until(()=>evaluate(`!!document.querySelector('button[aria-label="Show guide"]')`),'double tap to hide');
+  await click('Show guide');
+  await click('Hide guide');
+  await click('Show guide');
+  await click('Stop Cam');
+  await until(()=>evaluate(`!!document.querySelector('${guide}')`),'return to guide');
+  await click('Play guide');
   for (const pending of [false, true]) {
     if (pending) {
       await click('Quick Manual Log');
@@ -166,6 +246,7 @@ try {
   assert.equal((await read('workoutLogs')).length, 1);
   await click('Exercise Library');
   await until(()=>evaluate('document.querySelector("dialog[open]")?.innerText.includes("1347 results")'),'offline extended library');
+  assert.ok(await evaluate('document.querySelectorAll("dialog[open] [data-muscle-map]").length>10'));
   await evaluate(`const input = document.querySelector('dialog[open] input[type=search]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'3/4 sit-up');
     input.dispatchEvent(new Event('input',{bubbles:true}));`);

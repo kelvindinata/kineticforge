@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
           // Keep initial SW precache small (<850 KiB) so Android Chrome installs & activates in <1s.
           // Large MediaPipe WASM/model and exercise photos are cached permanently via CacheFirst runtimeCaching + background warm-up.
           globPatterns: ['**/*.{js,css,html,png,svg,bin}'],
-          globIgnores: ['**/mediapipe/**', '**/exercise-guides/**'],
+          globIgnores: ['**/mediapipe/**', '**/exercise-guides/**', '**/firebase-sync-*.js'],
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           runtimeCaching: [
@@ -105,6 +105,18 @@ export default defineConfig(({ mode }) => {
     ],
     worker: {
       format: 'iife',
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+              return 'firebase-sync';
+            }
+            return undefined;
+          },
+        },
+      },
     },
   };
 });

@@ -1,0 +1,1883 @@
+{
+  "version": 1,
+  "voice": "en-US-BrianNeural",
+  "language": "en-US",
+  "format": "mp3",
+  "profiles": {
+    "standard": {
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%"
+    },
+    "exercise_demo": {
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%"
+    },
+    "countdown": {
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%"
+    },
+    "form_correction": {
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%"
+    },
+    "motivation": {
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%"
+    },
+    "recovery": {
+      "rate": "-10%",
+      "pitch": "+0Hz",
+      "volume": "+0%"
+    }
+  },
+  "clips": [
+    {
+      "id": "test_welcome",
+      "category": "test",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Welcome to Kinetic Forge. Let's get to work!",
+      "preload": true
+    },
+    {
+      "id": "workout_welcome",
+      "category": "workout",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Welcome to Kinetic Forge.",
+      "preload": false
+    },
+    {
+      "id": "workout_ready",
+      "category": "workout",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Your workout is ready.",
+      "preload": false
+    },
+    {
+      "id": "workout_get_in_position",
+      "category": "workout",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Get into position.",
+      "preload": false
+    },
+    {
+      "id": "workout_prepare_next_set",
+      "category": "workout",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Prepare for your next set.",
+      "preload": false
+    },
+    {
+      "id": "workout_begin",
+      "category": "workout",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Begin your workout.",
+      "preload": false
+    },
+    {
+      "id": "workout_start_set",
+      "category": "workout",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Start set.",
+      "preload": true
+    },
+    {
+      "id": "workout_paused",
+      "category": "workout",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Paused.",
+      "preload": true
+    },
+    {
+      "id": "workout_resumed",
+      "category": "workout",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Resumed. Keep pushing.",
+      "preload": true
+    },
+    {
+      "id": "workout_set_complete",
+      "category": "workout",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Set complete.",
+      "preload": true
+    },
+    {
+      "id": "workout_complete",
+      "category": "workout",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "Workout complete.",
+      "preload": false
+    },
+    {
+      "id": "timer_get_ready",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Get ready.",
+      "preload": true
+    },
+    {
+      "id": "timer_count_1",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "One",
+      "preload": true
+    },
+    {
+      "id": "timer_count_2",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Two",
+      "preload": true
+    },
+    {
+      "id": "timer_count_3",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Three",
+      "preload": true
+    },
+    {
+      "id": "timer_count_4",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Four",
+      "preload": true
+    },
+    {
+      "id": "timer_count_5",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Five",
+      "preload": true
+    },
+    {
+      "id": "timer_count_6",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Six",
+      "preload": false
+    },
+    {
+      "id": "timer_count_7",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Seven",
+      "preload": false
+    },
+    {
+      "id": "timer_count_8",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Eight",
+      "preload": false
+    },
+    {
+      "id": "timer_count_9",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Nine",
+      "preload": false
+    },
+    {
+      "id": "timer_count_10",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Ten",
+      "preload": false
+    },
+    {
+      "id": "timer_begin",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Begin.",
+      "preload": true
+    },
+    {
+      "id": "timer_10s_remaining",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Ten seconds remaining.",
+      "preload": true
+    },
+    {
+      "id": "timer_5s_remaining",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Five seconds remaining.",
+      "preload": true
+    },
+    {
+      "id": "timer_times_up",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Time's up.",
+      "preload": true
+    },
+    {
+      "id": "timer_rest_begins",
+      "category": "rest",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Rest begins now.",
+      "preload": true
+    },
+    {
+      "id": "timer_next_set_coming",
+      "category": "rest",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Your next set is coming up.",
+      "preload": false
+    },
+    {
+      "id": "timer_rest_complete",
+      "category": "rest",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Rest complete.",
+      "preload": true
+    },
+    {
+      "id": "timer_interval_work",
+      "category": "countdown",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Work!",
+      "preload": true
+    },
+    {
+      "id": "timer_interval_rest",
+      "category": "rest",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Rest.",
+      "preload": true
+    },
+    {
+      "id": "timer_interval_complete",
+      "category": "motivation",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "Interval complete. Great work.",
+      "preload": false
+    },
+    {
+      "id": "rep_1",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "1",
+      "preload": true
+    },
+    {
+      "id": "rep_2",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "2",
+      "preload": true
+    },
+    {
+      "id": "rep_3",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "3",
+      "preload": true
+    },
+    {
+      "id": "rep_4",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "4",
+      "preload": true
+    },
+    {
+      "id": "rep_5",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "5",
+      "preload": true
+    },
+    {
+      "id": "rep_6",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "6",
+      "preload": true
+    },
+    {
+      "id": "rep_7",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "7",
+      "preload": true
+    },
+    {
+      "id": "rep_8",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "8",
+      "preload": true
+    },
+    {
+      "id": "rep_9",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "9",
+      "preload": true
+    },
+    {
+      "id": "rep_10",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "10",
+      "preload": true
+    },
+    {
+      "id": "rep_11",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "11",
+      "preload": true
+    },
+    {
+      "id": "rep_12",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "12",
+      "preload": true
+    },
+    {
+      "id": "rep_13",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "13",
+      "preload": true
+    },
+    {
+      "id": "rep_14",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "14",
+      "preload": true
+    },
+    {
+      "id": "rep_15",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "15",
+      "preload": true
+    },
+    {
+      "id": "rep_16",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "16",
+      "preload": false
+    },
+    {
+      "id": "rep_17",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "17",
+      "preload": false
+    },
+    {
+      "id": "rep_18",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "18",
+      "preload": false
+    },
+    {
+      "id": "rep_19",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "19",
+      "preload": false
+    },
+    {
+      "id": "rep_20",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "20",
+      "preload": false
+    },
+    {
+      "id": "rep_21",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "21",
+      "preload": false
+    },
+    {
+      "id": "rep_22",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "22",
+      "preload": false
+    },
+    {
+      "id": "rep_23",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "23",
+      "preload": false
+    },
+    {
+      "id": "rep_24",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "24",
+      "preload": false
+    },
+    {
+      "id": "rep_25",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "25",
+      "preload": false
+    },
+    {
+      "id": "rep_26",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "26",
+      "preload": false
+    },
+    {
+      "id": "rep_27",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "27",
+      "preload": false
+    },
+    {
+      "id": "rep_28",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "28",
+      "preload": false
+    },
+    {
+      "id": "rep_29",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "29",
+      "preload": false
+    },
+    {
+      "id": "rep_30",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "30",
+      "preload": false
+    },
+    {
+      "id": "rep_31",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "31",
+      "preload": false
+    },
+    {
+      "id": "rep_32",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "32",
+      "preload": false
+    },
+    {
+      "id": "rep_33",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "33",
+      "preload": false
+    },
+    {
+      "id": "rep_34",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "34",
+      "preload": false
+    },
+    {
+      "id": "rep_35",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "35",
+      "preload": false
+    },
+    {
+      "id": "rep_36",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "36",
+      "preload": false
+    },
+    {
+      "id": "rep_37",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "37",
+      "preload": false
+    },
+    {
+      "id": "rep_38",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "38",
+      "preload": false
+    },
+    {
+      "id": "rep_39",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "39",
+      "preload": false
+    },
+    {
+      "id": "rep_40",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "40",
+      "preload": false
+    },
+    {
+      "id": "rep_41",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "41",
+      "preload": false
+    },
+    {
+      "id": "rep_42",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "42",
+      "preload": false
+    },
+    {
+      "id": "rep_43",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "43",
+      "preload": false
+    },
+    {
+      "id": "rep_44",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "44",
+      "preload": false
+    },
+    {
+      "id": "rep_45",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "45",
+      "preload": false
+    },
+    {
+      "id": "rep_46",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "46",
+      "preload": false
+    },
+    {
+      "id": "rep_47",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "47",
+      "preload": false
+    },
+    {
+      "id": "rep_48",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "48",
+      "preload": false
+    },
+    {
+      "id": "rep_49",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "49",
+      "preload": false
+    },
+    {
+      "id": "rep_50",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "50",
+      "preload": false
+    },
+    {
+      "id": "rep_51",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "51",
+      "preload": false
+    },
+    {
+      "id": "rep_52",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "52",
+      "preload": false
+    },
+    {
+      "id": "rep_53",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "53",
+      "preload": false
+    },
+    {
+      "id": "rep_54",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "54",
+      "preload": false
+    },
+    {
+      "id": "rep_55",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "55",
+      "preload": false
+    },
+    {
+      "id": "rep_56",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "56",
+      "preload": false
+    },
+    {
+      "id": "rep_57",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "57",
+      "preload": false
+    },
+    {
+      "id": "rep_58",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "58",
+      "preload": false
+    },
+    {
+      "id": "rep_59",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "59",
+      "preload": false
+    },
+    {
+      "id": "rep_60",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "60",
+      "preload": false
+    },
+    {
+      "id": "rep_61",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "61",
+      "preload": false
+    },
+    {
+      "id": "rep_62",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "62",
+      "preload": false
+    },
+    {
+      "id": "rep_63",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "63",
+      "preload": false
+    },
+    {
+      "id": "rep_64",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "64",
+      "preload": false
+    },
+    {
+      "id": "rep_65",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "65",
+      "preload": false
+    },
+    {
+      "id": "rep_66",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "66",
+      "preload": false
+    },
+    {
+      "id": "rep_67",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "67",
+      "preload": false
+    },
+    {
+      "id": "rep_68",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "68",
+      "preload": false
+    },
+    {
+      "id": "rep_69",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "69",
+      "preload": false
+    },
+    {
+      "id": "rep_70",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "70",
+      "preload": false
+    },
+    {
+      "id": "rep_71",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "71",
+      "preload": false
+    },
+    {
+      "id": "rep_72",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "72",
+      "preload": false
+    },
+    {
+      "id": "rep_73",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "73",
+      "preload": false
+    },
+    {
+      "id": "rep_74",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "74",
+      "preload": false
+    },
+    {
+      "id": "rep_75",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "75",
+      "preload": false
+    },
+    {
+      "id": "rep_76",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "76",
+      "preload": false
+    },
+    {
+      "id": "rep_77",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "77",
+      "preload": false
+    },
+    {
+      "id": "rep_78",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "78",
+      "preload": false
+    },
+    {
+      "id": "rep_79",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "79",
+      "preload": false
+    },
+    {
+      "id": "rep_80",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "80",
+      "preload": false
+    },
+    {
+      "id": "rep_81",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "81",
+      "preload": false
+    },
+    {
+      "id": "rep_82",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "82",
+      "preload": false
+    },
+    {
+      "id": "rep_83",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "83",
+      "preload": false
+    },
+    {
+      "id": "rep_84",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "84",
+      "preload": false
+    },
+    {
+      "id": "rep_85",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "85",
+      "preload": false
+    },
+    {
+      "id": "rep_86",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "86",
+      "preload": false
+    },
+    {
+      "id": "rep_87",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "87",
+      "preload": false
+    },
+    {
+      "id": "rep_88",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "88",
+      "preload": false
+    },
+    {
+      "id": "rep_89",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "89",
+      "preload": false
+    },
+    {
+      "id": "rep_90",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "90",
+      "preload": false
+    },
+    {
+      "id": "rep_91",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "91",
+      "preload": false
+    },
+    {
+      "id": "rep_92",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "92",
+      "preload": false
+    },
+    {
+      "id": "rep_93",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "93",
+      "preload": false
+    },
+    {
+      "id": "rep_94",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "94",
+      "preload": false
+    },
+    {
+      "id": "rep_95",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "95",
+      "preload": false
+    },
+    {
+      "id": "rep_96",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "96",
+      "preload": false
+    },
+    {
+      "id": "rep_97",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "97",
+      "preload": false
+    },
+    {
+      "id": "rep_98",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "98",
+      "preload": false
+    },
+    {
+      "id": "rep_99",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "99",
+      "preload": false
+    },
+    {
+      "id": "rep_100",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "100",
+      "preload": false
+    },
+    {
+      "id": "rep_halfway",
+      "category": "rep",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "Halfway there.",
+      "preload": false
+    },
+    {
+      "id": "rep_three_more",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Three more reps.",
+      "preload": false
+    },
+    {
+      "id": "rep_two_more",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Two more reps.",
+      "preload": false
+    },
+    {
+      "id": "rep_last_rep",
+      "category": "rep",
+      "profile": "countdown",
+      "rate": "+5%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Last rep.",
+      "preload": false
+    },
+    {
+      "id": "ex_bodyweight_squat",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Bodyweight Squat. Stand sideways to the camera. Control a two-second descent below parallel, keep knees tracking over toes, and drive up tall.",
+      "preload": false,
+      "exerciseId": "bodyweight_squat"
+    },
+    {
+      "id": "ex_goblet_squat",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Dumbbell Goblet Squat. Stand sideways to the camera. Cup the dumbbell tight against your chest, elbows tucked down, drop hips between knees, and drive up strong.",
+      "preload": false,
+      "exerciseId": "goblet_squat"
+    },
+    {
+      "id": "ex_barbell_squat",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Barbell Squat. Stand sideways to the camera so your full body stays visible. Brace your core, lower for two seconds to parallel, and drive up strong!",
+      "preload": false,
+      "exerciseId": "barbell_squat"
+    },
+    {
+      "id": "ex_db_lunge",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Dumbbell Split Squat. Keep your chest tall, drop your back knee straight down under your hip, and drive cleanly through your front foot.",
+      "preload": false,
+      "exerciseId": "db_lunge"
+    },
+    {
+      "id": "ex_incline_pushup",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Incline Push-up. Hands on a sturdy elevated surface, keep a straight plank line, lower chest under control, and press all the way up.",
+      "preload": false,
+      "exerciseId": "incline_pushup"
+    },
+    {
+      "id": "ex_pushup",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Push-up. Side view to the camera. Hold a crisp high plank, lower your chest with elbows tucked at forty-five degrees, and press to full lockout!",
+      "preload": false,
+      "exerciseId": "pushup"
+    },
+    {
+      "id": "ex_archer_pushup",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Archer or Decline Push-up. Lock your core tight, lower under slow control, and drive powerfully through your working arm.",
+      "preload": false,
+      "exerciseId": "archer_pushup"
+    },
+    {
+      "id": "ex_rdl",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Romanian Deadlift. Side view to the camera. Soft knee bend, push your hips straight back keeping weight close to your thighs, then drive hips forward!",
+      "preload": false,
+      "exerciseId": "rdl"
+    },
+    {
+      "id": "ex_db_rdl",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Dumbbell RDL. Stand sideways. Keep a soft steady knee bend, slide dumbbells down your thighs by pushing hips back, and squeeze glutes at the top.",
+      "preload": false,
+      "exerciseId": "db_rdl"
+    },
+    {
+      "id": "ex_bodyweight_hinge",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Bodyweight Hip Hinge. Keep your back flat and knee soft, hinge smoothly at the hips, and stand tall.",
+      "preload": false,
+      "exerciseId": "bodyweight_hinge"
+    },
+    {
+      "id": "ex_db_overhead_press",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Dumbbell Overhead Press. Face the camera at a slight angle. Rack dumbbells at shoulders, brace your core, and press both arms smoothly to full overhead lockout!",
+      "preload": false,
+      "exerciseId": "db_overhead_press"
+    },
+    {
+      "id": "ex_pike_pushup",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Pike Push-up. Raise hips high into an inverted V, lower head gently forward of your hands, and press strongly back up.",
+      "preload": false,
+      "exerciseId": "pike_pushup"
+    },
+    {
+      "id": "ex_pullup",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Pull-up. Start from a solid dead hang, pull your elbows down toward your ribs until your chin clears the bar, and lower under control!",
+      "preload": false,
+      "exerciseId": "pullup"
+    },
+    {
+      "id": "ex_db_row",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Dumbbell Bent-Over Row. Hinge hips back with a flat spine, pull dumbbells toward your lower ribs, squeeze at the top, and lower for two seconds.",
+      "preload": false,
+      "exerciseId": "db_row"
+    },
+    {
+      "id": "ex_towel_row",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Bodyweight Row. Keep your torso rigid, pull your chest cleanly toward your hands, and squeeze your back muscles.",
+      "preload": false,
+      "exerciseId": "towel_row"
+    },
+    {
+      "id": "ex_plank_interval",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Plank Core Hold. Stack elbows under shoulders, tuck your pelvis slightly, brace your abs hard, and breathe steadily!",
+      "preload": false,
+      "exerciseId": "plank_interval"
+    },
+    {
+      "id": "ex_ghost_jump_rope",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Ghost Jump Rope! Stay light on the balls of your feet, keep your elbows tucked in, spin your wrists smoothly, and hold a steady rhythm!",
+      "preload": false,
+      "exerciseId": "ghost_jump_rope"
+    },
+    {
+      "id": "ex_jumping_jacks",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Jumping Jacks! Land softly on the balls of your feet, reach arms cleanly overhead, and keep a steady breathing rhythm!",
+      "preload": false,
+      "exerciseId": "jumping_jacks"
+    },
+    {
+      "id": "ex_shadow_boxing",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Shadow Boxing! Guard up high, stay light on your feet, snap sharp jab-cross combos, and breathe on every punch!",
+      "preload": false,
+      "exerciseId": "shadow_boxing"
+    },
+    {
+      "id": "ex_high_knees",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "High Knees Sprint! Chest tall, pump your arms fast, drive knees right up to hip height — go hard for thirty seconds!",
+      "preload": false,
+      "exerciseId": "high_knees"
+    },
+    {
+      "id": "ex_mountain_climbers",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Mountain Climbers! Stack shoulders over wrists, keep hips low, and drive knees fast toward your chest!",
+      "preload": false,
+      "exerciseId": "mountain_climbers"
+    },
+    {
+      "id": "ex_lateral_skaters",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Lateral Skaters! Push explosively side to side, absorb each landing softly with your hip, and keep a strong athletic rhythm!",
+      "preload": false,
+      "exerciseId": "lateral_skaters"
+    },
+    {
+      "id": "ex_burpees",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Burpees! Drop cleanly to a strong plank, snap your feet forward, and explode up with hands overhead — you got this!",
+      "preload": false,
+      "exerciseId": "burpees"
+    },
+    {
+      "id": "form_chest_up",
+      "category": "correction",
+      "profile": "form_correction",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Keep your chest up.",
+      "preload": false
+    },
+    {
+      "id": "form_core_engaged",
+      "category": "correction",
+      "profile": "form_correction",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Keep your core engaged.",
+      "preload": false
+    },
+    {
+      "id": "form_slow_down",
+      "category": "correction",
+      "profile": "form_correction",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Slow down.",
+      "preload": false
+    },
+    {
+      "id": "form_control_movement",
+      "category": "correction",
+      "profile": "form_correction",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Control your movement.",
+      "preload": false
+    },
+    {
+      "id": "form_knees_aligned",
+      "category": "correction",
+      "profile": "form_correction",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Keep your knees aligned with your toes.",
+      "preload": false
+    },
+    {
+      "id": "form_drop_hips_lower",
+      "category": "correction",
+      "profile": "form_correction",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Drop your hips slightly lower.",
+      "preload": false
+    },
+    {
+      "id": "form_good_rep",
+      "category": "motivation",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "Good repetition.",
+      "preload": false
+    },
+    {
+      "id": "form_move_back_frame",
+      "category": "tracking",
+      "profile": "form_correction",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Move back into the camera frame.",
+      "preload": true
+    },
+    {
+      "id": "form_full_body_visible",
+      "category": "tracking",
+      "profile": "form_correction",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Make sure your full body is visible.",
+      "preload": true
+    },
+    {
+      "id": "form_turn_sideways",
+      "category": "tracking",
+      "profile": "form_correction",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Turn ninety degrees sideways so side view depth can be measured.",
+      "preload": true
+    },
+    {
+      "id": "form_unable_to_assess",
+      "category": "tracking",
+      "profile": "standard",
+      "rate": "+0%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Unable to assess form. Adjust camera positioning so your body stays visible.",
+      "preload": false
+    },
+    {
+      "id": "motivation_great_work",
+      "category": "motivation",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "Great work.",
+      "preload": false
+    },
+    {
+      "id": "motivation_keep_it_up",
+      "category": "motivation",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "Keep it up.",
+      "preload": false
+    },
+    {
+      "id": "motivation_you_got_this",
+      "category": "motivation",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "You've got this.",
+      "preload": false
+    },
+    {
+      "id": "motivation_excellent_effort",
+      "category": "motivation",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "Excellent effort.",
+      "preload": false
+    },
+    {
+      "id": "motivation_personal_record",
+      "category": "motivation",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "Personal record achieved.",
+      "preload": true
+    },
+    {
+      "id": "motivation_another_set",
+      "category": "motivation",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "That's another set completed.",
+      "preload": false
+    },
+    {
+      "id": "motivation_stay_consistent",
+      "category": "motivation",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "Stay consistent.",
+      "preload": false
+    },
+    {
+      "id": "motivation_workout_well_done",
+      "category": "motivation",
+      "profile": "motivation",
+      "rate": "+5%",
+      "pitch": "+5Hz",
+      "volume": "+0%",
+      "text": "Workout complete. Well done.",
+      "preload": false
+    },
+    {
+      "id": "safety_recover",
+      "category": "recovery",
+      "profile": "recovery",
+      "rate": "-10%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Take a moment to recover.",
+      "preload": false
+    },
+    {
+      "id": "safety_breathe",
+      "category": "recovery",
+      "profile": "recovery",
+      "rate": "-10%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Remember to breathe.",
+      "preload": false
+    },
+    {
+      "id": "safety_water",
+      "category": "recovery",
+      "profile": "recovery",
+      "rate": "-10%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Take a water break when needed.",
+      "preload": false
+    },
+    {
+      "id": "safety_stop_pain",
+      "category": "safety",
+      "profile": "recovery",
+      "rate": "-10%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Stop if you experience pain or dizziness.",
+      "preload": false
+    }
+  ]
+}

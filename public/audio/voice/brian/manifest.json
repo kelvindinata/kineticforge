@@ -1,0 +1,1648 @@
+{
+  "version": "89bfaf78b0b6",
+  "voice": "en-US-BrianNeural",
+  "language": "en-US",
+  "format": "mp3",
+  "clipCount": 182,
+  "totalBytes": 2929968,
+  "clips": {
+    "test_welcome": {
+      "file": "test_welcome.mp3",
+      "text": "Welcome to Kinetic Forge. Let's get to work!",
+      "category": "test",
+      "profile": "standard",
+      "hash": "b5512b7773fa09e8",
+      "bytes": 17424,
+      "preload": true
+    },
+    "workout_welcome": {
+      "file": "workout_welcome.mp3",
+      "text": "Welcome to Kinetic Forge.",
+      "category": "workout",
+      "profile": "standard",
+      "hash": "ef13a0d9387e517f",
+      "bytes": 11232,
+      "preload": false
+    },
+    "workout_ready": {
+      "file": "workout_ready.mp3",
+      "text": "Your workout is ready.",
+      "category": "workout",
+      "profile": "standard",
+      "hash": "bbdab8ff83872bf8",
+      "bytes": 11232,
+      "preload": false
+    },
+    "workout_get_in_position": {
+      "file": "workout_get_in_position.mp3",
+      "text": "Get into position.",
+      "category": "workout",
+      "profile": "standard",
+      "hash": "7c09ec53d01112db",
+      "bytes": 11232,
+      "preload": false
+    },
+    "workout_prepare_next_set": {
+      "file": "workout_prepare_next_set.mp3",
+      "text": "Prepare for your next set.",
+      "category": "workout",
+      "profile": "standard",
+      "hash": "38c77acaa7055543",
+      "bytes": 11232,
+      "preload": false
+    },
+    "workout_begin": {
+      "file": "workout_begin.mp3",
+      "text": "Begin your workout.",
+      "category": "workout",
+      "profile": "standard",
+      "hash": "6fc3a5efab3fa296",
+      "bytes": 11232,
+      "preload": false
+    },
+    "workout_start_set": {
+      "file": "workout_start_set.mp3",
+      "text": "Start set.",
+      "category": "workout",
+      "profile": "countdown",
+      "hash": "c89efffbd0c6c705",
+      "bytes": 11232,
+      "preload": true
+    },
+    "workout_paused": {
+      "file": "workout_paused.mp3",
+      "text": "Paused.",
+      "category": "workout",
+      "profile": "standard",
+      "hash": "58106e18c28ae041",
+      "bytes": 11232,
+      "preload": true
+    },
+    "workout_resumed": {
+      "file": "workout_resumed.mp3",
+      "text": "Resumed. Keep pushing.",
+      "category": "workout",
+      "profile": "countdown",
+      "hash": "4f8d7fddde2c900b",
+      "bytes": 11952,
+      "preload": true
+    },
+    "workout_set_complete": {
+      "file": "workout_set_complete.mp3",
+      "text": "Set complete.",
+      "category": "workout",
+      "profile": "standard",
+      "hash": "a0f2fc6a0f51b8b8",
+      "bytes": 11232,
+      "preload": true
+    },
+    "workout_complete": {
+      "file": "workout_complete.mp3",
+      "text": "Workout complete.",
+      "category": "workout",
+      "profile": "motivation",
+      "hash": "66b0e2d6493df7ed",
+      "bytes": 11232,
+      "preload": false
+    },
+    "timer_get_ready": {
+      "file": "timer_get_ready.mp3",
+      "text": "Get ready.",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "704c10f9904fd344",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_count_1": {
+      "file": "timer_count_1.mp3",
+      "text": "One",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "9583cf48c067061e",
+      "bytes": 5040,
+      "preload": true
+    },
+    "timer_count_2": {
+      "file": "timer_count_2.mp3",
+      "text": "Two",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "a1ea9cfecebe8d9d",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_count_3": {
+      "file": "timer_count_3.mp3",
+      "text": "Three",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "fa29db1488bdf35c",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_count_4": {
+      "file": "timer_count_4.mp3",
+      "text": "Four",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "11ba1f8980daa737",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_count_5": {
+      "file": "timer_count_5.mp3",
+      "text": "Five",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "a32534ad0067d2d9",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_count_6": {
+      "file": "timer_count_6.mp3",
+      "text": "Six",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "2a01169a8472c704",
+      "bytes": 11232,
+      "preload": false
+    },
+    "timer_count_7": {
+      "file": "timer_count_7.mp3",
+      "text": "Seven",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "2c3c9caf45f3292c",
+      "bytes": 11232,
+      "preload": false
+    },
+    "timer_count_8": {
+      "file": "timer_count_8.mp3",
+      "text": "Eight",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "fb783a453117a353",
+      "bytes": 5040,
+      "preload": false
+    },
+    "timer_count_9": {
+      "file": "timer_count_9.mp3",
+      "text": "Nine",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "3c5c97f661003110",
+      "bytes": 11232,
+      "preload": false
+    },
+    "timer_count_10": {
+      "file": "timer_count_10.mp3",
+      "text": "Ten",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "50f0d3ee3a59e869",
+      "bytes": 11232,
+      "preload": false
+    },
+    "timer_begin": {
+      "file": "timer_begin.mp3",
+      "text": "Begin.",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "a41673db958dc269",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_10s_remaining": {
+      "file": "timer_10s_remaining.mp3",
+      "text": "Ten seconds remaining.",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "ba96d8424d252f66",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_5s_remaining": {
+      "file": "timer_5s_remaining.mp3",
+      "text": "Five seconds remaining.",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "0dfee7d78f69c521",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_times_up": {
+      "file": "timer_times_up.mp3",
+      "text": "Time's up.",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "380090b194bdc608",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_rest_begins": {
+      "file": "timer_rest_begins.mp3",
+      "text": "Rest begins now.",
+      "category": "rest",
+      "profile": "standard",
+      "hash": "ef763276bdeb9e85",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_next_set_coming": {
+      "file": "timer_next_set_coming.mp3",
+      "text": "Your next set is coming up.",
+      "category": "rest",
+      "profile": "standard",
+      "hash": "bf338f153ed82641",
+      "bytes": 11232,
+      "preload": false
+    },
+    "timer_rest_complete": {
+      "file": "timer_rest_complete.mp3",
+      "text": "Rest complete.",
+      "category": "rest",
+      "profile": "standard",
+      "hash": "eee2dd787ee3ba03",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_interval_work": {
+      "file": "timer_interval_work.mp3",
+      "text": "Work!",
+      "category": "countdown",
+      "profile": "countdown",
+      "hash": "f84d308718b5a0a1",
+      "bytes": 5040,
+      "preload": true
+    },
+    "timer_interval_rest": {
+      "file": "timer_interval_rest.mp3",
+      "text": "Rest.",
+      "category": "rest",
+      "profile": "standard",
+      "hash": "526b08a957090d5f",
+      "bytes": 11232,
+      "preload": true
+    },
+    "timer_interval_complete": {
+      "file": "timer_interval_complete.mp3",
+      "text": "Interval complete. Great work.",
+      "category": "motivation",
+      "profile": "motivation",
+      "hash": "7cea647110430e1c",
+      "bytes": 13392,
+      "preload": false
+    },
+    "rep_1": {
+      "file": "rep_1.mp3",
+      "text": "1",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "fe15d3e725e4f4c1",
+      "bytes": 5040,
+      "preload": true
+    },
+    "rep_2": {
+      "file": "rep_2.mp3",
+      "text": "2",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "e4ef451798c24f7d",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_3": {
+      "file": "rep_3.mp3",
+      "text": "3",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "b1b1ecbc68c89d41",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_4": {
+      "file": "rep_4.mp3",
+      "text": "4",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "815176af5312a05f",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_5": {
+      "file": "rep_5.mp3",
+      "text": "5",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "e0d6756fee48eb1d",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_6": {
+      "file": "rep_6.mp3",
+      "text": "6",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "27808713520e649d",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_7": {
+      "file": "rep_7.mp3",
+      "text": "7",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "7022eaa1d09057f2",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_8": {
+      "file": "rep_8.mp3",
+      "text": "8",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "554711eaca3c6755",
+      "bytes": 5040,
+      "preload": true
+    },
+    "rep_9": {
+      "file": "rep_9.mp3",
+      "text": "9",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "377398bf85b096ef",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_10": {
+      "file": "rep_10.mp3",
+      "text": "10",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "0e9d119eeeda11a2",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_11": {
+      "file": "rep_11.mp3",
+      "text": "11",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "359c013435fcbbf6",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_12": {
+      "file": "rep_12.mp3",
+      "text": "12",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "44a25f1dbdbf36de",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_13": {
+      "file": "rep_13.mp3",
+      "text": "13",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "d0dc4eaee7cea8ff",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_14": {
+      "file": "rep_14.mp3",
+      "text": "14",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "6a63be7d9ea8ce87",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_15": {
+      "file": "rep_15.mp3",
+      "text": "15",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "9f64ef2f02a46b34",
+      "bytes": 11232,
+      "preload": true
+    },
+    "rep_16": {
+      "file": "rep_16.mp3",
+      "text": "16",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "4a246583c1ea25f4",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_17": {
+      "file": "rep_17.mp3",
+      "text": "17",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "e331bed177629e58",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_18": {
+      "file": "rep_18.mp3",
+      "text": "18",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "4bf3e79b6fa57b92",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_19": {
+      "file": "rep_19.mp3",
+      "text": "19",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "c41700fb58ed2db1",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_20": {
+      "file": "rep_20.mp3",
+      "text": "20",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "f2d17d79abb74a8c",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_21": {
+      "file": "rep_21.mp3",
+      "text": "21",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "31f63d03aa351453",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_22": {
+      "file": "rep_22.mp3",
+      "text": "22",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "0578a9a15a81280b",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_23": {
+      "file": "rep_23.mp3",
+      "text": "23",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "115700c2786e522c",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_24": {
+      "file": "rep_24.mp3",
+      "text": "24",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "96739c560a6ea45a",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_25": {
+      "file": "rep_25.mp3",
+      "text": "25",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "81b0a19b123868e1",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_26": {
+      "file": "rep_26.mp3",
+      "text": "26",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "2c48675510663cb6",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_27": {
+      "file": "rep_27.mp3",
+      "text": "27",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "9bfffa3d222cccfa",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_28": {
+      "file": "rep_28.mp3",
+      "text": "28",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "909b3cdaf12ae946",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_29": {
+      "file": "rep_29.mp3",
+      "text": "29",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "c99412a7cfa082b3",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_30": {
+      "file": "rep_30.mp3",
+      "text": "30",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "7eebe64abcf801eb",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_31": {
+      "file": "rep_31.mp3",
+      "text": "31",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "6c53770bdee0c39f",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_32": {
+      "file": "rep_32.mp3",
+      "text": "32",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "20a489c9f723dd09",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_33": {
+      "file": "rep_33.mp3",
+      "text": "33",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "02741dec76c0ce1e",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_34": {
+      "file": "rep_34.mp3",
+      "text": "34",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "ec32a0e29fcbe559",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_35": {
+      "file": "rep_35.mp3",
+      "text": "35",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "f9606f59558ecb63",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_36": {
+      "file": "rep_36.mp3",
+      "text": "36",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "5a1546b81144602f",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_37": {
+      "file": "rep_37.mp3",
+      "text": "37",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "765c2492b961ecaa",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_38": {
+      "file": "rep_38.mp3",
+      "text": "38",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "bd68a297a4a0e6b5",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_39": {
+      "file": "rep_39.mp3",
+      "text": "39",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "57d8214cf4cc6310",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_40": {
+      "file": "rep_40.mp3",
+      "text": "40",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "ce1b43e107752550",
+      "bytes": 5184,
+      "preload": false
+    },
+    "rep_41": {
+      "file": "rep_41.mp3",
+      "text": "41",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "14d94a29d7cde732",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_42": {
+      "file": "rep_42.mp3",
+      "text": "42",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "ae1e595428f7a9df",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_43": {
+      "file": "rep_43.mp3",
+      "text": "43",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "378fb79a1abb6dc5",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_44": {
+      "file": "rep_44.mp3",
+      "text": "44",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "eabd62801e5f023e",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_45": {
+      "file": "rep_45.mp3",
+      "text": "45",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "63e5dc8133052aa9",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_46": {
+      "file": "rep_46.mp3",
+      "text": "46",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "fad7e27859b36971",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_47": {
+      "file": "rep_47.mp3",
+      "text": "47",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "d96397230129d87c",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_48": {
+      "file": "rep_48.mp3",
+      "text": "48",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "32d8c584d109d87c",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_49": {
+      "file": "rep_49.mp3",
+      "text": "49",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "8dd28e551c79d8b0",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_50": {
+      "file": "rep_50.mp3",
+      "text": "50",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "4e4a0cbff5cc6527",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_51": {
+      "file": "rep_51.mp3",
+      "text": "51",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "79748a33afeaa3b9",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_52": {
+      "file": "rep_52.mp3",
+      "text": "52",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "3bbead750922881c",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_53": {
+      "file": "rep_53.mp3",
+      "text": "53",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "943c5ff8278c0ced",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_54": {
+      "file": "rep_54.mp3",
+      "text": "54",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "b9550f6fa4d08998",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_55": {
+      "file": "rep_55.mp3",
+      "text": "55",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "b9ca5140db7f6f57",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_56": {
+      "file": "rep_56.mp3",
+      "text": "56",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "7e1f4eb17e7ff495",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_57": {
+      "file": "rep_57.mp3",
+      "text": "57",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "b4ca69e8ce9d240d",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_58": {
+      "file": "rep_58.mp3",
+      "text": "58",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "3e0d46a845140bf4",
+      "bytes": 6480,
+      "preload": false
+    },
+    "rep_59": {
+      "file": "rep_59.mp3",
+      "text": "59",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "f31c0d012a77e6e8",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_60": {
+      "file": "rep_60.mp3",
+      "text": "60",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "8f853edffbb4d50c",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_61": {
+      "file": "rep_61.mp3",
+      "text": "61",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "124fc53f854fcc91",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_62": {
+      "file": "rep_62.mp3",
+      "text": "62",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "101900fa2a9365ff",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_63": {
+      "file": "rep_63.mp3",
+      "text": "63",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "9c148cd96ef20226",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_64": {
+      "file": "rep_64.mp3",
+      "text": "64",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "4f1a5276c6db7819",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_65": {
+      "file": "rep_65.mp3",
+      "text": "65",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "08c1d3eb3fcf53a9",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_66": {
+      "file": "rep_66.mp3",
+      "text": "66",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "ca4a49de84855937",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_67": {
+      "file": "rep_67.mp3",
+      "text": "67",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "791079e44e047a29",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_68": {
+      "file": "rep_68.mp3",
+      "text": "68",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "d848f4624ec08ea9",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_69": {
+      "file": "rep_69.mp3",
+      "text": "69",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "917e9170e62996c5",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_70": {
+      "file": "rep_70.mp3",
+      "text": "70",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "c2ab030894f3b77b",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_71": {
+      "file": "rep_71.mp3",
+      "text": "71",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "0f371999ab8a879a",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_72": {
+      "file": "rep_72.mp3",
+      "text": "72",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "5d30b5113f88010e",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_73": {
+      "file": "rep_73.mp3",
+      "text": "73",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "8f5adf13b53b3326",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_74": {
+      "file": "rep_74.mp3",
+      "text": "74",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "ce45ca6736e7b850",
+      "bytes": 7632,
+      "preload": false
+    },
+    "rep_75": {
+      "file": "rep_75.mp3",
+      "text": "75",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "d1ba9208e5844f6d",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_76": {
+      "file": "rep_76.mp3",
+      "text": "76",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "ebc139520e003ea0",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_77": {
+      "file": "rep_77.mp3",
+      "text": "77",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "1118d7db0bd385e3",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_78": {
+      "file": "rep_78.mp3",
+      "text": "78",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "1972389cfec0510c",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_79": {
+      "file": "rep_79.mp3",
+      "text": "79",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "3ea5d9880d10b6a1",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_80": {
+      "file": "rep_80.mp3",
+      "text": "80",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "3a2ffc1824d03747",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_81": {
+      "file": "rep_81.mp3",
+      "text": "81",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "428d8eabf1acdbd0",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_82": {
+      "file": "rep_82.mp3",
+      "text": "82",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "37b063e1c0ce1a2f",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_83": {
+      "file": "rep_83.mp3",
+      "text": "83",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "6f5220fcbac93db7",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_84": {
+      "file": "rep_84.mp3",
+      "text": "84",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "b80ca3d25d92bd13",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_85": {
+      "file": "rep_85.mp3",
+      "text": "85",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "70fc7f6cfcc26280",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_86": {
+      "file": "rep_86.mp3",
+      "text": "86",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "b1620c9b570db92a",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_87": {
+      "file": "rep_87.mp3",
+      "text": "87",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "10a04af7fab71bca",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_88": {
+      "file": "rep_88.mp3",
+      "text": "88",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "64ecc1980401c841",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_89": {
+      "file": "rep_89.mp3",
+      "text": "89",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "47c2ca6c829eaabc",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_90": {
+      "file": "rep_90.mp3",
+      "text": "90",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "eb8461fd365c944e",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_91": {
+      "file": "rep_91.mp3",
+      "text": "91",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "61fde2f477b0cc9b",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_92": {
+      "file": "rep_92.mp3",
+      "text": "92",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "fb94673b8a7bd454",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_93": {
+      "file": "rep_93.mp3",
+      "text": "93",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "30032d005b655849",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_94": {
+      "file": "rep_94.mp3",
+      "text": "94",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "a2a76dce8ccd98e2",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_95": {
+      "file": "rep_95.mp3",
+      "text": "95",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "7032f5a6e1fb4f61",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_96": {
+      "file": "rep_96.mp3",
+      "text": "96",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "028f02e1cadf284c",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_97": {
+      "file": "rep_97.mp3",
+      "text": "97",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "24c830048c9aa06f",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_98": {
+      "file": "rep_98.mp3",
+      "text": "98",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "6dc379cc38501a89",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_99": {
+      "file": "rep_99.mp3",
+      "text": "99",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "738fd7e0bee1221d",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_100": {
+      "file": "rep_100.mp3",
+      "text": "100",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "b6916e01bf29f530",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_halfway": {
+      "file": "rep_halfway.mp3",
+      "text": "Halfway there.",
+      "category": "rep",
+      "profile": "motivation",
+      "hash": "8393794a53af570b",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_three_more": {
+      "file": "rep_three_more.mp3",
+      "text": "Three more reps.",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "8038eb4af9937f45",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_two_more": {
+      "file": "rep_two_more.mp3",
+      "text": "Two more reps.",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "bd1e54bb86aba547",
+      "bytes": 11232,
+      "preload": false
+    },
+    "rep_last_rep": {
+      "file": "rep_last_rep.mp3",
+      "text": "Last rep.",
+      "category": "rep",
+      "profile": "countdown",
+      "hash": "b864ba4afab07488",
+      "bytes": 11232,
+      "preload": false
+    },
+    "ex_bodyweight_squat": {
+      "file": "ex_bodyweight_squat.mp3",
+      "text": "Bodyweight Squat. Stand sideways to the camera. Control a two-second descent below parallel, keep knees tracking over toes, and drive up tall.",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "8fd609999a20caa1",
+      "bytes": 57888,
+      "preload": false
+    },
+    "ex_goblet_squat": {
+      "file": "ex_goblet_squat.mp3",
+      "text": "Dumbbell Goblet Squat. Stand sideways to the camera. Cup the dumbbell tight against your chest, elbows tucked down, drop hips between knees, and drive up strong.",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "639efb1d146bad65",
+      "bytes": 62208,
+      "preload": false
+    },
+    "ex_barbell_squat": {
+      "file": "ex_barbell_squat.mp3",
+      "text": "Barbell Squat. Stand sideways to the camera so your full body stays visible. Brace your core, lower for two seconds to parallel, and drive up strong!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "e9ff3e9b2aa82170",
+      "bytes": 59904,
+      "preload": false
+    },
+    "ex_db_lunge": {
+      "file": "ex_db_lunge.mp3",
+      "text": "Dumbbell Split Squat. Keep your chest tall, drop your back knee straight down under your hip, and drive cleanly through your front foot.",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "232a4697673b7116",
+      "bytes": 43632,
+      "preload": false
+    },
+    "ex_incline_pushup": {
+      "file": "ex_incline_pushup.mp3",
+      "text": "Incline Push-up. Hands on a sturdy elevated surface, keep a straight plank line, lower chest under control, and press all the way up.",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "b644de89f8cda5a8",
+      "bytes": 49680,
+      "preload": false
+    },
+    "ex_pushup": {
+      "file": "ex_pushup.mp3",
+      "text": "Push-up. Side view to the camera. Hold a crisp high plank, lower your chest with elbows tucked at forty-five degrees, and press to full lockout!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "6bc225daabd628c7",
+      "bytes": 55584,
+      "preload": false
+    },
+    "ex_archer_pushup": {
+      "file": "ex_archer_pushup.mp3",
+      "text": "Archer or Decline Push-up. Lock your core tight, lower under slow control, and drive powerfully through your working arm.",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "a003ea5ab6bb7fb2",
+      "bytes": 45504,
+      "preload": false
+    },
+    "ex_rdl": {
+      "file": "ex_rdl.mp3",
+      "text": "Romanian Deadlift. Side view to the camera. Soft knee bend, push your hips straight back keeping weight close to your thighs, then drive hips forward!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "76a389b8829901e6",
+      "bytes": 55584,
+      "preload": false
+    },
+    "ex_db_rdl": {
+      "file": "ex_db_rdl.mp3",
+      "text": "Dumbbell RDL. Stand sideways. Keep a soft steady knee bend, slide dumbbells down your thighs by pushing hips back, and squeeze glutes at the top.",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "5481fe6fff2b32c4",
+      "bytes": 59616,
+      "preload": false
+    },
+    "ex_bodyweight_hinge": {
+      "file": "ex_bodyweight_hinge.mp3",
+      "text": "Bodyweight Hip Hinge. Keep your back flat and knee soft, hinge smoothly at the hips, and stand tall.",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "2cd7a95c3a648601",
+      "bytes": 37872,
+      "preload": false
+    },
+    "ex_db_overhead_press": {
+      "file": "ex_db_overhead_press.mp3",
+      "text": "Dumbbell Overhead Press. Face the camera at a slight angle. Rack dumbbells at shoulders, brace your core, and press both arms smoothly to full overhead lockout!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "199074ae76e357b6",
+      "bytes": 61776,
+      "preload": false
+    },
+    "ex_pike_pushup": {
+      "file": "ex_pike_pushup.mp3",
+      "text": "Pike Push-up. Raise hips high into an inverted V, lower head gently forward of your hands, and press strongly back up.",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "5a3f07da5ab3f741",
+      "bytes": 44640,
+      "preload": false
+    },
+    "ex_pullup": {
+      "file": "ex_pullup.mp3",
+      "text": "Pull-up. Start from a solid dead hang, pull your elbows down toward your ribs until your chin clears the bar, and lower under control!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "931e837b75167165",
+      "bytes": 49536,
+      "preload": false
+    },
+    "ex_db_row": {
+      "file": "ex_db_row.mp3",
+      "text": "Dumbbell Bent-Over Row. Hinge hips back with a flat spine, pull dumbbells toward your lower ribs, squeeze at the top, and lower for two seconds.",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "50cea2ddeea724e0",
+      "bytes": 53568,
+      "preload": false
+    },
+    "ex_towel_row": {
+      "file": "ex_towel_row.mp3",
+      "text": "Bodyweight Row. Keep your torso rigid, pull your chest cleanly toward your hands, and squeeze your back muscles.",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "c5e82587bff40ba8",
+      "bytes": 39888,
+      "preload": false
+    },
+    "ex_plank_interval": {
+      "file": "ex_plank_interval.mp3",
+      "text": "Plank Core Hold. Stack elbows under shoulders, tuck your pelvis slightly, brace your abs hard, and breathe steadily!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "70692c356ef325c3",
+      "bytes": 43200,
+      "preload": false
+    },
+    "ex_ghost_jump_rope": {
+      "file": "ex_ghost_jump_rope.mp3",
+      "text": "Ghost Jump Rope! Stay light on the balls of your feet, keep your elbows tucked in, spin your wrists smoothly, and hold a steady rhythm!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "fa7af3505b43e151",
+      "bytes": 46512,
+      "preload": false
+    },
+    "ex_jumping_jacks": {
+      "file": "ex_jumping_jacks.mp3",
+      "text": "Jumping Jacks! Land softly on the balls of your feet, reach arms cleanly overhead, and keep a steady breathing rhythm!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "a895eda74be5fc3d",
+      "bytes": 42912,
+      "preload": false
+    },
+    "ex_shadow_boxing": {
+      "file": "ex_shadow_boxing.mp3",
+      "text": "Shadow Boxing! Guard up high, stay light on your feet, snap sharp jab-cross combos, and breathe on every punch!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "6bc797e54cfb18ad",
+      "bytes": 46080,
+      "preload": false
+    },
+    "ex_high_knees": {
+      "file": "ex_high_knees.mp3",
+      "text": "High Knees Sprint! Chest tall, pump your arms fast, drive knees right up to hip height \u2014 go hard for thirty seconds!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "2d11949e668a83ac",
+      "bytes": 45936,
+      "preload": false
+    },
+    "ex_mountain_climbers": {
+      "file": "ex_mountain_climbers.mp3",
+      "text": "Mountain Climbers! Stack shoulders over wrists, keep hips low, and drive knees fast toward your chest!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "fe5ca56ffe7da229",
+      "bytes": 37872,
+      "preload": false
+    },
+    "ex_lateral_skaters": {
+      "file": "ex_lateral_skaters.mp3",
+      "text": "Lateral Skaters! Push explosively side to side, absorb each landing softly with your hip, and keep a strong athletic rhythm!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "4620b2e51fcb7b1a",
+      "bytes": 48672,
+      "preload": false
+    },
+    "ex_burpees": {
+      "file": "ex_burpees.mp3",
+      "text": "Burpees! Drop cleanly to a strong plank, snap your feet forward, and explode up with hands overhead \u2014 you got this!",
+      "category": "instruction",
+      "profile": "exercise_demo",
+      "hash": "0fa188b7b69c066e",
+      "bytes": 45072,
+      "preload": false
+    },
+    "form_chest_up": {
+      "file": "form_chest_up.mp3",
+      "text": "Keep your chest up.",
+      "category": "correction",
+      "profile": "form_correction",
+      "hash": "547052a98ed90437",
+      "bytes": 11232,
+      "preload": false
+    },
+    "form_core_engaged": {
+      "file": "form_core_engaged.mp3",
+      "text": "Keep your core engaged.",
+      "category": "correction",
+      "profile": "form_correction",
+      "hash": "59595aa5f1a57240",
+      "bytes": 11232,
+      "preload": false
+    },
+    "form_slow_down": {
+      "file": "form_slow_down.mp3",
+      "text": "Slow down.",
+      "category": "correction",
+      "profile": "form_correction",
+      "hash": "f73921135e511d7e",
+      "bytes": 11232,
+      "preload": false
+    },
+    "form_control_movement": {
+      "file": "form_control_movement.mp3",
+      "text": "Control your movement.",
+      "category": "correction",
+      "profile": "form_correction",
+      "hash": "785d9ec53600b27e",
+      "bytes": 11232,
+      "preload": false
+    },
+    "form_knees_aligned": {
+      "file": "form_knees_aligned.mp3",
+      "text": "Keep your knees aligned with your toes.",
+      "category": "correction",
+      "profile": "form_correction",
+      "hash": "b6c5c6a4bf64ebb9",
+      "bytes": 12672,
+      "preload": false
+    },
+    "form_drop_hips_lower": {
+      "file": "form_drop_hips_lower.mp3",
+      "text": "Drop your hips slightly lower.",
+      "category": "correction",
+      "profile": "form_correction",
+      "hash": "3387ce8903edc749",
+      "bytes": 11520,
+      "preload": false
+    },
+    "form_good_rep": {
+      "file": "form_good_rep.mp3",
+      "text": "Good repetition.",
+      "category": "motivation",
+      "profile": "motivation",
+      "hash": "b9dac5950d0a4882",
+      "bytes": 11232,
+      "preload": false
+    },
+    "form_move_back_frame": {
+      "file": "form_move_back_frame.mp3",
+      "text": "Move back into the camera frame.",
+      "category": "tracking",
+      "profile": "form_correction",
+      "hash": "dd24c11fea69c3ca",
+      "bytes": 12240,
+      "preload": true
+    },
+    "form_full_body_visible": {
+      "file": "form_full_body_visible.mp3",
+      "text": "Make sure your full body is visible.",
+      "category": "tracking",
+      "profile": "form_correction",
+      "hash": "c082151d83bece39",
+      "bytes": 14112,
+      "preload": true
+    },
+    "form_turn_sideways": {
+      "file": "form_turn_sideways.mp3",
+      "text": "Turn ninety degrees sideways so side view depth can be measured.",
+      "category": "tracking",
+      "profile": "form_correction",
+      "hash": "78d332a006fe5f3c",
+      "bytes": 24768,
+      "preload": true
+    },
+    "form_unable_to_assess": {
+      "file": "form_unable_to_assess.mp3",
+      "text": "Unable to assess form. Adjust camera positioning so your body stays visible.",
+      "category": "tracking",
+      "profile": "standard",
+      "hash": "edec8c8e3aa2ebbb",
+      "bytes": 28944,
+      "preload": false
+    },
+    "motivation_great_work": {
+      "file": "motivation_great_work.mp3",
+      "text": "Great work.",
+      "category": "motivation",
+      "profile": "motivation",
+      "hash": "6279a9c8a035994b",
+      "bytes": 11232,
+      "preload": false
+    },
+    "motivation_keep_it_up": {
+      "file": "motivation_keep_it_up.mp3",
+      "text": "Keep it up.",
+      "category": "motivation",
+      "profile": "motivation",
+      "hash": "553a371ed2b71549",
+      "bytes": 11232,
+      "preload": false
+    },
+    "motivation_you_got_this": {
+      "file": "motivation_you_got_this.mp3",
+      "text": "You've got this.",
+      "category": "motivation",
+      "profile": "motivation",
+      "hash": "8ec0afa18d7393e3",
+      "bytes": 11232,
+      "preload": false
+    },
+    "motivation_excellent_effort": {
+      "file": "motivation_excellent_effort.mp3",
+      "text": "Excellent effort.",
+      "category": "motivation",
+      "profile": "motivation",
+      "hash": "271ae13f5657d9dd",
+      "bytes": 11232,
+      "preload": false
+    },
+    "motivation_personal_record": {
+      "file": "motivation_personal_record.mp3",
+      "text": "Personal record achieved.",
+      "category": "motivation",
+      "profile": "motivation",
+      "hash": "106f2210c2b4f265",
+      "bytes": 11232,
+      "preload": true
+    },
+    "motivation_another_set": {
+      "file": "motivation_another_set.mp3",
+      "text": "That's another set completed.",
+      "category": "motivation",
+      "profile": "motivation",
+      "hash": "85c50ad42d86e277",
+      "bytes": 11232,
+      "preload": false
+    },
+    "motivation_stay_consistent": {
+      "file": "motivation_stay_consistent.mp3",
+      "text": "Stay consistent.",
+      "category": "motivation",
+      "profile": "motivation",
+      "hash": "29097fc0564075a9",
+      "bytes": 11232,
+      "preload": false
+    },
+    "motivation_workout_well_done": {
+      "file": "motivation_workout_well_done.mp3",
+      "text": "Workout complete. Well done.",
+      "category": "motivation",
+      "profile": "motivation",
+      "hash": "c91a5fb0f39debee",
+      "bytes": 12960,
+      "preload": false
+    },
+    "safety_recover": {
+      "file": "safety_recover.mp3",
+      "text": "Take a moment to recover.",
+      "category": "recovery",
+      "profile": "recovery",
+      "hash": "a52d9b47796de1ae",
+      "bytes": 11232,
+      "preload": false
+    },
+    "safety_breathe": {
+      "file": "safety_breathe.mp3",
+      "text": "Remember to breathe.",
+      "category": "recovery",
+      "profile": "recovery",
+      "hash": "b4a7426d42efc1a5",
+      "bytes": 11232,
+      "preload": false
+    },
+    "safety_water": {
+      "file": "safety_water.mp3",
+      "text": "Take a water break when needed.",
+      "category": "recovery",
+      "profile": "recovery",
+      "hash": "54d6d1198c078794",
+      "bytes": 12384,
+      "preload": false
+    },
+    "safety_stop_pain": {
+      "file": "safety_stop_pain.mp3",
+      "text": "Stop if you experience pain or dizziness.",
+      "category": "safety",
+      "profile": "recovery",
+      "hash": "1fb9492d90110c82",
+      "bytes": 18720,
+      "preload": false
+    }
+  }
+}

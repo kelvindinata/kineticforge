@@ -1,3 +1,4 @@
+import type { ProgressionState } from './progression';
 import type {
   EquipmentInventory,
   SetType,
@@ -268,6 +269,7 @@ export interface AppState {
   workoutSessions?: WorkoutSessionRecord[];
   equipmentInventory?: EquipmentInventory | null;
   tombstones?: SyncTombstone[];
+  progression?: ProgressionState;
 }
 
 export interface BackupEnvelope {

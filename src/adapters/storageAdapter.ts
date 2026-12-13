@@ -16,6 +16,7 @@ import {
   type WorkoutSetLog,
   type ZeppState,
 } from '../types/domain';
+import type { ProgressionState } from '../types/progression';
 import type {
   AppPreferences,
   EquipmentInventory,
@@ -481,6 +482,15 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
   }
   if (tombstones !== undefined) {
     hydratedState.tombstones = tombstones;
+  }
+  if (isPlainObject(raw.progression) && Array.isArray((raw.progression as unknown as ProgressionState).goalSnapshots)) {
+    const rawProg = raw.progression as unknown as Partial<ProgressionState>;
+    hydratedState.progression = {
+      xpRuleVersion: typeof rawProg.xpRuleVersion === 'number' ? rawProg.xpRuleVersion : 1,
+      goalSnapshots: rawProg.goalSnapshots as ProgressionState['goalSnapshots'],
+      recoverySessions: Array.isArray(rawProg.recoverySessions) ? rawProg.recoverySessions : [],
+      updatedAtIso: typeof rawProg.updatedAtIso === 'string' ? rawProg.updatedAtIso : new Date().toISOString(),
+    };
   }
 
   return { ok: true, state: hydratedState };

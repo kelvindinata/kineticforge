@@ -1,3 +1,4 @@
+import type { ProgressionState } from './progression';
 import type {
   AppSettings,
   BodyMetricEntry,
@@ -232,6 +233,7 @@ export interface UserDataSnapshot {
   backupStatus: BackupStatusDoc;
   savedWeights: SavedWeightsDoc;
   tombstones: SyncTombstone[];
+  progressionConfig?: ProgressionState;
 }
 
 export function createSyncMetadata(

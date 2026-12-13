@@ -99,7 +99,7 @@ export function computeSnapshotChecksums(snapshot: UserDataSnapshot): MigrationC
   const sortedEx = sortByKey(snapshot.customExercises, (x) => x.id);
   const sortedTombstones = sortByKey(snapshot.tombstones, (x) => x.compositeKey);
 
-  const docsCanonical = {
+  const docsCanonical: Record<string, unknown> = {
     planConfig: snapshot.planConfig,
     mealsConfig: snapshot.mealsConfig,
     zeppConfig: snapshot.zeppConfig,
@@ -107,6 +107,9 @@ export function computeSnapshotChecksums(snapshot: UserDataSnapshot): MigrationC
     savedWeights: snapshot.savedWeights,
     equipmentInventory: snapshot.equipmentInventory,
   };
+  if (snapshot.progressionConfig !== undefined) {
+    docsCanonical.progressionConfig = snapshot.progressionConfig;
+  }
 
   return {
     counts: {
@@ -304,6 +307,7 @@ export function appStateToUserDataSnapshot(
       lastUsedWeightsKg: { ...state.lastUsedWeightsKg },
     },
     tombstones: state.tombstones ?? [],
+    ...(state.progression ? { progressionConfig: state.progression } : {}),
   };
 }
 
@@ -311,7 +315,7 @@ export function userDataSnapshotToAppState(
   snapshot: UserDataSnapshot,
   settings = createDefaultState().settings,
 ): AppState {
-  return {
+  const out: AppState = {
     schemaVersion: 3,
     settings,
     savedWeightsKg: [...snapshot.savedWeights.savedWeightsKg],
@@ -337,6 +341,10 @@ export function userDataSnapshotToAppState(
     equipmentInventory: snapshot.equipmentInventory,
     tombstones: snapshot.tombstones,
   };
+  if (snapshot.progressionConfig) {
+    out.progression = snapshot.progressionConfig;
+  }
+  return out;
 }
 
 export interface MigrationOutcome {

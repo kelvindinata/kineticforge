@@ -9,6 +9,7 @@ import type {
   MealPreset,
   WorkoutSetLog,
 } from '../types/domain';
+import type { ProgressionState } from '../types/progression';
 import {
   DEFAULT_OWNER_ID,
   type ActiveSessionDraft,
@@ -47,6 +48,7 @@ export const DOC_KEYS = {
   zeppConfig: 'zeppConfig',
   backupStatus: 'backupStatus',
   savedWeights: 'savedWeights',
+  progressionConfig: 'progressionConfig',
 } as const;
 
 export interface MigrationChecksumsSnapshot {
@@ -422,6 +424,10 @@ async function readSnapshot(tx: IDBTransaction): Promise<UserDataSnapshot> {
       (docMap.get(DOC_KEYS.savedWeights) as SavedWeightsDoc | undefined) ?? defaults.savedWeights,
     tombstones,
   };
+  const progCfg = docMap.get(DOC_KEYS.progressionConfig) as ProgressionState | undefined;
+  if (progCfg) {
+    snapshot.progressionConfig = progCfg;
+  }
 
   return snapshot;
 }
@@ -508,6 +514,9 @@ export async function saveFullSnapshotToDB(
     docStore.put({ key: DOC_KEYS.zeppConfig, value: snapshot.zeppConfig });
     docStore.put({ key: DOC_KEYS.backupStatus, value: snapshot.backupStatus });
     docStore.put({ key: DOC_KEYS.savedWeights, value: snapshot.savedWeights });
+    if (snapshot.progressionConfig) {
+      docStore.put({ key: DOC_KEYS.progressionConfig, value: snapshot.progressionConfig });
+    }
 
     const tombStore = tx.objectStore(DATA_STORES.tombstones);
     for (const t of snapshot.tombstones) tombStore.put(t);
@@ -747,6 +756,7 @@ export async function saveDocuments(
     zeppConfig: ZeppConfigDoc;
     backupStatus: BackupStatusDoc;
     savedWeights: SavedWeightsDoc;
+    progressionConfig: ProgressionState;
   }>,
   extra?: {
     equipmentInventory?: EquipmentInventory;
@@ -773,6 +783,7 @@ export async function saveDocuments(
     if (docs.zeppConfig) docStore.put({ key: DOC_KEYS.zeppConfig, value: docs.zeppConfig });
     if (docs.backupStatus) docStore.put({ key: DOC_KEYS.backupStatus, value: docs.backupStatus });
     if (docs.savedWeights) docStore.put({ key: DOC_KEYS.savedWeights, value: docs.savedWeights });
+    if (docs.progressionConfig) docStore.put({ key: DOC_KEYS.progressionConfig, value: docs.progressionConfig });
 
     if (extra?.customExercises) {
       const s = tx.objectStore(DATA_STORES.customExercises);

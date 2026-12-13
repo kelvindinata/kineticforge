@@ -62,7 +62,7 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
-              urlPattern: /\/audio\/voice\/.+\.(?:mp3|json)$/i,
+              urlPattern: /\/audio\/voice\/.+\.(?:mp3|json)(?:\?.*)?$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'kineticforge-voice-brian-v1',
@@ -114,7 +114,7 @@ export default defineConfig(({ mode }) => {
               purpose: 'maskable',
             },
             {
-              urlPattern: /\/audio\/voice\/.+\.(?:mp3|json)$/i,
+              urlPattern: /\/audio\/voice\/.+\.(?:mp3|json)(?:\?.*)?$/i,
               handler: 'CacheFirst',
               options: {
                 cacheName: 'kineticforge-voice-brian-v1',

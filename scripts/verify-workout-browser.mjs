@@ -232,6 +232,7 @@ try {
     };
   })`);
   await until(async () => (await read('activeDrafts'))[0]?.pendingSetSnapshot, 'pending draft');
+  await until(() => evaluate(`caches.open('kineticforge-voice-brian-v1').then(c => c.keys().then(ks => ks.some(k => k.url.includes('test_welcome.mp3')) && ks.some(k => k.url.includes('timer_rest_begins.mp3')) && ks.some(k => k.url.includes('manifest.json'))))`), 'voice SW cache warm-up');
   await send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
   await send('Page.reload');
   await sleep(500);
@@ -292,6 +293,11 @@ try {
   await evaluate('document.querySelector("button[aria-label=\\"Open Settings and Backup\\"]").click()');
   await until(()=>evaluate('!!document.querySelector("[data-testid=cloud-sync-settings-section]")'),'cloud sync settings');
   assert.ok(await evaluate('!!document.querySelector("[data-testid=device-compatibility-section]")'));
+  assert.ok(await evaluate('document.querySelector("[data-testid=voice-coach-settings-section]")?.innerText.includes("Brian Neural")'), 'brian neural voice settings');
+  const offlineAudioBytes = await evaluate(`fetch('/audio/voice/brian/manifest.json').then(r => r.json()).then(m => fetch('/audio/voice/brian/' + m.clips.test_welcome.file + '?v=' + m.clips.test_welcome.hash)).then(r => r.ok ? r.arrayBuffer().then(b => b.byteLength) : 0)`);
+  assert.ok(offlineAudioBytes >= 512, 'offline SW-cached Brian MP3 bytes: ' + offlineAudioBytes);
+  await click('Test Voice');
+  await until(()=>evaluate('!!document.querySelector("[data-testid=voice-test-note]")'),'voice test note');
   await evaluate('document.querySelector("button[aria-label=\\"Close Settings\\"]").click()');
   await click('Train');
   await until(()=>evaluate('!!document.querySelector("select[aria-label=\\"Select exercise\\"]")'),'return to train');

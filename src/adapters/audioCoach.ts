@@ -656,17 +656,25 @@ export function warmUpEssentialVoiceClips(): Promise<void> {
   if (typeof window === 'undefined' || typeof fetch !== 'function') {
     return Promise.resolve();
   }
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return Promise.resolve();
+  }
   if (warmUpPromise) return warmUpPromise;
 
   const base = resolveBaseUrl();
-  const urls = Object.values(VOICE_CLIPS)
-    .filter((c) => c.preload)
-    .map((c) => getVoiceClipUrl(c.id, base))
-    .filter((u): u is string => Boolean(u));
+  const cleanBase = base.endsWith('/') ? base : `${base}/`;
+  const urls = [
+    `${cleanBase}audio/voice/brian/manifest.json`,
+    ...Object.values(VOICE_CLIPS)
+      .filter((c) => c.preload)
+      .map((c) => getVoiceClipUrl(c.id, base))
+      .filter((u): u is string => Boolean(u)),
+  ];
 
   warmUpPromise = (async () => {
     const batchSize = 4;
     for (let i = 0; i < urls.length; i += batchSize) {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) break;
       await Promise.all(
         urls.slice(i, i + batchSize).map((url) =>
           fetch(url, { cache: 'default' }).catch(() => undefined),

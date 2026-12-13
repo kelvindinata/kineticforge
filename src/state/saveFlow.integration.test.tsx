@@ -473,17 +473,20 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     expect(quickLogBtn.disabled).toBe(true);
   });
 
-  it('Voice Coach UI: Repeat Instructions, Bahasa Indonesia toggle, mode/speed persistence, and unavailable-TTS Test Voice fallback', async () => {
+  it('Voice Coach UI: Repeat Instructions, Bahasa Indonesia toggle, mode/volume/category persistence, and Test Voice phrase', async () => {
     render(<App />);
     await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
 
     fireEvent.click(screen.getByRole('button', { name: /open settings and backup/i }));
+    expect(screen.getByTestId('voice-coach-settings-section').textContent).toMatch(/Brian Neural/i);
     fireEvent.click(screen.getByRole('button', { name: /^full$/i }));
+    fireEvent.change(screen.getByLabelText(/voice volume/i), { target: { value: '0.75' } });
+    fireEvent.click(screen.getByLabelText(/enable motivational voice cues/i));
     fireEvent.change(screen.getByLabelText(/coach language/i), { target: { value: 'id-ID' } });
     fireEvent.change(screen.getByLabelText(/speech speed/i), { target: { value: '1.15' } });
     fireEvent.click(screen.getByRole('button', { name: /test voice/i }));
 
-    expect(screen.getByTestId('voice-test-note').textContent).toMatch(/fell back to audio beep/i);
+    expect(screen.getByTestId('voice-test-note').textContent).toMatch(/fell back|unavailable/i);
 
     fireEvent.click(screen.getByRole('button', { name: /close settings/i }));
     fireEvent.click(screen.getByRole('button', { name: /repeat instructions/i }));
@@ -495,6 +498,8 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
       expect(prefs.settings.voiceCoachMode).toBe('full');
       expect(prefs.settings.voiceLanguage).toBe('id-ID');
       expect(prefs.settings.voiceRate).toBe(1.15);
+      expect(prefs.settings.voiceVolume).toBe(0.75);
+      expect(prefs.settings.voiceMotivationEnabled).toBe(false);
     });
   });
 

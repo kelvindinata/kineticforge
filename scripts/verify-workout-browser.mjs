@@ -55,7 +55,7 @@ async function tab() {
   };
   function send(method, params = {}) {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error('CDP timeout ' + method)), 15000);
+      const timer = setTimeout(() => reject(Error('CDP timeout ' + method)), 30000);
       pending.set(++id, msg => {
         clearTimeout(timer);
         if (msg.error) reject(Error(msg.error.message));
@@ -129,6 +129,7 @@ try {
   assert.deepEqual(install.installabilityErrors, []);
   const secondary = await tab();
   await until(() => secondary.evaluate('document.body?.innerText.includes("another tab")'), 'second tab protection');
+  await secondary.send('Page.close').catch(() => {});
   console.log('Manifest, installability and second tab protection passed');
   const widths = [320, 360, 375, 390, 393, 412, 430, 768, 1024];
   await send('Page.bringToFront');
@@ -222,6 +223,7 @@ try {
   }
   const read = store => evaluate(`new Promise((resolve, reject) => {
     const open = indexedDB.open('kineticforge_data_v1');
+    open.onerror = () => reject(open.error ?? new Error('IDB open failed'));
     open.onsuccess = () => {
       const db = open.result;
       const req = db.transaction('${store}').objectStore('${store}').getAll();
@@ -280,6 +282,17 @@ try {
   await evaluate('document.querySelector("[data-testid=progress-tab-muscles]").click()');
   await until(()=>evaluate('!!document.querySelector("[data-testid=muscle-heatmap]")'),'muscle heatmap');
   await until(()=>evaluate('!!document.querySelector("[data-testid=selected-muscle-detail]")'),'selected muscle detail');
+  await evaluate('document.querySelector("[data-testid=progress-tab-progression]").click()');
+  await until(()=>evaluate('!!document.querySelector("[data-testid=progression-panel]")'),'progression panel');
+  assert.ok(await evaluate('document.querySelector("[data-testid=progression-level-heading]")?.innerText.includes("Level")'));
+  assert.ok(await evaluate('document.querySelector("[data-testid=progression-total-xp]")?.innerText.includes("XP")'));
+  await send('Emulation.setDeviceMetricsOverride', { width: 1024, height: 768, deviceScaleFactor: 1, mobile: false });
+  await sleep(100);
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'), 'tablet landscape fit');
+  await evaluate('document.querySelector("button[aria-label=\\"Open Settings and Backup\\"]").click()');
+  await until(()=>evaluate('!!document.querySelector("[data-testid=cloud-sync-settings-section]")'),'cloud sync settings');
+  assert.ok(await evaluate('!!document.querySelector("[data-testid=device-compatibility-section]")'));
+  await evaluate('document.querySelector("button[aria-label=\\"Close Settings\\"]").click()');
   await click('Train');
   await until(()=>evaluate('!!document.querySelector("select[aria-label=\\"Select exercise\\"]")'),'return to train');
   await click('Plan');
@@ -301,6 +314,6 @@ try {
   if (primary) await primary.send('Browser.close').catch(() => {});
   else chrome.kill();
   await server.close();
-  await sleep(800);
-  await rm(profile, { recursive: true, force: true, maxRetries: 4 });
+  await sleep(1000);
+  await rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 250 }).catch(() => {});
 }

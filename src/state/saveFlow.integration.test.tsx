@@ -671,4 +671,54 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
       expect(card.textContent).toMatch(/unavailable/i);
     });
   });
+
+  it('M3.0-3.2: displays Level & Goals XP progression, preserves historical goal XP on edit, logs recovery XP, and shows Settings Sync/Compatibility', async () => {
+    const storage = createMemoryStorage({
+      [STORAGE_KEY]: JSON.stringify({
+        ...createDefaultState(),
+        workoutLogs: [1, 2, 3, 4].map((n) => ({
+          id: `hist_${n}`,
+          clientToken: `tok_hist_${n}`,
+          timestampIso: `2026-12-01T10:0${n}:00.000Z`,
+          dateKey: '2026-12-01',
+          exerciseId: 'goblet_squat',
+          loadMode: 'db_per_hand' as const,
+          enteredWeightKg: 14,
+          reps: 10,
+          volumeKg: 280,
+          estimated1RM: 18.67,
+          setType: 'working' as const,
+          trackingMode: 'manual_reps_weight' as const,
+        })),
+      }),
+    });
+
+    render(
+      <AppStoreProvider storageOverride={storage}>
+        <App />
+      </AppStoreProvider>,
+    );
+
+    await screen.findByRole('button', { name: /^progress$/i }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: /^progress$/i }));
+    fireEvent.click(screen.getByTestId('progress-tab-progression'));
+
+    const panel = await screen.findByTestId('progression-panel');
+    expect(panel.textContent).toMatch(/Level 1/);
+    expect(screen.getByTestId('progression-total-xp').textContent).toMatch(/105 XP/);
+
+    // Edit daily goal target to 8 from today forward -> historical 2026-12-01 XP stays 105 XP!
+    fireEvent.change(screen.getByTestId('daily-goal-input'), { target: { value: '8' } });
+    fireEvent.click(screen.getByTestId('save-goals-btn'));
+    expect(screen.getByTestId('progression-total-xp').textContent).toMatch(/105 XP/);
+
+    // Log mobility/recovery session -> +15 XP = 120 XP
+    fireEvent.click(screen.getByTestId('log-recovery-btn'));
+    expect(screen.getByTestId('progression-total-xp').textContent).toMatch(/120 XP/);
+
+    // Open Settings & inspect Optional Cloud Sync (Local-Only) + Device Compatibility readout
+    fireEvent.click(screen.getByRole('button', { name: /open settings and backup/i }));
+    expect(screen.getByTestId('cloud-sync-settings-section').textContent).toMatch(/Local-Only Mode/i);
+    expect(screen.getByTestId('device-compatibility-section').textContent).toMatch(/Feature Detection/i);
+  });
 });

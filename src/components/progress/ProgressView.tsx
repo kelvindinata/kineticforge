@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Award, BarChart3, Check, Flame, Pencil, Trash2, X } from 'lucide-react';
+import { Award, BarChart3, Check, Flame, Pencil, Trash2, Trophy, X } from 'lucide-react';
 import { getAllAvailableExercises } from '../../engines/planEngine';
 import {
   buildAllSessionSummaries,
@@ -9,12 +9,13 @@ import {
 import { formatWeightKg, parseDecimalWeight } from '../../engines/workoutPlanner';
 import { useAppStore } from '../../state/useAppStore';
 import type { WorkoutSetLog } from '../../types/domain';
+import { LevelGoalsPanel } from './LevelGoalsPanel';
 import { MusclesPanel } from './MusclesPanel';
 import { ProgressCharts } from './ProgressCharts';
 import { WorkoutSummaryCard } from './WorkoutSummaryCard';
 
 interface ProgressViewProps {
-  initialSubTab?: 'sessions' | 'muscles';
+  initialSubTab?: 'sessions' | 'muscles' | 'progression';
   onOpenTrainWithExercise?: (exerciseId: string) => void;
 }
 
@@ -22,8 +23,8 @@ export function ProgressView({
   initialSubTab = 'sessions',
   onOpenTrainWithExercise,
 }: ProgressViewProps) {
-  const { state, prMap, editLoggedSet, removeLoggedSet, activeQueue } = useAppStore();
-  const [subTab, setSubTab] = useState<'sessions' | 'muscles'>(initialSubTab);
+  const { state, prMap, editLoggedSet, removeLoggedSet, activeQueue, progressionSummary } = useAppStore();
+  const [subTab, setSubTab] = useState<'sessions' | 'muscles' | 'progression'>(initialSubTab);
   const [selectedSessionId, setSelectedSessionId] = useState<string | null>(null);
   const [chartExerciseId, setChartExerciseId] = useState<string | null>(null);
 
@@ -130,10 +131,26 @@ export function ProgressView({
             <Flame className="h-3.5 w-3.5" />
             Muscles
           </button>
+          <button
+            type="button"
+            data-testid="progress-tab-progression"
+            aria-pressed={subTab === 'progression'}
+            onClick={() => setSubTab('progression')}
+            className={`flex min-h-[38px] items-center gap-1.5 rounded-xl px-3 text-xs font-semibold ${
+              subTab === 'progression'
+                ? 'bg-amber-500 text-[#090D16]'
+                : 'border border-white/15 bg-[#111827] text-slate-200'
+            }`}
+          >
+            <Trophy className="h-3.5 w-3.5" />
+            Level &amp; Goals (Lv.{progressionSummary.levelProgress.level})
+          </button>
         </div>
       </div>
 
-      {subTab === 'muscles' ? (
+      {subTab === 'progression' ? (
+        <LevelGoalsPanel />
+      ) : subTab === 'muscles' ? (
         <MusclesPanel
           currentExerciseId={
             activeQueue?.items[activeQueue.currentIndex]?.exercise.id ??

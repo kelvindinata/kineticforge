@@ -105,6 +105,7 @@ export function TrainArena({
     clearWorkoutQueue,
     persistActiveDraft,
     updateSettings,
+    logRecoverySession,
     recordRest,
     interruptedDraft,
     resumedDraftTarget,
@@ -1462,7 +1463,12 @@ export function TrainArena({
           onStepIndexChange={setRoutineStepIndex}
           onCompleteStage={() => {
             setQueueStage('done');
-            setBanner({ kind: 'success', text: 'Cooldown complete! Awesome training session today.' });
+            const totalCooldownSec = activeQueue.cooldown.reduce(
+              (sum, step) => sum + (step.durationSec ?? 30),
+              0,
+            );
+            logRecoverySession('cooldown', totalCooldownSec);
+            setBanner({ kind: 'success', text: 'Cooldown complete! Awesome training session today (+15 XP).' });
           }}
           onRunningChange={handleRoutineRunningChange}
         />
@@ -1480,11 +1486,14 @@ export function TrainArena({
           }
           onCompleteStage={() => {
             const doneKind = standaloneRoutine.kind;
-            if(doneKind==='cooldown') updateSettings({cooldownRotation:rotation+1});
+            if(doneKind==='cooldown') {
+              updateSettings({cooldownRotation:rotation+1});
+              logRecoverySession('cooldown');
+            }
             setStandaloneRoutine(null);
             setBanner({
               kind: 'success',
-              text: doneKind === 'warmup' ? 'Warm-up done! Ready to lift.' : 'Cooldown stretch complete!',
+              text: doneKind === 'warmup' ? 'Warm-up done! Ready to lift.' : 'Cooldown stretch complete (+15 XP)!',
             });
           }}
           onRunningChange={handleRoutineRunningChange}

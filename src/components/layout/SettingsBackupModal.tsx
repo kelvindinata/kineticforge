@@ -4,9 +4,13 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  Cloud,
   Cpu,
   Download,
   Palette,
+  RefreshCw,
+  Shield,
+  Smartphone,
   Upload,
   Volume2,
   X,
@@ -22,6 +26,8 @@ import {
   voiceConfigFromSettings,
   type VoiceDescriptor,
 } from '../../adapters/audioCoach';
+import { getCloudSyncConfigStatus } from '../../adapters/cloudSync';
+import { detectPlatformCapabilities } from '../../adapters/platformCapabilities';
 import { PoseEngineController } from '../../adapters/poseEngine';
 import { useAppStore } from '../../state/useAppStore';
 import type {
@@ -54,7 +60,14 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
     exportBackup,
     previewBackup,
     applyBackupReplace,
+    cloudSync,
+    signInCloud,
+    signOutCloudAccount,
+    syncNow,
   } = useAppStore();
+
+  const platformCaps = useMemo(() => detectPlatformCapabilities(), [open]);
+  const cloudCfgStatus = useMemo(() => getCloudSyncConfigStatus(), []);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [importCandidate, setImportCandidate] = useState<{
@@ -606,6 +619,128 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
             )}
           </div>
         </section>
+
+        {/* M3.1 Optional Free-Tier Cloud Sync */}
+        <section
+          data-testid="cloud-sync-settings-section"
+          className="mb-5 rounded-xl border border-white/10 bg-[#090D16] p-3.5"
+        >
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
+              <Cloud className="h-4 w-4 text-teal-400" />
+              Optional Cloud Sync (Spark Free Tier)
+            </h3>
+            <span className="rounded-md border border-white/15 bg-[#111827] px-2 py-0.5 text-[11px] font-semibold text-slate-200">
+              {cloudSync.configured ? cloudSync.status.replace('_', ' ') : 'Local-Only Mode'}
+            </span>
+          </div>
+
+          {!cloudCfgStatus.configured ? (
+            <div className="space-y-1.5 text-xs text-slate-300">
+              <p>
+                Running in <strong className="text-teal-300">Local-Only Mode</strong>. All workouts, meals, plans, Zepp metrics, and progression remain stored locally in IndexedDB without requiring an account.
+              </p>
+              <p className="text-[11px] text-slate-400">
+                To enable optional Google Sign-In + Firestore sync later, configure a Spark free-tier Firebase Web App in Firebase Console (`VITE_FIREBASE_*` env vars) and deploy `firestore.rules`. Video Vault recordings always remain device-local (no cloud media storage).
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2.5 text-xs text-slate-300">
+              {cloudSync.user ? (
+                <>
+                  <p>
+                    Signed in as <strong className="text-slate-100">{cloudSync.user.email ?? cloudSync.user.displayName ?? cloudSync.user.uid}</strong>
+                  </p>
+                  <p className="tabular-nums text-[11px] text-slate-400">
+                    Last sync: {cloudSync.lastSyncedAtIso ? new Date(cloudSync.lastSyncedAtIso).toLocaleString() : 'Not synced yet'} · Video Vault clips stay device-local
+                  </p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      disabled={cloudSync.status === 'syncing'}
+                      onClick={() => void syncNow()}
+                      className="flex min-h-[40px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-teal-500 px-3 font-semibold text-[#090D16] hover:bg-teal-400 disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      {cloudSync.status === 'syncing' ? 'Syncing...' : 'Sync Now'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void signOutCloudAccount()}
+                      className="min-h-[40px] rounded-xl border border-white/15 bg-[#1E293B] px-3 font-semibold text-slate-200 hover:bg-slate-700"
+                    >
+                      Sign Out
+                    </button>
+                  </div>
+                </>
+              ) : (
+                <div className="space-y-2">
+                  <p>
+                    Optional Google Sign-In syncs your IndexedDB workout, meal, Zepp, plan, and XP records across OPPO Android, iPad, and Windows while staying within Firebase Spark free limits.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => void signInCloud()}
+                    className="flex min-h-[42px] w-full items-center justify-center gap-2 rounded-xl bg-teal-500 px-3 font-semibold text-[#090D16] hover:bg-teal-400"
+                  >
+                    <Shield className="h-4 w-4" />
+                    Sign in with Google to Sync
+                  </button>
+                </div>
+              )}
+              {cloudSync.error && (
+                <p className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-2.5 py-1.5 text-amber-200">
+                  {cloudSync.error}
+                </p>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* M3.2 Device Compatibility Diagnostics */}
+        <section
+          data-testid="device-compatibility-section"
+          className="mb-5 rounded-xl border border-white/10 bg-[#090D16] p-3.5"
+        >
+          <h3 className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-100">
+            <Smartphone className="h-4 w-4 text-amber-400" />
+            Device Compatibility (Feature Detection)
+          </h3>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[11px] text-slate-300">
+            <div>
+              <dt className="text-slate-400">Pose Worker + Bitmap</dt>
+              <dd className="font-semibold text-slate-100">
+                {platformCaps.supportsWorkerPose ? 'Supported' : 'Main-thread fallback'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">Video Recorder Codec</dt>
+              <dd className="font-semibold text-slate-100">
+                {platformCaps.mediaRecorderMimeType ?? 'Unavailable'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">Voice Coach / Commands</dt>
+              <dd className="font-semibold text-slate-100">
+                {platformCaps.supportsSpeechSynthesis ? 'TTS Ready' : 'Muted/Text'} ·{' '}
+                {platformCaps.supportsSpeechRecognition ? 'Mic Cmds' : 'Touch Controls'}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-slate-400">Wake Lock / Storage</dt>
+              <dd className="font-semibold text-slate-100">
+                {platformCaps.supportsWakeLock ? 'WakeLock' : 'No WakeLock'} ·{' '}
+                {platformCaps.supportsPersistentStorage ? 'Persist API' : 'Standard IDB'}
+              </dd>
+            </div>
+          </dl>
+          {platformCaps.requiresManualAddToHomeScreen && (
+            <p className="mt-2 rounded-lg border border-teal-500/30 bg-teal-500/10 px-2.5 py-1.5 text-[11px] text-teal-200">
+              Safari / iPadOS detected: open the Share menu and choose &ldquo;Add to Home Screen&rdquo; to install KineticForge.
+            </p>
+          )}
+        </section>
+
         <section className="rounded-xl border border-white/10 bg-[#090D16] p-3.5">
           <h3 className="mb-2.5 flex items-center gap-2 text-sm font-semibold text-slate-100">
             <Palette className="h-4 w-4 text-amber-400" />
@@ -637,8 +772,8 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
               );
             })}
           </div>
-          <p className="mt-3 text-[11px] text-slate-500">
-            Milestone 2 Tracking Build — Cartoonish Male/Female Evolving Hero RPG & Bosses ship in Milestone 3 after device checks.
+          <p className="mt-3 text-[11px] text-slate-400">
+            KineticForge — Offline-first home strength training, Pose AI form coaching, muscle exposure analytics, and deterministic XP progression.
           </p>
         </section>
       </div>

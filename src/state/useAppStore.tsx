@@ -70,6 +70,21 @@ import {
 import { reconcileSession } from '../engines/sessionTelemetry';
 import { mergeBodyMetrics } from '../engines/zeppImporter';
 import {
+  computeProgressionSummary,
+  createDefaultProgressionState,
+  upsertGoalSnapshot,
+} from '../engines/progressionEngine';
+import type { ProgressionState, ProgressionSummary, RecoverySessionLog } from '../types/progression';
+import {
+  isCloudSyncConfigured,
+  signInWithGoogle,
+  signOutCloud,
+  subscribeCloudAuth,
+  syncSnapshotWithCloud,
+  type CloudSyncStatus,
+  type CloudUserSummary,
+} from '../adapters/cloudSync';
+import {
   SCHEMA_VERSION,
   type AppSettings,
   type AppState,
@@ -276,6 +291,19 @@ interface AppStoreContextValue {
     persisted: boolean | null;
     clipCount: number;
   };
+  progressionSummary: ProgressionSummary;
+  updateGoalTargets: (dailyWorkingSetsTarget: number, weeklyWorkoutDaysTarget: number) => { ok: boolean; error?: string };
+  logRecoverySession: (kind: RecoverySessionLog['kind'], durationSec?: number) => { ok: boolean; error?: string };
+  cloudSync: {
+    configured: boolean;
+    status: CloudSyncStatus;
+    user: CloudUserSummary | null;
+    lastSyncedAtIso: string | null;
+    error: string | null;
+  };
+  signInCloud: () => Promise<{ ok: boolean; error?: string }>;
+  signOutCloudAccount: () => Promise<void>;
+  syncNow: () => Promise<{ ok: boolean; error?: string }>;
   refreshVault: () => Promise<void>;
   pinVaultClip: (id: string) => Promise<void>;
   removeVaultClip: (id: string) => Promise<void>;
@@ -462,6 +490,45 @@ export function AppStoreProvider({
   const isUpdateBlocked = useMemo(() => isAppUpdateBlocked(updateGuard), [updateGuard]);
   const prMap = useMemo(() => recomputeExercisePRMap(state.workoutLogs), [state.workoutLogs]);
   const backupReminder = useMemo(() => shouldShowBackupReminder(state), [state]);
+  const progressionSummary = useMemo(
+    () =>
+      computeProgressionSummary({
+        logs: state.workoutLogs,
+        sessions: state.workoutSessions ?? [],
+        recoverySessions: state.progression?.recoverySessions,
+        progression: state.progression,
+        exercises: getAllAvailableExercises(state.plan),
+        plan: state.plan,
+        nowDateKey: todayDateKey(),
+      }),
+    [state.workoutLogs, state.workoutSessions, state.progression, state.plan],
+  );
+
+  const cloudConfigured = useMemo(() => isCloudSyncConfigured(), []);
+  const [cloudUser, setCloudUser] = useState<CloudUserSummary | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(() =>
+    isCloudSyncConfigured() ? 'signed_out' : 'unconfigured',
+  );
+  const [cloudLastSyncedAtIso, setCloudLastSyncedAtIso] = useState<string | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!cloudConfigured) {
+      setCloudStatus('unconfigured');
+      return;
+    }
+    return subscribeCloudAuth((user) => {
+      setCloudUser(user);
+      setCloudError(null);
+      setCloudStatus(
+        user
+          ? typeof navigator !== 'undefined' && navigator.onLine === false
+            ? 'offline'
+            : 'idle'
+          : 'signed_out',
+      );
+    });
+  }, [cloudConfigured]);
 
   const persistActiveDraft = useCallback(async (draft: ActiveSessionDraft | null): Promise<DBWriteResult> => {
     if (storageMode !== 'indexeddb' || interruptedDraft) return { ok: false, error: 'Resolve recovery first.' };
@@ -1178,6 +1245,138 @@ export function AppStoreProvider({
     setRequestedExerciseTarget({ exerciseId, nonce: Date.now() });
   }, []);
 
+  const updateGoalTargets = useCallback(
+    (dailyWorkingSetsTarget: number, weeklyWorkoutDaysTarget: number) => {
+      const current = stateRef.current;
+      const nowIso = new Date().toISOString();
+      const baseProg: ProgressionState =
+        current.progression ?? createDefaultProgressionState('1970-01-01');
+      const nextSnapshots = upsertGoalSnapshot(
+        baseProg.goalSnapshots,
+        todayDateKey(),
+        { dailyWorkingSetsTarget, weeklyWorkoutDaysTarget },
+        nowIso,
+      );
+      const nextProg: ProgressionState = {
+        ...baseProg,
+        goalSnapshots: nextSnapshots,
+        updatedAtIso: nowIso,
+      };
+      const res = persistNextState(
+        { ...current, progression: nextProg },
+        {
+          onAsyncIDBWrite: () => db.saveDocuments({ progressionConfig: nextProg }),
+        },
+      );
+      if (res.ok) {
+        setBanner({
+          kind: 'success',
+          text: 'Goals updated from today forward. Historical daily/weekly goal XP stays preserved.',
+        });
+      }
+      return res;
+    },
+    [persistNextState, db],
+  );
+
+  const logRecoverySession = useCallback(
+    (kind: RecoverySessionLog['kind'], durationSec?: number) => {
+      const current = stateRef.current;
+      const nowIso = new Date().toISOString();
+      const dateKey = todayDateKey();
+      const baseProg: ProgressionState =
+        current.progression ?? createDefaultProgressionState('1970-01-01');
+      const entry: RecoverySessionLog = {
+        id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        dateKey,
+        timestampIso: nowIso,
+        kind,
+        durationSec,
+      };
+      const nextProg: ProgressionState = {
+        ...baseProg,
+        recoverySessions: [...baseProg.recoverySessions, entry],
+        updatedAtIso: nowIso,
+      };
+      return persistNextState(
+        { ...current, progression: nextProg },
+        {
+          onAsyncIDBWrite: () => db.saveDocuments({ progressionConfig: nextProg }),
+        },
+      );
+    },
+    [persistNextState, db],
+  );
+
+  const syncNow = useCallback(
+    () =>
+      enqueue(async (): Promise<{ ok: boolean; error?: string }> => {
+        if (!cloudConfigured) {
+          return { ok: false, error: 'Cloud sync is not configured (running Local-Only Mode).' };
+        }
+        if (storageMode !== 'indexeddb') {
+          return { ok: false, error: 'Restore local IndexedDB data before syncing.' };
+        }
+        setCloudStatus('syncing');
+        setCloudError(null);
+        const loaded = await db.loadAllUserData();
+        if (!loaded.ok) {
+          setCloudStatus('error');
+          setCloudError(loaded.error);
+          return { ok: false, error: loaded.error };
+        }
+        const syncRes = await syncSnapshotWithCloud(loaded.snapshot, cloudLastSyncedAtIso);
+        if (!syncRes.ok) {
+          setCloudStatus(syncRes.status);
+          setCloudError(syncRes.error);
+          return { ok: false, error: syncRes.error };
+        }
+        const mergedSnapshot = syncRes.reconciled.snapshot;
+        const checksums = computeSnapshotChecksums(mergedSnapshot);
+        const saveRes = await db.saveFullSnapshotToDB(mergedSnapshot, {
+          clearExisting: true,
+          restore: {
+            status: 'verified',
+            sourceVersion: SCHEMA_VERSION,
+            verifiedAtIso: syncRes.syncedAtIso,
+            checksums,
+          },
+        });
+        if (!saveRes.ok) {
+          setCloudStatus('error');
+          setCloudError(saveRes.error);
+          return { ok: false, error: saveRes.error };
+        }
+        const hydrated = userDataSnapshotToAppState(mergedSnapshot, stateRef.current.settings);
+        stateRef.current = hydrated;
+        setState(hydrated);
+        setCloudStatus('synced');
+        setCloudLastSyncedAtIso(syncRes.syncedAtIso);
+        setCloudError(null);
+        return { ok: true };
+      }),
+    [cloudConfigured, cloudLastSyncedAtIso, db, enqueue, storageMode],
+  );
+
+  const signInCloud = useCallback(async () => {
+    const res = await signInWithGoogle();
+    if (!res.ok) {
+      setCloudStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error');
+      setCloudError(res.error);
+      return res;
+    }
+    setCloudUser(res.user);
+    setCloudError(null);
+    return syncNow();
+  }, [syncNow]);
+
+  const signOutCloudAccount = useCallback(async () => {
+    await signOutCloud();
+    setCloudUser(null);
+    setCloudStatus(cloudConfigured ? 'signed_out' : 'unconfigured');
+    setCloudError(null);
+  }, [cloudConfigured]);
+
   const value: AppStoreContextValue = {
     state,
     storageMode,
@@ -1233,6 +1432,19 @@ export function AppStoreProvider({
     applyBackupReplace,
     vaultClips,
     vaultStorage,
+    progressionSummary,
+    updateGoalTargets,
+    logRecoverySession,
+    cloudSync: {
+      configured: cloudConfigured,
+      status: cloudStatus,
+      user: cloudUser,
+      lastSyncedAtIso: cloudLastSyncedAtIso,
+      error: cloudError,
+    },
+    signInCloud,
+    signOutCloudAccount,
+    syncNow,
     refreshVault,
     pinVaultClip,
     removeVaultClip,

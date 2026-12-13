@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
-import { HardDrive, Settings, Wifi, WifiOff, AlertTriangle, Download } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { HardDrive, Settings, Wifi, WifiOff, AlertTriangle, Download, Cloud, Share2, X } from 'lucide-react';
+import { detectPlatformCapabilities } from '../../adapters/platformCapabilities';
 import { useAppStore } from '../../state/useAppStore';
 
 interface BeforeInstallPromptEvent extends Event {
@@ -13,11 +14,13 @@ interface TopHudBarProps {
 }
 
 export function TopHudBar({ onOpenSettings, onOpenVault }: TopHudBarProps) {
-  const { backupReminder, vaultStorage } = useAppStore();
+  const { backupReminder, vaultStorage, cloudSync } = useAppStore();
   const [online, setOnline] = useState<boolean>(
     typeof navigator !== 'undefined' ? navigator.onLine : true,
   );
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [dismissedIosHint, setDismissedIosHint] = useState(false);
+  const platformCaps = useMemo(() => detectPlatformCapabilities(), []);
 
   useEffect(() => {
     const onOnline = () => setOnline(true);
@@ -48,7 +51,7 @@ export function TopHudBar({ onOpenSettings, onOpenVault }: TopHudBarProps) {
   };
 
   return (
-    <header className="safe-top sticky top-0 z-30 border-b border-white/10 bg-[#090D16]/95 backdrop-blur-md">
+    <header className="safe-top safe-x sticky top-0 z-30 border-b border-white/10 bg-[#090D16]/95 backdrop-blur-md">
       <div className="mx-auto flex max-w-5xl items-center justify-between gap-2 px-3 py-2.5">
         <div className="flex items-center gap-2.5 min-w-0">
           <div
@@ -81,6 +84,20 @@ export function TopHudBar({ onOpenSettings, onOpenVault }: TopHudBarProps) {
         </div>
 
         <div className="flex items-center gap-2">
+          {cloudSync.configured && cloudSync.user && (
+            <span
+              data-testid="top-sync-pill"
+              title={`Cloud Sync: ${cloudSync.status}`}
+              className="hidden sm:inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-teal-500/30 bg-teal-500/10 px-2.5 text-[11px] font-semibold text-teal-200"
+            >
+              <Cloud className="h-3.5 w-3.5" />
+              {cloudSync.status === 'syncing'
+                ? 'Syncing'
+                : cloudSync.status === 'offline'
+                  ? 'Offline'
+                  : 'Synced'}
+            </span>
+          )}
           {installPrompt && (
             <button
               type="button"
@@ -91,6 +108,21 @@ export function TopHudBar({ onOpenSettings, onOpenVault }: TopHudBarProps) {
               <Download className="h-4 w-4" />
               <span>Install</span>
             </button>
+          )}
+          {!installPrompt && platformCaps.requiresManualAddToHomeScreen && !dismissedIosHint && (
+            <div className="flex items-center gap-1 rounded-xl border border-teal-500/30 bg-teal-500/10 px-2.5 py-1.5 text-[11px] text-teal-200">
+              <Share2 className="h-3.5 w-3.5 shrink-0" />
+              <span className="hidden sm:inline">Share &rarr; Add to Home Screen</span>
+              <span className="sm:hidden">Add App</span>
+              <button
+                type="button"
+                aria-label="Dismiss install hint"
+                onClick={() => setDismissedIosHint(true)}
+                className="ml-0.5 rounded p-0.5 text-teal-200 hover:bg-white/10"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
           )}
           <button
             type="button"

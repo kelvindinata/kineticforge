@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
           // Keep initial SW precache small (<850 KiB) so Android Chrome installs & activates in <1s.
           // Large MediaPipe WASM/model and exercise photos are cached permanently via CacheFirst runtimeCaching + background warm-up.
           globPatterns: ['**/*.{js,css,html,png,svg,bin}'],
-          globIgnores: ['**/mediapipe/**', '**/exercise-guides/**', '**/firebase-sync-*.js'],
+          globIgnores: ['**/mediapipe/**', '**/exercise-guides/**', '**/audio/voice/**', '**/firebase-sync-*.js'],
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           runtimeCaching: [
@@ -54,6 +54,20 @@ export default defineConfig(({ mode }) => {
                 cacheName: 'kineticforge-guides-v1',
                 expiration: {
                   maxEntries: 40,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/audio\/voice\/.+\.(?:mp3|json)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'kineticforge-voice-brian-v1',
+                expiration: {
+                  maxEntries: 256,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
@@ -98,6 +112,20 @@ export default defineConfig(({ mode }) => {
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
+            },
+            {
+              urlPattern: /\/audio\/voice\/.+\.(?:mp3|json)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'kineticforge-voice-brian-v1',
+                expiration: {
+                  maxEntries: 256,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
             },
           ],
         },

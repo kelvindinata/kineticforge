@@ -100,6 +100,7 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
   if (!open) return null;
 
   const handleTestVoice = () => {
+    voiceCoach.unlock();
     const cfg = voiceConfigFromSettings(state.settings);
     const effectiveCfg = cfg.mode === 'off' ? { ...cfg, mode: 'essential' as const } : cfg;
     const scripts = buildVoiceScripts(effectiveCfg.language, effectiveCfg.tone);
@@ -109,14 +110,19 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
         key: `test_voice:${Date.now()}`,
         category: 'test',
         priority: 'critical',
+        clipId: 'test_welcome',
         text: scripts.testSample(),
         maxAgeMs: 4000,
         fallbackBeep: 'work_start',
       },
       effectiveCfg,
     );
-    if (outcome.status === 'fallback') {
-      setVoiceTestNote('TTS unavailable here — fell back to audio beep + on-screen caption.');
+    if (outcome.source === 'neural_brian' && outcome.status === 'spoken') {
+      setVoiceTestNote(
+        `Playing Microsoft Brian Neural (en-US-BrianNeural offline MP3) at ${Math.round((effectiveCfg.volume ?? 0.9) * 100)}% volume.`,
+      );
+    } else if (outcome.status === 'fallback' || outcome.source === 'beep_caption') {
+      setVoiceTestNote('Audio playback unavailable here — fell back to beep + caption.');
     } else if (chosen.voice) {
       setVoiceTestNote(
         `Playing via "${chosen.voice.name}" (${chosen.isLocal ? 'Local offline voice' : 'Network voice'}) at ${effectiveCfg.rate.toFixed(2)}×.`,
@@ -385,14 +391,21 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
         </section>
 
         {/* Voice Coach Settings */}
-        <section className="mb-4 space-y-3 rounded-xl border border-white/10 bg-[#090D16] p-3.5">
-          <div className="flex items-center justify-between gap-2">
+        <section
+          data-testid="voice-coach-settings-section"
+          className="mb-4 space-y-3 rounded-xl border border-white/10 bg-[#090D16] p-3.5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="flex items-center gap-2 text-sm font-semibold text-slate-100">
               <Volume2 className="h-4 w-4 text-cyan-400" />
               Voice Coach
             </h3>
-            <span className="text-[11px] text-slate-400">
-              {isSpeechSupported() ? 'TTS Ready' : 'Beep/Text Fallback'}
+            <span className="rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] font-semibold text-cyan-200">
+              {state.settings.voiceLanguage === 'en-US'
+                ? 'Brian Neural · Offline MP3'
+                : isSpeechSupported()
+                  ? 'Device TTS · Bahasa ID'
+                  : 'Beep/Text Fallback'}
             </span>
           </div>
 
@@ -423,14 +436,108 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
             </div>
             <p className="text-[11px] text-slate-400">
               {state.settings.voiceCoachMode === 'off'
-                ? 'Speech muted — uses audio beeps and on-screen captions only.'
+                ? 'Voice muted — uses audio beeps and on-screen captions only.'
                 : state.settings.voiceCoachMode === 'essential'
-                  ? 'Countdowns, rest transitions, tracking alerts, and post-set form summary.'
-                  : 'Adds exercise setup cues, positioning tips, and rate-limited mid-set form corrections.'}
+                  ? 'Countdowns, rest transitions, framing alerts, and post-set summary.'
+                  : 'Adds exercise setup guides, rate-limited form corrections, and motivation.'}
             </p>
           </div>
 
-          {/* Coaching Tone: Upbeat vs Calm */}
+          {/* Language & Voice Volume */}
+          <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
+            <label className="space-y-1">
+              <span className="block text-slate-400">Coach language</span>
+              <select
+                aria-label="Coach language"
+                value={state.settings.voiceLanguage}
+                onChange={(e) =>
+                  updateSettings({
+                    voiceLanguage: e.target.value as VoiceLanguage,
+                    voiceUri: null,
+                  })
+                }
+                className="min-h-[44px] w-full rounded-xl border border-white/10 bg-[#1E293B] px-3 text-slate-100"
+              >
+                <option value="en-US">English (US — Brian Neural)</option>
+                <option value="id-ID">Bahasa Indonesia</option>
+              </select>
+            </label>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-slate-400">Voice volume</span>
+                <span className="font-mono font-semibold text-cyan-300 tabular-nums">
+                  {Math.round(state.settings.voiceVolume * 100)}%
+                </span>
+              </div>
+              <input
+                type="range"
+                aria-label="Voice volume"
+                min={0}
+                max={1}
+                step={0.05}
+                value={state.settings.voiceVolume}
+                onChange={(e) => updateSettings({ voiceVolume: Number(e.target.value) })}
+                className="mt-2 w-full accent-cyan-500"
+              />
+            </div>
+          </div>
+
+          {/* Granular Category Toggles */}
+          <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-2">
+            <label className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1E293B] px-3">
+              <span className="text-slate-200">Timer announcements</span>
+              <input
+                type="checkbox"
+                aria-label="Enable timer announcements"
+                checked={state.settings.voiceTimersEnabled}
+                onChange={(e) => updateSettings({ voiceTimersEnabled: e.target.checked })}
+                className="h-5 w-5 accent-cyan-500"
+              />
+            </label>
+            <label className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1E293B] px-3">
+              <span className="text-slate-200">Rep counting</span>
+              <input
+                type="checkbox"
+                aria-label="Enable rep counting voice"
+                checked={state.settings.voiceRepCountingEnabled}
+                onChange={(e) => updateSettings({ voiceRepCountingEnabled: e.target.checked })}
+                className="h-5 w-5 accent-cyan-500"
+              />
+            </label>
+            <label className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1E293B] px-3">
+              <span className="text-slate-200">Form feedback</span>
+              <input
+                type="checkbox"
+                aria-label="Enable form feedback voice"
+                checked={state.settings.voiceFormFeedbackEnabled}
+                onChange={(e) => updateSettings({ voiceFormFeedbackEnabled: e.target.checked })}
+                className="h-5 w-5 accent-cyan-500"
+              />
+            </label>
+            <label className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1E293B] px-3">
+              <span className="text-slate-200">Motivational cues</span>
+              <input
+                type="checkbox"
+                aria-label="Enable motivational voice cues"
+                checked={state.settings.voiceMotivationEnabled}
+                onChange={(e) => updateSettings({ voiceMotivationEnabled: e.target.checked })}
+                className="h-5 w-5 accent-cyan-500"
+              />
+            </label>
+            <label className="flex min-h-[44px] items-center justify-between gap-2 rounded-xl border border-white/10 bg-[#1E293B] px-3 sm:col-span-2">
+              <span className="text-slate-200">Exercise setup instructions</span>
+              <input
+                type="checkbox"
+                aria-label="Enable exercise instructions voice"
+                checked={state.settings.voiceInstructionsEnabled}
+                onChange={(e) => updateSettings({ voiceInstructionsEnabled: e.target.checked })}
+                className="h-5 w-5 accent-cyan-500"
+              />
+            </label>
+          </div>
+
+          {/* Coaching Tone: Upbeat vs Calm (Indonesian & dynamic fallback) */}
           <div className="grid grid-cols-2 gap-2 text-xs">
             {(
               [
@@ -453,41 +560,11 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
             ))}
           </div>
 
-          {/* Language & Rep Counting */}
-          <div className="grid grid-cols-2 gap-3 text-xs">
-            <label className="space-y-1">
-              <span className="block text-slate-400">Coach language</span>
-              <select
-                aria-label="Coach language"
-                value={state.settings.voiceLanguage}
-                onChange={(e) =>
-                  updateSettings({
-                    voiceLanguage: e.target.value as VoiceLanguage,
-                    voiceUri: null,
-                  })
-                }
-                className="min-h-[44px] w-full rounded-xl border border-white/10 bg-[#1E293B] px-3 text-slate-100"
-              >
-                <option value="en-US">English (US)</option>
-                <option value="id-ID">Bahasa Indonesia</option>
-              </select>
-            </label>
-
-            <label className="flex min-h-[44px] items-center justify-between gap-2 self-end rounded-xl border border-white/10 bg-[#1E293B] px-3">
-              <span className="text-slate-200">Rep counting</span>
-              <input
-                type="checkbox"
-                aria-label="Enable rep counting voice"
-                checked={state.settings.voiceRepCountingEnabled}
-                onChange={(e) => updateSettings({ voiceRepCountingEnabled: e.target.checked })}
-                className="h-5 w-5 accent-cyan-500"
-              />
-            </label>
-          </div>
-
-          {/* Voice Selection (prefers local TTS voices) */}
+          {/* Device Voice Selection + Rate for Bahasa ID & dynamic fallback */}
           <label className="block space-y-1 text-xs">
-            <span className="block text-slate-400">Voice (prefers local offline TTS)</span>
+            <span className="block text-slate-400">
+              Fallback / Bahasa ID device voice (Brian Neural used for EN)
+            </span>
             <select
               aria-label="Voice selection"
               value={state.settings.voiceUri ?? ''}
@@ -506,10 +583,10 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
             </select>
           </label>
 
-          {/* Speech Speed + Test Voice */}
+          {/* Speech Speed (for TTS fallback) + Test Voice */}
           <div className="space-y-1.5 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-slate-400">Speech speed</span>
+              <span className="text-slate-400">Fallback speech speed</span>
               <span className="font-mono font-semibold text-cyan-300 tabular-nums">
                 {state.settings.voiceRate.toFixed(2)}×
               </span>
@@ -543,8 +620,8 @@ export function SettingsBackupModal({ open, onClose }: SettingsBackupModalProps)
               {voiceTestNote}
             </p>
           )}
-          <p className="text-[11px] text-slate-500">
-            Voice preferences are included in JSON backups. Offline TTS playback on OPPO Find X8 requires real-device testing.
+          <p className="text-[11px] text-slate-400">
+            Voice preferences persist in IndexedDB/preferences and JSON backups. Offline audio caching across OPPO Find X8 &amp; iPad requires real-device checks.
           </p>
         </section>
 

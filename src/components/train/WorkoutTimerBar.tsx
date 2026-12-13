@@ -6,6 +6,7 @@ import {
   voiceCoach,
   type VoiceCoachConfig,
 } from '../../adapters/audioCoach';
+import { getCountdownClipId } from '../../data/voiceManifest';
 import {
   createCountdownTimer,
   createIntervalTimer,
@@ -80,7 +81,10 @@ export function WorkoutTimerBar({
           key: `rest_start:${externalRestTrigger.id}`,
           category: 'rest',
           priority: 'high',
+          clipId: 'timer_rest_begins',
           text: scripts.restStart(externalRestTrigger.seconds),
+          isStillRelevant: () =>
+            timerRef.current?.mode === 'rest' && timerRef.current?.status === 'running',
           maxAgeMs: 2500,
         },
         voiceConfigRef.current,
@@ -88,9 +92,12 @@ export function WorkoutTimerBar({
     }
   }, [externalRestTrigger]);
 
-  useEffect(()=>{
-    if(skipRest && timerRef.current?.mode==='rest') setTimerSynced(null);
-  },[skipRest]);
+  useEffect(() => {
+    if (skipRest && timerRef.current?.mode === 'rest') {
+      voiceCoach.cancelAll();
+      setTimerSynced(null);
+    }
+  }, [skipRest]);
   const isRunning = timer?.status === 'running';
   useEffect(() => {
     onRunningChange(isRunning);
@@ -117,15 +124,34 @@ export function WorkoutTimerBar({
       if (step.audioCue) {
         const cfg = voiceConfigRef.current;
         const scripts = buildVoiceScripts(cfg.language, cfg.tone);
-        playAudioCue(step.audioCue);
+        playAudioCue(step.audioCue, cfg.volume ?? 0.9);
 
-        if (step.audioCue === 'tick') {
+        if (step.audioCue === 'ten_sec') {
+          voiceCoach.announce(
+            {
+              key: `timer_10s:${step.nextTimer.phase}:${step.nextTimer.currentRound}`,
+              category: 'countdown',
+              priority: 'high',
+              clipId: 'timer_10s_remaining',
+              text: 'Ten seconds remaining.',
+              isStillRelevant: () => timerRef.current?.status === 'running',
+              maxAgeMs: 1200,
+            },
+            cfg,
+          );
+        } else if (step.audioCue === 'tick') {
+          const tickClip =
+            step.remainingSeconds === 5
+              ? 'timer_5s_remaining'
+              : (getCountdownClipId(step.remainingSeconds) ?? undefined);
           voiceCoach.announce(
             {
               key: `timer_tick:${step.nextTimer.phase}:${step.remainingSeconds}`,
               category: 'countdown',
               priority: 'critical',
+              clipId: tickClip,
               text: scripts.countdownNumber(step.remainingSeconds),
+              isStillRelevant: () => timerRef.current?.status === 'running',
               maxAgeMs: 850,
             },
             cfg,
@@ -136,6 +162,7 @@ export function WorkoutTimerBar({
               key: 'timer:rest_done',
               category: 'rest',
               priority: 'high',
+              clipId: 'timer_rest_complete',
               text: scripts.restComplete(),
               maxAgeMs: 3000,
             },
@@ -147,7 +174,9 @@ export function WorkoutTimerBar({
               key: `timer:work_start:${step.nextTimer.currentRound}`,
               category: 'rest',
               priority: 'high',
+              clipId: 'timer_interval_work',
               text: scripts.intervalWork(step.nextTimer.currentRound),
+              isStillRelevant: () => timerRef.current?.status === 'running',
               maxAgeMs: 2000,
             },
             cfg,
@@ -158,7 +187,9 @@ export function WorkoutTimerBar({
               key: `timer:rest_start:${step.nextTimer.currentRound}`,
               category: 'rest',
               priority: 'high',
+              clipId: 'timer_interval_rest',
               text: scripts.intervalRest(),
+              isStillRelevant: () => timerRef.current?.status === 'running',
               maxAgeMs: 2000,
             },
             cfg,
@@ -167,8 +198,9 @@ export function WorkoutTimerBar({
           voiceCoach.announce(
             {
               key: 'timer:interval_done',
-              category: 'rest',
+              category: 'motivation',
               priority: 'high',
+              clipId: 'timer_interval_complete',
               text: scripts.intervalComplete(),
               maxAgeMs: 3000,
             },
@@ -194,17 +226,20 @@ export function WorkoutTimerBar({
   const display = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
   const handleStart = () => {
+    voiceCoach.unlock();
     const cfg = voiceConfigRef.current;
-    const scripts = buildVoiceScripts(cfg.language);
+    const scripts = buildVoiceScripts(cfg.language, cfg.tone);
     if (tab === 'rest') {
-      playAudioCue('tick');
+      playAudioCue('tick', cfg.volume ?? 0.9);
       setTimerSynced(createCountdownTimer('rest', restDuration, Date.now()));
       voiceCoach.announce(
         {
           key: `rest_manual:${Date.now()}`,
           category: 'rest',
           priority: 'high',
+          clipId: 'timer_rest_begins',
           text: scripts.restStart(restDuration),
+          isStillRelevant: () => timerRef.current?.status === 'running',
           maxAgeMs: 2500,
         },
         cfg,
@@ -216,14 +251,16 @@ export function WorkoutTimerBar({
       setWorkDraft(String(w));
       setIntervalRestDraft(String(r));
       setRoundsDraft(String(rds));
-      playAudioCue('work_start');
+      playAudioCue('work_start', cfg.volume ?? 0.9);
       setTimerSynced(createIntervalTimer(w, r, rds, Date.now()));
       voiceCoach.announce(
         {
           key: `interval_start:${Date.now()}`,
           category: 'rest',
           priority: 'high',
+          clipId: 'timer_interval_work',
           text: scripts.intervalWork(1),
+          isStillRelevant: () => timerRef.current?.status === 'running',
           maxAgeMs: 2000,
         },
         cfg,

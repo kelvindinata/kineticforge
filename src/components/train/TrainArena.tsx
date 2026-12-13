@@ -26,9 +26,15 @@ import {
   playAudioCue,
   voiceCoach,
   voiceConfigFromSettings,
+  warmUpEssentialVoiceClips,
   type CoachCaptionEvent,
   type TrackingGuidanceKind,
 } from '../../adapters/audioCoach';
+import {
+  getCountdownClipId,
+  getExerciseClipId,
+  getRepClipId,
+} from '../../data/voiceManifest';
 import {
   PoseEngineController,
   type CameraFacingMode,
@@ -298,7 +304,7 @@ export function TrainArena({
     voiceConfigRef.current = voiceConfig;
   }, [voiceConfig]);
 
-  // Subscribe to Voice Coach captions (on-screen text fallback & live feedback)
+  // Subscribe to Voice Coach captions & cancel audio when app goes background
   useEffect(() => {
     let hideTimer: number | null = null;
     const unsub = voiceCoach.subscribeCaptions((ev) => {
@@ -306,8 +312,15 @@ export function TrainArena({
       if (hideTimer !== null) window.clearTimeout(hideTimer);
       hideTimer = window.setTimeout(() => setCoachCaption(null), 5500);
     });
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        voiceCoach.cancelAll();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       unsub();
+      document.removeEventListener('visibilitychange', onVisibility);
       if (hideTimer !== null) window.clearTimeout(hideTimer);
     };
   }, []);
@@ -459,12 +472,19 @@ export function TrainArena({
           });
           if (!preview.liveHud.trackingOk && cfg.mode === 'full') {
             const kind = classifyTrackingIssue(preview.liveHud.statusMessage);
+            const clipMap: Record<TrackingGuidanceKind, string> = {
+              front_facing: 'form_turn_sideways',
+              occluded: 'form_full_body_visible',
+              not_detected: 'form_move_back_frame',
+            };
             voiceCoach.announce(
               {
                 key: `tracking:${kind}`,
                 category: 'tracking',
                 priority: 'high',
+                clipId: clipMap[kind],
                 text: scripts.trackingGuidance(kind),
+                isStillRelevant: () => !isSetRunningRef.current,
                 maxAgeMs: 2500,
                 cooldownMs: 7000,
                 maxRepeatsPerSet: 3,
@@ -507,12 +527,19 @@ export function TrainArena({
 
         if (!step.liveHud.trackingOk) {
           const kind = classifyTrackingIssue(step.liveHud.statusMessage);
+          const clipMap: Record<TrackingGuidanceKind, string> = {
+            front_facing: 'form_turn_sideways',
+            occluded: 'form_full_body_visible',
+            not_detected: 'form_move_back_frame',
+          };
           voiceCoach.announce(
             {
               key: `tracking:${kind}`,
               category: 'tracking',
               priority: 'high',
+              clipId: clipMap[kind],
               text: scripts.trackingGuidance(kind),
+              isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
               maxAgeMs: 2200,
               cooldownMs: 6500,
               maxRepeatsPerSet: 3,
@@ -522,13 +549,41 @@ export function TrainArena({
         }
 
         if (step.completedRep) {
-          playAudioCue('rep');
+          const repIdx = step.completedRep.repIndex;
+          const knownTarget =
+            target.current.enabled || Boolean(activeQueueItem && activeQueueItem.targetReps > 0)
+              ? target.current.reps
+              : 0;
+          const remainingReps = knownTarget > 0 ? knownTarget - repIdx : -1;
+
+          let repClipId = getRepClipId(repIdx) ?? undefined;
+          let repText = scripts.repCount(repIdx);
+          if (cfg.language === 'en-US' && knownTarget >= 4) {
+            if (remainingReps === 1) {
+              repClipId = 'rep_last_rep';
+              repText = 'Last rep.';
+            } else if (remainingReps === 2 && knownTarget >= 6) {
+              repClipId = 'rep_two_more';
+              repText = 'Two more reps.';
+            } else if (remainingReps === 3 && knownTarget >= 8) {
+              repClipId = 'rep_three_more';
+              repText = 'Three more reps.';
+            } else if (knownTarget >= 8 && repIdx === Math.floor(knownTarget / 2)) {
+              repClipId = 'rep_halfway';
+              repText = 'Halfway there.';
+            }
+          }
+
+          playAudioCue('rep', cfg.volume ?? 0.9);
           voiceCoach.announce(
             {
-              key: `rep:${step.completedRep.repIndex}`,
+              key: `rep:${repIdx}`,
               category: 'rep',
               priority: 'normal',
-              text: scripts.repCount(step.completedRep.repIndex),
+              clipId: repClipId,
+              text: repText,
+              allowSystemTtsFallback: repIdx > 100,
+              isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
               maxAgeMs: 1200,
             },
             cfg,
@@ -540,7 +595,9 @@ export function TrainArena({
                 key: 'tracking:rep_occluded',
                 category: 'tracking',
                 priority: 'high',
+                clipId: 'form_full_body_visible',
                 text: scripts.repOcclusionCue(),
+                isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
                 maxAgeMs: 2200,
                 cooldownMs: 6000,
                 maxRepeatsPerSet: 2,
@@ -553,7 +610,9 @@ export function TrainArena({
                 key: 'correction:depth',
                 category: 'correction',
                 priority: 'normal',
+                clipId: 'form_drop_hips_lower',
                 text: scripts.repDepthCue(),
+                isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
                 maxAgeMs: 2200,
                 cooldownMs: 5000,
                 maxRepeatsPerSet: 2,
@@ -566,10 +625,27 @@ export function TrainArena({
                 key: 'correction:torso',
                 category: 'correction',
                 priority: 'normal',
+                clipId: 'form_chest_up',
                 text: scripts.repTorsoCue(),
+                isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
                 maxAgeMs: 2200,
                 cooldownMs: 5000,
                 maxRepeatsPerSet: 2,
+              },
+              cfg,
+            );
+          } else if (repIdx >= 2 && cfg.mode === 'full') {
+            voiceCoach.announce(
+              {
+                key: 'motivation:good_rep',
+                category: 'motivation',
+                priority: 'low',
+                clipId: 'form_good_rep',
+                text: 'Good repetition.',
+                isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
+                maxAgeMs: 2200,
+                cooldownMs: 12000,
+                maxRepeatsPerSet: 1,
               },
               cfg,
             );
@@ -755,15 +831,17 @@ export function TrainArena({
     setLiveHud((prev) => ({ ...prev, repCount: 0 }));
     setIsSetRunning(true);
     void persistActiveDraft(buildSessionDraft('active'));
-    playAudioCue('work_start');
     const cfg = voiceConfigRef.current;
     const scripts = buildVoiceScripts(cfg.language, cfg.tone);
+    playAudioCue('work_start', cfg.volume ?? 0.9);
     voiceCoach.announce(
       {
         key: `start_set:${Date.now()}`,
         category: 'countdown',
         priority: 'critical',
+        clipId: 'timer_begin',
         text: scripts.startSet(),
+        isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
         maxAgeMs: 1200,
       },
       cfg,
@@ -796,15 +874,17 @@ export function TrainArena({
       setWalkBackTimer(step.nextTimer);
 
       if (step.audioCue === 'tick') {
-        playAudioCue('tick');
         const cfg = voiceConfigRef.current;
-        const scripts = buildVoiceScripts(cfg.language);
+        const scripts = buildVoiceScripts(cfg.language, cfg.tone);
+        playAudioCue('tick', cfg.volume ?? 0.9);
         voiceCoach.announce(
           {
             key: `walkback:${step.remainingSeconds}`,
             category: 'countdown',
             priority: 'critical',
+            clipId: getCountdownClipId(step.remainingSeconds) ?? undefined,
             text: scripts.countdownNumber(step.remainingSeconds),
+            isStillRelevant: () => walkBackRef.current?.status === 'running',
             maxAgeMs: 850,
           },
           cfg,
@@ -824,6 +904,8 @@ export function TrainArena({
   }, [isWalkBackRunning, beginLiveSet]);
 
   const handleToggleCamera = async (nextFacing: CameraFacingMode = facingMode, fromRoutine = false) => {
+    voiceCoach.unlock();
+    void warmUpEssentialVoiceClips();
     const engine = engineRef.current;
     if (!engine || !videoRef.current || !canvasRef.current || cameraOpening.current) return;
     if (cameraActive && nextFacing === facingMode) {
@@ -870,6 +952,8 @@ export function TrainArena({
 
   const handleStartSet = () => {
     if (updateGuard.isFinalizingRecording || interruptedDraft || isSetRunning || walkBackTimer?.status === 'running' || pendingSet !== null) return;
+    voiceCoach.unlock();
+    void warmUpEssentialVoiceClips();
     voiceCoach.cancelAll();
     const nowMs = Date.now();
     finishRest();
@@ -890,30 +974,36 @@ export function TrainArena({
         reason: 'user',
       });
       // Warm up Web Audio inside user gesture so mobile autoplay permits countdown & start tones
-      playAudioCue('tick');
+      const cfg = voiceConfigRef.current;
+      const scripts = buildVoiceScripts(cfg.language, cfg.tone);
+      playAudioCue('tick', cfg.volume ?? 0.9);
       const next = createCountdownTimer('walkback', walkSec, Date.now());
       walkBackRef.current = next;
       setWalkBackTimer(next);
-      const cfg = voiceConfigRef.current;
-      const scripts = buildVoiceScripts(cfg.language);
       if (cfg.mode === 'full' && walkSec >= 5) {
+        const exClip = getExerciseClipId(exercise.id) ?? undefined;
         voiceCoach.announce(
           {
             key: `walkback_prep:${exercise.id}`,
             category: 'instruction',
             priority: 'low',
+            clipId: exClip,
             text: exercise.spokenInstructions[cfg.language],
+            allowSystemTtsFallback: true,
+            isStillRelevant: () => walkBackRef.current?.status === 'running',
             maxAgeMs: 2500,
           },
           cfg,
         );
-      } else if (walkSec <= 3) {
+      } else if (walkSec <= 5) {
         voiceCoach.announce(
           {
             key: `walkback:${walkSec}`,
             category: 'countdown',
             priority: 'critical',
+            clipId: getCountdownClipId(walkSec) ?? undefined,
             text: scripts.countdownNumber(walkSec),
+            isStillRelevant: () => walkBackRef.current?.status === 'running',
             maxAgeMs: 850,
           },
           cfg,
@@ -937,14 +1027,16 @@ export function TrainArena({
     autoGate.current=null;
     engineRef.current?.pauseRecording();
     void persistActiveDraft(buildSessionDraft('paused'));
-    playAudioCue('tick');
+    voiceCoach.cancelAll();
     const cfg = voiceConfigRef.current;
     const scripts = buildVoiceScripts(cfg.language, cfg.tone);
+    playAudioCue('tick', cfg.volume ?? 0.9);
     voiceCoach.announce(
       {
         key: `pause_set:${Date.now()}`,
         category: 'rest',
         priority: 'high',
+        clipId: 'workout_paused',
         text: scripts.paused(),
         maxAgeMs: 1500,
       },
@@ -954,6 +1046,7 @@ export function TrainArena({
 
   const handleResumeSet = () => {
     if (!isSetRunning || !isSetPaused) return;
+    voiceCoach.unlock();
     const nowMs = Date.now();
     setTransitionsRef.current.push({
       atMs: nowMs,
@@ -964,15 +1057,17 @@ export function TrainArena({
     setIsSetPaused(false);
     engineRef.current?.resumeRecording();
     void persistActiveDraft(buildSessionDraft('active'));
-    playAudioCue('work_start');
     const cfg = voiceConfigRef.current;
     const scripts = buildVoiceScripts(cfg.language, cfg.tone);
+    playAudioCue('work_start', cfg.volume ?? 0.9);
     voiceCoach.announce(
       {
         key: `resume_set:${Date.now()}`,
         category: 'countdown',
         priority: 'high',
+        clipId: 'workout_resumed',
         text: scripts.resumed(),
+        isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
         maxAgeMs: 1500,
       },
       cfg,
@@ -987,20 +1082,38 @@ export function TrainArena({
   };
 
   const afterSave = (isNewPR?:boolean) => {
-    if(isNewPR) playAudioCue('pr');
+    const cfg = voiceConfigRef.current;
+    if(isNewPR) {
+      playAudioCue('pr', cfg.volume ?? 0.9);
+      voiceCoach.announce(
+        {
+          key: `pr_achieved:${Date.now()}`,
+          category: 'motivation',
+          priority: 'high',
+          clipId: 'motivation_personal_record',
+          text: 'Personal record achieved.',
+          maxAgeMs: 3000,
+        },
+        cfg,
+      );
+    }
     if(pendingSet && !pendingSet.endedAtIso) beginRest(pendingSet.clientToken);
     setReady(true);
   };
 
   const handleRepeatInstructions = () => {
+    voiceCoach.unlock();
+    void warmUpEssentialVoiceClips();
     const cfg = voiceConfigRef.current;
-    playAudioCue('tick');
+    playAudioCue('tick', cfg.volume ?? 0.9);
     voiceCoach.announce(
       {
         key: `manual_instruction:${exercise.id}:${Date.now()}`,
         category: 'manual_instruction',
         priority: 'critical',
+        clipId: getExerciseClipId(exercise.id) ?? undefined,
         text: exercise.spokenInstructions[cfg.language],
+        allowSystemTtsFallback: true,
         maxAgeMs: 5000,
         fallbackBeep: 'tick',
       },
@@ -1032,6 +1145,10 @@ export function TrainArena({
           key: `form_summary:${Date.now()}`,
           category: 'form_summary',
           priority: 'high',
+          clipId:
+            formAssessment.status === 'unable_to_assess'
+              ? 'form_unable_to_assess'
+              : 'workout_set_complete',
           text: scripts.formSummary(formAssessment),
           maxAgeMs: 5000,
         },

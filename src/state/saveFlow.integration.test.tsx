@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, waitFor, within } from '@testing-library/react';
 import { AppStoreProvider, useAppStore, type DataDBAdapter } from './useAppStore';
 import { ConfirmSetBar } from '../components/train/ConfirmSetBar';
 import { SafeUpdateBanner } from '../components/layout/SafeUpdateBanner';
@@ -462,7 +462,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     fireEvent.click(screen.getByRole('button', { name: /exit focus mode/i }));
     expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: /^history$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^progress$/i }));
     fireEvent.click(screen.getByRole('button', { name: /^train$/i }));
     expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
 
@@ -581,5 +581,94 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
       expect(read.ok && read.snapshot.workoutSessions[0].source).toBe('planned');
       expect(read.ok && read.snapshot.workoutSessions[0].restDurationSec).toEqual(expect.any(Number));
     }, { timeout: 5000 });
+  });
+
+  it('M2.8 & M2.9: logs Warm-Up & Working sets, opens Train summary, inspects Progress Sessions/Charts/Muscles, and reconciles delete', async () => {
+    render(<App />);
+    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
+
+    // Log 1 Warm-Up set via Quick Manual Log toggle
+    fireEvent.click(screen.getByRole('button', { name: /quick manual log/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^warm-up$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save set/i }));
+    await waitFor(() => expect(screen.queryByTestId('confirm-set-bar')).toBeNull(), {
+      timeout: 5000,
+    });
+
+    // Log 1 Working set
+    fireEvent.click(screen.getByRole('button', { name: /quick manual log/i }));
+    fireEvent.click(screen.getByRole('button', { name: /save set/i }));
+    await waitFor(() => expect(screen.queryByTestId('confirm-set-bar')).toBeNull(), {
+      timeout: 5000,
+    });
+
+    // Open Workout Summary card directly from Train
+    fireEvent.click(screen.getByRole('button', { name: /workout summary/i }));
+    expect(screen.getByTestId('workout-summary-card')).toBeTruthy();
+
+    // Jump to Progress -> Sessions
+    fireEvent.click(screen.getByRole('button', { name: /^progress$/i }));
+    const sessionsPanel = screen.getByTestId('sessions-panel');
+    expect(sessionsPanel).toBeTruthy();
+    expect(within(sessionsPanel).getByTestId('progress-charts')).toBeTruthy();
+    expect(within(sessionsPanel).getByTestId('workout-summary-card').textContent).toMatch(/1 work · 1 warm/i);
+
+    // Switch to Workout Timeline tab inside summary
+    fireEvent.click(within(sessionsPanel).getByRole('button', { name: /workout timeline/i }));
+    expect(within(sessionsPanel).getByText(/#1/)).toBeTruthy();
+
+    // Switch to Progress -> Muscles and drill down on Quads
+    fireEvent.click(screen.getByTestId('progress-tab-muscles'));
+    const musclesPanel = screen.getByTestId('muscles-panel');
+    expect(musclesPanel).toBeTruthy();
+    expect(within(musclesPanel).getByTestId('muscle-heatmap')).toBeTruthy();
+    fireEvent.click(within(musclesPanel).getAllByRole('button', { name: /quads: 1/i })[0]);
+    expect(within(musclesPanel).getByTestId('selected-muscle-detail').textContent).toMatch(/1 work/i);
+
+    // Return to Sessions and delete working set -> Quads drops to 0 on Muscles tab
+    fireEvent.click(screen.getByTestId('progress-tab-sessions'));
+    const deleteBtns = within(screen.getByTestId('sessions-panel')).getAllByRole('button', {
+      name: /^delete set/i,
+    });
+    fireEvent.click(deleteBtns[0]);
+    fireEvent.click(screen.getByTestId('progress-tab-muscles'));
+    expect(screen.getByTestId('muscles-panel').textContent).toMatch(/0 sets/i);
+  });
+
+  it('M2.9: renders Unavailable cleanly for legacy pre-v3 sessions missing timing and setType', async () => {
+    const storage = createMemoryStorage({
+      [STORAGE_KEY]: JSON.stringify({
+        ...createDefaultState(),
+        schemaVersion: 2,
+        workoutLogs: [
+          {
+            id: 'leg_summary_1',
+            clientToken: 'tok_leg_summary_1',
+            timestampIso: '2026-12-01T10:00:00.000Z',
+            dateKey: '2026-12-01',
+            exerciseId: 'barbell_squat',
+            loadMode: 'bb_total',
+            enteredWeightKg: 50,
+            reps: 8,
+            volumeKg: 400,
+            estimated1RM: 63.33,
+          },
+        ],
+      }),
+    });
+
+    render(
+      <AppStoreProvider storageOverride={storage}>
+        <App />
+      </AppStoreProvider>,
+    );
+    await screen.findByRole('button', { name: /^progress$/i }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: /^progress$/i }));
+
+    await waitFor(() => {
+      const card = screen.getByTestId('workout-summary-card');
+      expect(card.textContent).toMatch(/legacy date group/i);
+      expect(card.textContent).toMatch(/unavailable/i);
+    });
   });
 });

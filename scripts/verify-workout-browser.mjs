@@ -76,7 +76,7 @@ async function tab() {
 
 function inspectControls(pending) {
   const labels = pending ? ['Save Set'] : ['Select exercise', 'Enter Focus Mode', 'Start Camera', 'Guide speed', 'Pause guide',
-    'Enable Voice Commands', 'Start Set', 'Train', 'Plan', 'Meals', 'Zepp', 'History'];
+    'Enable Voice Commands', 'Start Set', 'Train', 'Plan', 'Meals', 'Zepp', 'Progress'];
   const issues = [];
   const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
   function luminance(color) {
@@ -273,6 +273,15 @@ try {
   await until(()=>evaluate('document.querySelector("[data-testid=cooldown-runner-card] h3")?.textContent'),'next cooldown');
   assert.notEqual(await evaluate('document.querySelector("[data-testid=cooldown-runner-card] h3").textContent'),firstStretch);
   await click('Finish Cooldown');
+  await click('Progress');
+  await until(()=>evaluate('!!document.querySelector("[data-testid=sessions-panel]")'),'progress sessions');
+  await until(()=>evaluate('!!document.querySelector("[data-testid=workout-summary-card]")'),'workout summary card');
+  await until(()=>evaluate('!!document.querySelector("[data-testid=progress-charts]")'),'progress charts');
+  await evaluate('document.querySelector("[data-testid=progress-tab-muscles]").click()');
+  await until(()=>evaluate('!!document.querySelector("[data-testid=muscle-heatmap]")'),'muscle heatmap');
+  await until(()=>evaluate('!!document.querySelector("[data-testid=selected-muscle-detail]")'),'selected muscle detail');
+  await click('Train');
+  await until(()=>evaluate('!!document.querySelector("select[aria-label=\\"Select exercise\\"]")'),'return to train');
   await click('Plan');
   await until(()=>evaluate('document.querySelector("main > div.hidden") !== null'),'plan');
   await evaluate(`[...document.querySelectorAll('button')].find(b=>b.innerText.trim()==='Exercise Library' && b.getBoundingClientRect().height>0).click()`);

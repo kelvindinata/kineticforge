@@ -441,7 +441,12 @@ export class PoseEngineController {
     if (targetFps > 0 && this.status.modelState === 'ready') {
       const intervalMs = 1000 / targetFps;
       if (nowMs - this.lastInferAtMs >= intervalMs) {
-        if (this.status.workerMode === 'worker' && this.worker && !this.workerBusy) {
+        if (
+          this.status.workerMode === 'worker' &&
+          this.worker &&
+          !this.workerBusy &&
+          typeof createImageBitmap === 'function'
+        ) {
           this.lastInferAtMs = nowMs;
           this.workerBusy = true;
           createImageBitmap(video)
@@ -594,24 +599,38 @@ export class PoseEngineController {
     }
   }
 
-  pauseRecording(): void {
-    if (this.recorder && this.recorder.state === 'recording') {
+  pauseRecording(): boolean {
+    if (
+      this.recorder &&
+      this.recorder.state === 'recording' &&
+      typeof this.recorder.pause === 'function'
+    ) {
       try {
         this.recorder.pause();
+        return true;
       } catch {
-        // ignore browsers without MediaRecorder pause
+        // Safari/iOS WebKit may omit or throw on MediaRecorder.pause()
+        return false;
       }
     }
+    return false;
   }
 
-  resumeRecording(): void {
-    if (this.recorder && this.recorder.state === 'paused') {
+  resumeRecording(): boolean {
+    if (
+      this.recorder &&
+      this.recorder.state === 'paused' &&
+      typeof this.recorder.resume === 'function'
+    ) {
       try {
         this.recorder.resume();
+        return true;
       } catch {
-        // ignore browsers without MediaRecorder resume
+        // Safari/iOS WebKit may omit or throw on MediaRecorder.resume()
+        return false;
       }
     }
+    return false;
   }
 
   stopRecording(): Promise<RecordingResult | null> {

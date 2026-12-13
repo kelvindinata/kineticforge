@@ -54,11 +54,31 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
       className="w-full min-w-0 overflow-hidden rounded-2xl border-2 border-amber-500/60 bg-[#111827] p-3 shadow-xl sm:p-3.5"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
-            Confirm & Save Set
-          </p>
-          <p className="truncate text-xs text-slate-300">{exercise.name}</p>
+        <div className="min-w-0 flex items-center gap-2">
+          <div className="min-w-0">
+            <p className="text-xs font-bold uppercase tracking-wider text-amber-400">
+              Confirm & Save Set
+            </p>
+            <p className="truncate text-xs text-slate-300">{exercise.name}</p>
+          </div>
+          <div className="flex shrink-0 rounded-lg border border-white/10 bg-[#090D16] p-0.5 text-[11px] font-semibold">
+            {(['working', 'warmup'] as const).map((kind) => {
+              const active = (pendingSet.setType ?? 'working') === kind;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => updatePendingSet({ setType: kind })}
+                  className={`min-h-[30px] rounded-md px-2 ${
+                    active ? 'bg-amber-500 text-[#090D16]' : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  {kind === 'working' ? 'Working' : 'Warm-Up'}
+                </button>
+              );
+            })}
+          </div>
         </div>
         <button
           type="button"

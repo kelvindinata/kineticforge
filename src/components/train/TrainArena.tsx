@@ -55,6 +55,7 @@ import {
 } from '../../engines/formEvaluator';
 import { getAllAvailableExercises } from '../../engines/planEngine';
 import { computeSetTimingFromTransitions } from '../../engines/sessionTelemetry';
+import { buildAllSessionSummaries } from '../../engines/workoutAnalytics';
 import { createCountdownTimer, tickTimer, type WallClockTimer } from '../../engines/timerEngine';
 import { formatWeightKg, parseDecimalWeight } from '../../engines/workoutPlanner';
 import { todayDateKey, useAppStore } from '../../state/useAppStore';
@@ -68,6 +69,7 @@ import {
 import { ConfirmSetBar } from './ConfirmSetBar';
 import { Library } from '../Library';
 import { MuscleMap } from '../MuscleMap';
+import { WorkoutSummaryCard } from '../progress/WorkoutSummaryCard';
 import { clips } from '../../engines/motionRig';
 import { MotionAnimator } from './MotionAnimator';
 import { RoutineRunnerCard } from './RoutineRunnerCard';
@@ -75,13 +77,19 @@ import { WorkoutTimerBar } from './WorkoutTimerBar';
 
 interface TrainArenaProps {
   visible?: boolean;
+  onOpenProgress?: () => void;
   /** Optional dependency injection for integration tests simulating vault failure */
   saveVaultClipImpl?: typeof saveVaultClip;
 }
 
-export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }: TrainArenaProps) {
+export function TrainArena({
+  visible = true,
+  onOpenProgress,
+  saveVaultClipImpl = saveVaultClip,
+}: TrainArenaProps) {
   const {
     state,
+    prMap,
     updateGuard,
     pendingSet,
     openPendingSet,
@@ -100,6 +108,7 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
     recordRest,
     interruptedDraft,
     resumedDraftTarget,
+    requestedExerciseTarget,
     lastBanner,
     setBanner,
   } = useAppStore();
@@ -119,6 +128,7 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
   const [manualRepsDraft, setManualRepsDraft] = useState<string>('10');
   const manualReps = Math.max(1, Number.parseInt(manualRepsDraft, 10) || 10);
   const [manageWeights, setManageWeights] = useState(false);
+  const [showSummaryDrawer, setShowSummaryDrawer] = useState(false);
 
   // Sync active Daily Queue exercise & target reps when Plan launches or auto-advances
   const activeQueueItem = activeQueue ? activeQueue.items[activeQueue.currentIndex] : null;
@@ -215,6 +225,27 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
   const setupStartedAtMsRef = useRef<number | null>(null);
   const setStartedAtMsRef = useRef<number | null>(null);
   const setTransitionsRef = useRef<TelemetryStateTransition[]>([]);
+
+  useEffect(() => {
+    if (requestedExerciseTarget && !isSetRunningRef.current && !pendingSet) {
+      setSelectedExerciseId(requestedExerciseTarget.exerciseId);
+    }
+  }, [requestedExerciseTarget, pendingSet]);
+
+  const currentSessionSummary = useMemo(() => {
+    const targetSessionId = activeQueue?.sessionId ?? activeSessionIdRef.current;
+    const all = buildAllSessionSummaries({
+      logs: state.workoutLogs,
+      sessionRecords: state.workoutSessions,
+      exercises: allExercises,
+      prMap,
+    });
+    return (
+      all.find((s) => s.id === targetSessionId) ??
+      all.find((s) => s.dateKey === todayDateKey()) ??
+      null
+    );
+  }, [activeQueue?.sessionId, state.workoutLogs, state.workoutSessions, allExercises, prMap]);
 
   const voiceConfig = useMemo(() => voiceConfigFromSettings(state.settings), [state.settings]);
   const voiceConfigRef = useRef(voiceConfig);
@@ -1372,8 +1403,35 @@ export function TrainArena({ visible = true, saveVaultClipImpl = saveVaultClip }
               <Sparkles className="h-3.5 w-3.5 text-cyan-400" />
               {standaloneRoutine?.kind === 'cooldown' ? 'Hide Cooldown' : 'Quick Cooldown Stretch'}
             </button>
+            {currentSessionSummary && (
+              <button
+                type="button"
+                onClick={() => setShowSummaryDrawer((v) => !v)}
+                className={`flex min-h-[38px] items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold ${
+                  showSummaryDrawer
+                    ? 'border-amber-400 bg-amber-500 text-[#090D16]'
+                    : 'border-amber-500/40 bg-[#111827] text-amber-200 hover:border-amber-400'
+                }`}
+              >
+                {showSummaryDrawer ? 'Hide Summary' : 'Workout Summary'}
+              </button>
+            )}
           </div>
         )
+      )}
+
+      {((activeQueue?.stage === 'done' && currentSessionSummary) ||
+        (showSummaryDrawer && currentSessionSummary)) && (
+        <WorkoutSummaryCard
+          summary={currentSessionSummary}
+          title={
+            activeQueue?.stage === 'done'
+              ? `Workout Complete · ${currentSessionSummary.focusLabel}`
+              : `Today's Session Summary`
+          }
+          onClose={() => setShowSummaryDrawer(false)}
+          onOpenProgress={onOpenProgress}
+        />
       )}
 
       {!activeQueue&&<label className="flex min-h-11 items-center gap-2 text-xs text-teal-200"><input type="checkbox" checked={longStretch} disabled={!!standaloneRoutine} onChange={e=>setLongStretch(e.target.checked)}/>Extended stretching cooldown</label>}

@@ -222,6 +222,8 @@ interface AppStoreContextValue {
   corruptRecovery: { recovered: boolean; rawSnapshot: string | null; dismiss: () => void };
   interruptedDraft: ActiveSessionDraft | null;
   resumedDraftTarget: ResumedDraftTarget | null;
+  requestedExerciseTarget: { exerciseId: string; nonce: number } | null;
+  selectTrainExercise: (exerciseId: string) => void;
   confirmResumeInterruptedDraft: () => Promise<void>;
   dismissInterruptedDraft: () => Promise<void>;
   persistActiveDraft: (draft: ActiveSessionDraft | null) => Promise<DBWriteResult>;
@@ -330,6 +332,10 @@ export function AppStoreProvider({
 
   const [interruptedDraft, setInterruptedDraft] = useState<ActiveSessionDraft | null>(null);
   const [resumedDraftTarget, setResumedDraftTarget] = useState<ResumedDraftTarget | null>(null);
+  const [requestedExerciseTarget, setRequestedExerciseTarget] = useState<{
+    exerciseId: string;
+    nonce: number;
+  } | null>(null);
 
   const [pendingSet, setPendingSet] = useState<PendingSetConfirmation | null>(null);
   const [activeQueue, setActiveQueue] = useState<ActiveWorkoutQueue | null>(null);
@@ -747,12 +753,24 @@ export function AppStoreProvider({
         exercise,
       ).map((l) => (l.id === setId ? bumpSyncMetadata(l, l.id, nowIso) : l));
       const updatedRecord = updatedLogs.find((l) => l.id === setId);
+      const nextSessions = updatedRecord?.sessionId
+        ? current.workoutSessions?.map((s) =>
+            s.id === updatedRecord.sessionId ? reconcileSession(s, updatedLogs, nowIso) : s,
+          )
+        : current.workoutSessions;
+      const updatedSession = updatedRecord?.sessionId
+        ? nextSessions?.find((s) => s.id === updatedRecord.sessionId)
+        : undefined;
 
       const res = persistNextState(
-        { ...current, workoutLogs: updatedLogs },
+        { ...current, workoutLogs: updatedLogs, workoutSessions: nextSessions },
         {
           onAsyncIDBWrite: updatedRecord
-            ? () => db.putWorkoutLog(updatedRecord)
+            ? async () => {
+                const logRes = await db.putWorkoutLog(updatedRecord);
+                if (!logRes.ok || !updatedSession) return logRes;
+                return db.putWorkoutSession(updatedSession);
+              }
             : undefined,
         },
       );
@@ -1156,6 +1174,10 @@ export function AppStoreProvider({
     [refreshVault],
   );
 
+  const selectTrainExercise = useCallback((exerciseId: string) => {
+    setRequestedExerciseTarget({ exerciseId, nonce: Date.now() });
+  }, []);
+
   const value: AppStoreContextValue = {
     state,
     storageMode,
@@ -1169,6 +1191,8 @@ export function AppStoreProvider({
     },
     interruptedDraft,
     resumedDraftTarget,
+    requestedExerciseTarget,
+    selectTrainExercise,
     confirmResumeInterruptedDraft,
     dismissInterruptedDraft,
     persistActiveDraft,

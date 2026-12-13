@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   Calendar,
   Dumbbell,
-  History,
   Play,
   Scale,
   Utensils,
@@ -12,15 +12,15 @@ import { scheduleOfflineAssetWarmup } from './adapters/offlineWarmup';
 import { SafeUpdateBanner } from './components/layout/SafeUpdateBanner';
 import { SettingsBackupModal } from './components/layout/SettingsBackupModal';
 import { TopHudBar } from './components/layout/TopHudBar';
-import { HistoryView } from './components/history/HistoryView';
 import { MealsView } from './components/meals/MealsView';
 import { PlanView } from './components/plan/PlanView';
+import { ProgressView } from './components/progress/ProgressView';
 import { TrainArena } from './components/train/TrainArena';
 import { VaultDrawer } from './components/train/VaultDrawer';
 import { ZeppView } from './components/zepp/ZeppView';
 import { AppStoreProvider, useAppStore } from './state/useAppStore';
 
-type TabId = 'train' | 'plan' | 'meals' | 'zepp' | 'history';
+type TabId = 'train' | 'plan' | 'meals' | 'zepp' | 'progress';
 
 function KineticForgeShell() {
   const {
@@ -28,6 +28,7 @@ function KineticForgeShell() {
     interruptedDraft,
     confirmResumeInterruptedDraft,
     dismissInterruptedDraft,
+    selectTrainExercise,
   } = useAppStore();
   const [activeTab, setActiveTab] = useState<TabId>('train');
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -136,12 +137,22 @@ function KineticForgeShell() {
       {/* Keep TrainArena mounted across all tab switches so active timers, camera & Vault recordings never die */}
       <main className="w-full min-w-0 flex-1">
         <div className={activeTab === 'train' ? '' : 'hidden'}>
-          <TrainArena visible={activeTab === 'train'} />
+          <TrainArena
+            visible={activeTab === 'train'}
+            onOpenProgress={() => setActiveTab('progress')}
+          />
         </div>
         {activeTab === 'plan' && <PlanView onLaunchTrain={() => setActiveTab('train')} />}
         {activeTab === 'meals' && <MealsView />}
         {activeTab === 'zepp' && <ZeppView />}
-        {activeTab === 'history' && <HistoryView />}
+        {activeTab === 'progress' && (
+          <ProgressView
+            onOpenTrainWithExercise={(exerciseId) => {
+              selectTrainExercise(exerciseId);
+              setActiveTab('train');
+            }}
+          />
+        )}
       </main>
 
       {/* Bottom Mobile Navigation (5 tabs, >=44px targets, safe-area padding; Vault & Backup stay in TopHudBar) */}
@@ -156,7 +167,7 @@ function KineticForgeShell() {
               { id: 'plan', label: 'Plan', Icon: Calendar },
               { id: 'meals', label: 'Meals', Icon: Utensils },
               { id: 'zepp', label: 'Zepp', Icon: Scale },
-              { id: 'history', label: 'History', Icon: History },
+              { id: 'progress', label: 'Progress', Icon: BarChart3 },
             ] as const
           ).map(({ id, label, Icon }) => (
             <button

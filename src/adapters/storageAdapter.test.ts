@@ -296,7 +296,14 @@ describe('storageAdapter', () => {
 
     const saveRes = savePreferences(
       {
-        settings: { ...prefs.settings, voiceCoachMode: 'full', voiceLanguage: 'id-ID' },
+        settings: {
+          ...prefs.settings,
+          voiceCoachMode: 'full',
+          voiceLanguage: 'id-ID',
+          voiceVolume: 0.75,
+          voiceTimersEnabled: false,
+          voiceMotivationEnabled: false,
+        },
         lastSelectedExerciseId: 'dumbbell_goblet_squat',
       },
       storage,
@@ -309,6 +316,11 @@ describe('storageAdapter', () => {
     const reloaded = loadPreferences(storage);
     expect(reloaded.settings.voiceCoachMode).toBe('full');
     expect(reloaded.settings.voiceLanguage).toBe('id-ID');
+    expect(reloaded.settings.voiceVolume).toBe(0.75);
+    expect(reloaded.settings.voiceTimersEnabled).toBe(false);
+    expect(reloaded.settings.voiceMotivationEnabled).toBe(false);
+    expect(reloaded.settings.voiceFormFeedbackEnabled).toBe(true);
+    expect(reloaded.settings.voiceInstructionsEnabled).toBe(true);
     expect(reloaded.lastSelectedExerciseId).toBe('dumbbell_goblet_squat');
   });
 

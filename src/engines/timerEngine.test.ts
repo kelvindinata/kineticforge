@@ -59,4 +59,24 @@ describe('timerEngine', () => {
     expect(crossed.nextTimer.phase).toBe('rest');
     expect(crossed.audioCue).toBe('rest_start');
   });
+
+  it('emits ten_sec once at 10s on timers > 11s and counts down 5..1 in sync with wall clock', () => {
+    const startMs = 1000;
+    const rest = createCountdownTimer('rest', 60, startMs);
+
+    const beforeTen = tickTimer({ ...rest, lastTickMs: startMs + 49_800 }, startMs + 49_900, false);
+    expect(beforeTen.audioCue).toBeNull();
+
+    const atTen = tickTimer(beforeTen.nextTimer, startMs + 50_100, false);
+    expect(atTen.remainingSeconds).toBe(10);
+    expect(atTen.audioCue).toBe('ten_sec');
+
+    const repeatAtTen = tickTimer(atTen.nextTimer, startMs + 50_300, false);
+    expect(repeatAtTen.audioCue).toBeNull();
+
+    const beforeFive = tickTimer({ ...repeatAtTen.nextTimer, lastTickMs: startMs + 54_800 }, startMs + 54_900, false);
+    const atFive = tickTimer(beforeFive.nextTimer, startMs + 55_100, false);
+    expect(atFive.remainingSeconds).toBe(5);
+    expect(atFive.audioCue).toBe('tick');
+  });
 });

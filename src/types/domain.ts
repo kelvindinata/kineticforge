@@ -246,7 +246,12 @@ export interface AppSettings {
   voiceTone: VoiceTone;
   voiceUri: string | null;
   voiceRate: number;
+  voiceVolume: number;
   voiceRepCountingEnabled: boolean;
+  voiceTimersEnabled: boolean;
+  voiceFormFeedbackEnabled: boolean;
+  voiceMotivationEnabled: boolean;
+  voiceInstructionsEnabled: boolean;
   cooldownRotation?: number;
   autoCompleteAtTargetReps?: boolean;
   walkBackSeconds: number;

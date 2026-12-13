@@ -3,6 +3,7 @@ import {
   VoiceCoachController,
   selectBestVoice,
   buildVoiceScripts,
+  type AudioClipBackend,
   type SpeechBackend,
   type VoiceDescriptor,
   type VoiceCoachConfig,
@@ -331,5 +332,141 @@ describe('Voice Coach (audioCoach)', () => {
     };
     expect(idScripts.formSummary(unable)).toMatch(/tidak dapat dinilai/i);
     expect(enScripts.formSummary(unable)).toMatch(/unable to assess/i);
+    expect(enScripts.testSample()).toBe("Welcome to Kinetic Forge. Let's get to work!");
+  });
+
+  it('plays Brian Neural MP3 clips for en-US, rejects silent robotic TTS downgrade on clip error, and honors relevance & category toggles', () => {
+    let activeWorkout = true;
+    const fakeSpeech = createFakeSpeechBackend();
+    const playedClips: Array<{ clipId: string; volume: number }> = [];
+    let clipCancelCount = 0;
+    let clipFailNext = false;
+    let activeClipHandlers: { onEnd: () => void; onError: (reason?: string) => void } | null = null;
+    const finishActiveClip = () => {
+      const h = activeClipHandlers;
+      activeClipHandlers = null;
+      h?.onEnd();
+    };
+
+    const fakeClips: AudioClipBackend = {
+      isSupported: () => true,
+      play(clipId, volume, onEnd, onError) {
+        if (clipFailNext) {
+          clipFailNext = false;
+          onError('missing asset');
+          return;
+        }
+        playedClips.push({ clipId, volume });
+        activeClipHandlers = { onEnd, onError };
+      },
+      cancel() {
+        clipCancelCount += 1;
+        activeClipHandlers = null;
+      },
+    };
+
+    const beep = vi.fn();
+    const captions: Array<{ text: string; source: string; usedFallback: boolean }> = [];
+    const coach = new VoiceCoachController({
+      speech: fakeSpeech.backend,
+      clips: fakeClips,
+      beep,
+      now: () => 10_000,
+      onCaption: (ev) => captions.push({ text: ev.text, source: ev.source, usedFallback: ev.usedFallback }),
+    });
+
+    // Test Welcome clip plays via Brian Neural (never robotic SpeechSynthesis)
+    const testRes = coach.announce(
+      {
+        key: 'test',
+        category: 'test',
+        priority: 'critical',
+        clipId: 'test_welcome',
+        text: "Welcome to Kinetic Forge. Let's get to work!",
+        maxAgeMs: 4000,
+      },
+      { ...fullEnConfig, volume: 0.7 },
+    );
+    expect(testRes.status).toBe('spoken');
+    expect(testRes.source).toBe('neural_brian');
+    expect(playedClips).toEqual([{ clipId: 'test_welcome', volume: 0.7 }]);
+    expect(fakeSpeech.spoken).toHaveLength(0);
+
+    // Queued item whose relevance becomes false before draining is discarded cleanly
+    coach.announce(
+      {
+        key: 'rep:1',
+        category: 'rep',
+        priority: 'normal',
+        clipId: 'rep_1',
+        text: '1',
+        isStillRelevant: () => activeWorkout,
+        maxAgeMs: 3000,
+      },
+      fullEnConfig,
+    );
+    activeWorkout = false;
+    finishActiveClip();
+    expect(playedClips).toHaveLength(1);
+
+    // Clip error falls back to beep + caption, NEVER silent robotic browser TTS
+    activeWorkout = true;
+    clipFailNext = true;
+    coach.announce(
+      {
+        key: 'timer_done',
+        category: 'rest',
+        priority: 'high',
+        clipId: 'timer_rest_complete',
+        text: 'Rest complete.',
+        fallbackBeep: 'rest_done',
+        maxAgeMs: 2500,
+      },
+      fullEnConfig,
+    );
+    expect(beep).toHaveBeenCalledWith('rest_done');
+    expect(fakeSpeech.spoken).toHaveLength(0);
+    expect(captions.some((c) => c.source === 'beep_caption' && c.usedFallback)).toBe(true);
+
+    // Category toggles mute disabled categories cleanly
+    expect(
+      coach.announce(
+        {
+          key: 'mot:1',
+          category: 'motivation',
+          priority: 'low',
+          clipId: 'motivation_great_work',
+          text: 'Great work.',
+          maxAgeMs: 2000,
+        },
+        { ...fullEnConfig, motivationEnabled: false },
+      ).status,
+    ).toBe('suppressed');
+
+    // Safety outranks countdown within same priority, preempting cleanly
+    coach.announce(
+      {
+        key: 'c2',
+        category: 'countdown',
+        priority: 'high',
+        clipId: 'timer_count_2',
+        text: 'Two',
+        maxAgeMs: 2000,
+      },
+      fullEnConfig,
+    );
+    coach.announce(
+      {
+        key: 'safety',
+        category: 'safety',
+        priority: 'high',
+        clipId: 'safety_stop_pain',
+        text: 'Stop if you experience pain or dizziness.',
+        maxAgeMs: 2000,
+      },
+      fullEnConfig,
+    );
+    expect(clipCancelCount).toBeGreaterThanOrEqual(1);
+    expect(playedClips[playedClips.length - 1]?.clipId).toBe('safety_stop_pain');
   });
 });

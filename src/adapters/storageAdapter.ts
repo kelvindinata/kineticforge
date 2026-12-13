@@ -44,7 +44,12 @@ export function createDefaultSettings(): AppSettings {
     voiceTone: 'upbeat',
     voiceUri: null,
     voiceRate: 1.0,
+    voiceVolume: 0.9,
     voiceRepCountingEnabled: true,
+    voiceTimersEnabled: true,
+    voiceFormFeedbackEnabled: true,
+    voiceMotivationEnabled: true,
+    voiceInstructionsEnabled: true,
     cooldownRotation:0,
     autoCompleteAtTargetReps:false,
     walkBackSeconds: 5,
@@ -266,6 +271,11 @@ function hydrateSettings(rawSettingsInput: unknown): AppSettings {
       ? Math.round(rawSettings.voiceRate * 100) / 100
       : defaults.voiceRate;
 
+  const voiceVolume =
+    typeof rawSettings.voiceVolume === 'number' && Number.isFinite(rawSettings.voiceVolume)
+      ? Math.min(1, Math.max(0, Math.round(rawSettings.voiceVolume * 100) / 100))
+      : defaults.voiceVolume;
+
   return {
     archetype: VALID_ARCHETYPES.includes(rawSettings.archetype as ArchetypeId)
       ? (rawSettings.archetype as ArchetypeId)
@@ -279,10 +289,27 @@ function hydrateSettings(rawSettingsInput: unknown): AppSettings {
         ? rawSettings.voiceUri
         : null,
     voiceRate,
+    voiceVolume,
     voiceRepCountingEnabled:
       typeof rawSettings.voiceRepCountingEnabled === 'boolean'
         ? rawSettings.voiceRepCountingEnabled
         : defaults.voiceRepCountingEnabled,
+    voiceTimersEnabled:
+      typeof rawSettings.voiceTimersEnabled === 'boolean'
+        ? rawSettings.voiceTimersEnabled
+        : defaults.voiceTimersEnabled,
+    voiceFormFeedbackEnabled:
+      typeof rawSettings.voiceFormFeedbackEnabled === 'boolean'
+        ? rawSettings.voiceFormFeedbackEnabled
+        : defaults.voiceFormFeedbackEnabled,
+    voiceMotivationEnabled:
+      typeof rawSettings.voiceMotivationEnabled === 'boolean'
+        ? rawSettings.voiceMotivationEnabled
+        : defaults.voiceMotivationEnabled,
+    voiceInstructionsEnabled:
+      typeof rawSettings.voiceInstructionsEnabled === 'boolean'
+        ? rawSettings.voiceInstructionsEnabled
+        : defaults.voiceInstructionsEnabled,
     cooldownRotation: Number.isSafeInteger(rawSettings.cooldownRotation) ? Number(rawSettings.cooldownRotation) : 0,
     autoCompleteAtTargetReps: rawSettings.autoCompleteAtTargetReps===true,
     walkBackSeconds:

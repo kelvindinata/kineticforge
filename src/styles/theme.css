@@ -32,6 +32,9 @@ html,
 body,
 #root {
   height: 100%;
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
   background-color: var(--bg-base);
   color: #f8fafc;
   overscroll-behavior-y: contain;
@@ -49,16 +52,27 @@ body,
   padding-top: max(0.5rem, env(safe-area-inset-top));
 }
 
+.safe-x {
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+@media (min-width: 768px) {
+  .arena-split {
+    gap: 1rem;
+  }
+}
+
 .arena-split {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto minmax(260px, 1fr);
   gap: 0.75rem;
 }
 
 @media (orientation: landscape) and (min-width: 640px) {
   .arena-split {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     grid-template-rows: 1fr;
     align-items: start;
   }
@@ -66,6 +80,6 @@ body,
 
 .arena-focus {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem;
 }

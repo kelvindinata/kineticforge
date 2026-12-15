@@ -10,13 +10,43 @@ import {
 } from 'react';
 import { voiceCoach } from '../adapters/audioCoach';
 import {
+  commitWorkoutLog,
+  deleteMealLogWithTombstone,
+  deleteMealPresetWithTombstone,
+  deleteWorkoutLogWithTombstone,
+  loadActiveSessionDraft,
+  loadAllUserData,
+  putCustomExercise,
+  putCustomFood,
+  putMealLog,
+  putMealPreset,
+  putWorkoutLog,
+  putWorkoutSession,
+  saveActiveSessionDraft,
+  saveDocuments,
+  saveEquipmentInventory,
+  saveFullSnapshotToDB,
+  upsertBodyMetrics,
+  type DBWriteResult,
+} from '../adapters/dataDB';
+import {
   createBackupJson,
-  loadState,
+  loadPreferences,
+  createDefaultState,
   parseAndValidateBackup,
-  saveState,
+  PREFS_STORAGE_KEY,
+  savePreferences,
+
   shouldShowBackupReminder,
-  type LoadStateResult,
+
 } from '../adapters/storageAdapter';
+import {
+  appStateToUserDataSnapshot,
+  buildEquipmentInventoryFromLegacyPlan,
+  ensureMigratedToIndexedDB,
+  userDataSnapshotToAppState,
+  computeSnapshotChecksums,
+} from '../adapters/storageMigration';
 import {
   cleanupExpiredClips,
   deleteVaultClip,
@@ -37,21 +67,87 @@ import {
   updateSetLog,
   type ExercisePRSummary,
 } from '../engines/workoutPlanner';
+import { reconcileSession } from '../engines/sessionTelemetry';
 import { mergeBodyMetrics } from '../engines/zeppImporter';
-import type {
-  AppSettings,
-  AppState,
-  BackupPreview,
-  BodyMetricEntry,
-  FoodEntry,
-  FormAssessmentResult,
-  MealLogEntry,
-  MealPreset,
-  MealsState,
-  PlanState,
-  WorkoutSetLog,
-  ZeppState,
+import {
+  computeProgressionSummary,
+  createDefaultProgressionState,
+  upsertGoalSnapshot,
+} from '../engines/progressionEngine';
+import type { ProgressionState, ProgressionSummary, RecoverySessionLog } from '../types/progression';
+import {
+  isCloudSyncConfigured,
+  signInWithGoogle,
+  signOutCloud,
+  subscribeCloudAuth,
+  syncSnapshotWithCloud,
+  type CloudSyncStatus,
+  type CloudUserSummary,
+} from '../adapters/cloudSync';
+import {
+  SCHEMA_VERSION,
+  type AppSettings,
+  type AppState,
+  type BackupPreview,
+  type BodyMetricEntry,
+  type FoodEntry,
+  type FormAssessmentResult,
+  type MealLogEntry,
+  type MealPreset,
+  type MealsState,
+  type PlanState,
+  type WorkoutSetLog,
+  type ZeppState,
 } from '../types/domain';
+import {
+  bumpSyncMetadata,
+  createSyncMetadata,
+  DEFAULT_OWNER_ID,
+  type ActiveSessionDraft,
+  type SetType,
+  type TrackingCapability,
+
+} from '../types/telemetry';
+
+export interface DataDBAdapter {
+  commitWorkoutLog: typeof commitWorkoutLog;
+  loadAllUserData: typeof loadAllUserData;
+  saveFullSnapshotToDB: typeof saveFullSnapshotToDB;
+  putWorkoutLog: typeof putWorkoutLog;
+  deleteWorkoutLogWithTombstone: typeof deleteWorkoutLogWithTombstone;
+  putWorkoutSession: typeof putWorkoutSession;
+  saveActiveSessionDraft: typeof saveActiveSessionDraft;
+  loadActiveSessionDraft: typeof loadActiveSessionDraft;
+  putMealLog: typeof putMealLog;
+  deleteMealLogWithTombstone: typeof deleteMealLogWithTombstone;
+  putMealPreset: typeof putMealPreset;
+  deleteMealPresetWithTombstone: typeof deleteMealPresetWithTombstone;
+  putCustomFood: typeof putCustomFood;
+  upsertBodyMetrics: typeof upsertBodyMetrics;
+  putCustomExercise: typeof putCustomExercise;
+  saveDocuments: typeof saveDocuments;
+  saveEquipmentInventory: typeof saveEquipmentInventory;
+}
+
+const DEFAULT_DB_ADAPTER: DataDBAdapter = {
+  commitWorkoutLog,
+  loadAllUserData,
+  saveFullSnapshotToDB,
+  putWorkoutLog,
+  deleteWorkoutLogWithTombstone,
+  putWorkoutSession,
+  saveActiveSessionDraft,
+  loadActiveSessionDraft,
+  putMealLog,
+  deleteMealLogWithTombstone,
+  putMealPreset,
+  deleteMealPresetWithTombstone,
+  putCustomFood,
+  upsertBodyMetrics,
+  putCustomExercise,
+  saveDocuments,
+  saveEquipmentInventory,
+};
 
 export interface PendingSetConfirmation {
   clientToken: string;
@@ -62,11 +158,24 @@ export interface PendingSetConfirmation {
   vaultClipId?: string;
   vaultError?: string | null;
   saveError?: string | null;
+  sessionId?: string;
+  setType?: SetType;
+  trackingMode?: TrackingCapability;
+  startedAtIso?: string;
+  endedAtIso?: string;
+  setupDurationSec?: number | null;
+  activeDurationSec?: number | null;
+  pausedDurationSec?: number | null;
+  restDurationSec?: number | null;
+  interruptedDurationSec?: number | null;
+  unknownElapsedSec?: number | null;
+  targetDurationSec?: number | null;
 }
 
 export type WorkoutQueueStage = 'warmup' | 'main' | 'cooldown' | 'done';
 
 export interface ActiveWorkoutQueue {
+  sessionId: string;
   dateKey: string;
   focusLabel: string;
   items: ResolvedPlanExercise[];
@@ -115,20 +224,38 @@ export interface SavePendingResult {
   error?: string;
 }
 
+export interface ResumedDraftTarget {
+  exerciseId: string;
+  nonce: number;
+  draft: ActiveSessionDraft;
+}
+
 interface AppStoreContextValue {
   state: AppState;
+  storageMode: 'indexeddb' | 'recovery' | 'migrating';
   prMap: Record<string, ExercisePRSummary>;
   corruptRecovery: { recovered: boolean; rawSnapshot: string | null; dismiss: () => void };
+  interruptedDraft: ActiveSessionDraft | null;
+  resumedDraftTarget: ResumedDraftTarget | null;
+  requestedExerciseTarget: { exerciseId: string; nonce: number } | null;
+  selectTrainExercise: (exerciseId: string) => void;
+  confirmResumeInterruptedDraft: () => Promise<void>;
+  dismissInterruptedDraft: () => Promise<void>;
+  persistActiveDraft: (draft: ActiveSessionDraft | null) => Promise<DBWriteResult>;
+
   backupReminder: { show: boolean; reason: string | null };
   updateGuard: UpdateGuardState;
   isUpdateBlocked: boolean;
   isSavingSet: boolean;
-  setGuardFlag: (patch: Partial<Omit<UpdateGuardState, 'hasPendingSetConfirmation' | 'isSavingSet'>>) => void;
+  setGuardFlag: (
+    patch: Partial<Omit<UpdateGuardState, 'hasPendingSetConfirmation' | 'isSavingSet'>>,
+  ) => void;
   pendingSet: PendingSetConfirmation | null;
-  openPendingSet: (draft: Omit<PendingSetConfirmation, 'saveError'>) => void;
+  openPendingSet: (draft: Omit<PendingSetConfirmation, 'saveError'>, source?: ActiveSessionDraft) => void;
   updatePendingSet: (patch: Partial<PendingSetConfirmation>) => void;
   discardPendingSet: () => void;
-  confirmSavePendingSet: (weightKg: number, reps: number) => SavePendingResult;
+  confirmSavePendingSet: (weightKg: number, reps: number) => Promise<SavePendingResult>;
+  recordRest: (token: string, seconds: number) => void;
   editLoggedSet: (setId: string, weightKg: number, reps: number) => { ok: boolean; error?: string };
   removeLoggedSet: (setId: string) => { ok: boolean; error?: string };
   saveQuickWeight: (weightKg: number) => { ok: boolean; error?: string };
@@ -152,11 +279,31 @@ interface AppStoreContextValue {
   setQueueStage: (stage: WorkoutQueueStage) => void;
   setRoutineStepIndex: (index: number) => void;
   clearWorkoutQueue: () => void;
-  exportBackup: () => { json: string; filename: string; persistOk: boolean; error?: string };
-  previewBackup: (rawJson: string) => { ok: true; state: AppState; preview: BackupPreview } | { ok: false; error: string };
-  applyBackupReplace: (restoredState: AppState) => { ok: boolean; error?: string };
+  exportBackup: () => Promise<{ json: string; filename: string; persistOk: boolean; error?: string }>;
+  previewBackup: (
+    rawJson: string,
+  ) => { ok: true; state: AppState; preview: BackupPreview } | { ok: false; error: string };
+  applyBackupReplace: (restoredState: AppState) => Promise<{ ok: boolean; error?: string }>;
   vaultClips: VaultClipSummary[];
-  vaultStorage: { usedBytes: number; quotaBytes: number | null; persisted: boolean | null; clipCount: number };
+  vaultStorage: {
+    usedBytes: number;
+    quotaBytes: number | null;
+    persisted: boolean | null;
+    clipCount: number;
+  };
+  progressionSummary: ProgressionSummary;
+  updateGoalTargets: (dailyWorkingSetsTarget: number, weeklyWorkoutDaysTarget: number) => { ok: boolean; error?: string };
+  logRecoverySession: (kind: RecoverySessionLog['kind'], durationSec?: number) => { ok: boolean; error?: string };
+  cloudSync: {
+    configured: boolean;
+    status: CloudSyncStatus;
+    user: CloudUserSummary | null;
+    lastSyncedAtIso: string | null;
+    error: string | null;
+  };
+  signInCloud: () => Promise<{ ok: boolean; error?: string }>;
+  signOutCloudAccount: () => Promise<void>;
+  syncNow: () => Promise<{ ok: boolean; error?: string }>;
   refreshVault: () => Promise<void>;
   pinVaultClip: (id: string) => Promise<void>;
   removeVaultClip: (id: string) => Promise<void>;
@@ -176,23 +323,57 @@ export function todayDateKey(date = new Date()): string {
 export function AppStoreProvider({
   children,
   storageOverride,
+  dbOverride,
 }: {
   children: ReactNode;
   storageOverride?: Storage;
+  dbOverride?: Partial<DataDBAdapter>;
 }) {
-  const initialLoadRef = useRef<LoadStateResult | null>(null);
-  if (initialLoadRef.current === null) {
-    initialLoadRef.current = loadState(storageOverride);
-  }
+  const db = useMemo<DataDBAdapter>(
+    () => ({ ...DEFAULT_DB_ADAPTER, ...(dbOverride ?? {}) }),
+    [dbOverride],
+  );
 
-  const [state, setState] = useState<AppState>(() => initialLoadRef.current!.state);
+  const [state, setState] = useState<AppState>(createDefaultState);
+  const [bootError, setBootError] = useState('');
+  const stateRef = useRef<AppState>(state);
+  stateRef.current = state;
+
+  const [storageMode, setStorageMode] = useState<'indexeddb' | 'recovery' | 'migrating'>(
+    'migrating',
+  );
+  const writes = useRef(Promise.resolve());
+  const enqueue = useCallback(<T,>(work: () => Promise<T>) => {
+    const next = writes.current.then(work);
+    writes.current = next.then(() => undefined, () => undefined);
+    return next;
+  }, []);
+
+  const [corruptFromMigration, setCorruptFromMigration] = useState<{
+    recovered: boolean;
+    rawSnapshot: string | null;
+  }>({
+    recovered: false,
+    rawSnapshot: null,
+  });
   const [corruptDismissed, setCorruptDismissed] = useState(false);
+
+  const [interruptedDraft, setInterruptedDraft] = useState<ActiveSessionDraft | null>(null);
+  const [resumedDraftTarget, setResumedDraftTarget] = useState<ResumedDraftTarget | null>(null);
+  const [requestedExerciseTarget, setRequestedExerciseTarget] = useState<{
+    exerciseId: string;
+    nonce: number;
+  } | null>(null);
+
   const [pendingSet, setPendingSet] = useState<PendingSetConfirmation | null>(null);
   const [activeQueue, setActiveQueue] = useState<ActiveWorkoutQueue | null>(null);
   const [isSavingSet, setIsSavingSet] = useState(false);
   const savingLockRef = useRef(false);
   const committedTokensRef = useRef<Set<string>>(new Set());
-  const [lastBanner, setBanner] = useState<{ kind: 'success' | 'warning' | 'error'; text: string } | null>(null);
+  const [lastBanner, setBanner] = useState<{
+    kind: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
 
   const [activityFlags, setActivityFlags] = useState({
     isCountingDown: false,
@@ -225,32 +406,70 @@ export function AppStoreProvider({
       .then(() => refreshVault());
   }, [refreshVault]);
 
+  // Run crash-safe startup migration & authoritative IndexedDB hydration
+  useEffect(() => {
+    let active = true;
+    const ac = new AbortController();
+    void (async () => {
+      const outcome = await ensureMigratedToIndexedDB({ storage: storageOverride, signal: ac.signal });
+      if (!active) return;
+      if (outcome.recoveredFromCorruptData) {
+        setCorruptFromMigration({ recovered: true, rawSnapshot: outcome.corruptRawSnapshot });
+        setStorageMode('recovery');
+        return;
+      }
+      if (outcome.authoritativeSource !== 'indexeddb') throw new Error(outcome.error ?? 'Storage unavailable');
+      const loaded = await db.loadAllUserData();
+      if (!active) return;
+      if (!loaded.ok) throw new Error(loaded.error);
+      const storage = storageOverride ?? window.localStorage;
+      const settings = storage.getItem(PREFS_STORAGE_KEY)
+        ? loadPreferences(storage).settings : createDefaultState().settings;
+      const hydrated = userDataSnapshotToAppState(loaded.snapshot, settings);
+      stateRef.current = hydrated;
+      setState(hydrated);
+      setInterruptedDraft(loaded.snapshot.activeDraft);
+      setStorageMode('indexeddb');
+    })().catch(error => { if (active) setBootError(String(error)); });
+
+    return () => {
+      active = false;
+      ac.abort();
+    };
+  }, [storageOverride, db]);
+
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.setAttribute('data-archetype', state.settings.archetype);
     }
   }, [state.settings.archetype]);
 
-  const corruptRecoveryActive = initialLoadRef.current.recoveredFromCorruptData && !corruptDismissed;
+  const corruptRecoveryActive = corruptFromMigration.recovered && !corruptDismissed;
 
-  const persistNextState = useCallback(
-    (next: AppState, options?: { allowDuringCorruptRecovery?: boolean }): { ok: true } | { ok: false; error: string } => {
-      if (corruptRecoveryActive && !options?.allowDuringCorruptRecovery) {
-        const msg =
-          'Corrupt local data was detected on startup. Download the raw recovery snapshot or dismiss the warning before saving new changes.';
-        setBanner({ kind: 'error', text: msg });
-        return { ok: false, error: msg };
+  const writeGeneration = useRef(0);
+  const persistNextState = useCallback((next: AppState, options?: {
+    onAsyncIDBWrite?: () => Promise<DBWriteResult>;
+  }): { ok: true } | { ok: false; error: string } => {
+    if (storageMode !== 'indexeddb') return { ok: false, error: 'Restore local data first.' };
+    stateRef.current = next;
+    setState(next);
+    const write = options?.onAsyncIDBWrite;
+    const generation = writeGeneration.current;
+    if (write) void enqueue(async () => {
+      if (generation !== writeGeneration.current) return;
+      const result = await write();
+      if (!result.ok) {
+        writeGeneration.current++;
+        const loaded = await db.loadAllUserData();
+        if (!loaded.ok) return setBootError(loaded.error);
+        const restored = userDataSnapshotToAppState(loaded.snapshot, stateRef.current.settings);
+        stateRef.current = restored;
+        setState(restored);
+        setBanner({ kind: 'error', text: 'Change could not be saved. ' + result.error });
       }
-      const res = saveState(next, storageOverride);
-      if (!res.ok) {
-        setBanner({ kind: 'error', text: `Local storage save failed (${res.error}).` });
-        return res;
-      }
-      setState(next);
-      return { ok: true };
-    },
-    [storageOverride, corruptRecoveryActive],
-  );
+    }).catch(err => setBootError(String(err)));
+    return { ok: true };
+  }, [storageMode, db, enqueue]);
 
   const setGuardFlag = useCallback(
     (patch: Partial<Omit<UpdateGuardState, 'hasPendingSetConfirmation' | 'isSavingSet'>>) => {
@@ -271,28 +490,154 @@ export function AppStoreProvider({
   const isUpdateBlocked = useMemo(() => isAppUpdateBlocked(updateGuard), [updateGuard]);
   const prMap = useMemo(() => recomputeExercisePRMap(state.workoutLogs), [state.workoutLogs]);
   const backupReminder = useMemo(() => shouldShowBackupReminder(state), [state]);
+  const progressionSummary = useMemo(
+    () =>
+      computeProgressionSummary({
+        logs: state.workoutLogs,
+        sessions: state.workoutSessions ?? [],
+        recoverySessions: state.progression?.recoverySessions,
+        progression: state.progression,
+        exercises: getAllAvailableExercises(state.plan),
+        plan: state.plan,
+        nowDateKey: todayDateKey(),
+      }),
+    [state.workoutLogs, state.workoutSessions, state.progression, state.plan],
+  );
 
-  const openPendingSet = useCallback((draft: Omit<PendingSetConfirmation, 'saveError'>) => {
-    setPendingSet({ ...draft, saveError: null });
-  }, []);
+  const cloudConfigured = useMemo(() => isCloudSyncConfigured(), []);
+  const [cloudUser, setCloudUser] = useState<CloudUserSummary | null>(null);
+  const [cloudStatus, setCloudStatus] = useState<CloudSyncStatus>(() =>
+    isCloudSyncConfigured() ? 'signed_out' : 'unconfigured',
+  );
+  const [cloudLastSyncedAtIso, setCloudLastSyncedAtIso] = useState<string | null>(null);
+  const [cloudError, setCloudError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!cloudConfigured) {
+      setCloudStatus('unconfigured');
+      return;
+    }
+    return subscribeCloudAuth((user) => {
+      setCloudUser(user);
+      setCloudError(null);
+      setCloudStatus(
+        user
+          ? typeof navigator !== 'undefined' && navigator.onLine === false
+            ? 'offline'
+            : 'idle'
+          : 'signed_out',
+      );
+    });
+  }, [cloudConfigured]);
+
+  const persistActiveDraft = useCallback(async (draft: ActiveSessionDraft | null): Promise<DBWriteResult> => {
+    if (storageMode !== 'indexeddb' || interruptedDraft) return { ok: false, error: 'Resolve recovery first.' };
+    const result = await enqueue(() => db.saveActiveSessionDraft(draft));
+    if (!result.ok) setBanner({ kind: 'error', text: 'Draft was not saved. ' + result.error });
+    return result;
+  }, [db, enqueue, storageMode, interruptedDraft]);
+
+  const pendingDraft = useRef<ActiveSessionDraft | null>(null);
+  const openPendingSet = useCallback((input: PendingSetConfirmation, source?: ActiveSessionDraft) => {
+    if (interruptedDraft || storageMode !== 'indexeddb') return;
+    const now = new Date().toISOString();
+    const sessionId = input.sessionId ?? source?.sessionId ?? crypto.randomUUID();
+    const pending = { ...input, sessionId, saveError: null };
+    const exercise = getAllAvailableExercises(stateRef.current.plan).find(e => e.id === input.exerciseId);
+    const draft: ActiveSessionDraft = {
+      ...createSyncMetadata('current', now), id: 'current', sessionId,
+      dateKey: todayDateKey(), focusLabel: 'Quick Workout', exerciseId: input.exerciseId,
+      exerciseName: exercise?.name ?? input.exerciseId, setType: input.setType ?? 'working',
+      startedAtIso: input.startedAtIso ?? now, completedSetsCount: 0, transitions: [],
+      ...source, phase: 'completed', lastHeartbeatAtIso: now, pendingSetSnapshot: pending,
+    };
+    pendingDraft.current = draft;
+    void persistActiveDraft(draft);
+    setPendingSet(pending);
+  }, [interruptedDraft, persistActiveDraft, storageMode]);
 
   const updatePendingSet = useCallback((patch: Partial<PendingSetConfirmation>) => {
-    setPendingSet((prev) => (prev ? { ...prev, ...patch } : prev));
-  }, []);
+    const draft = pendingDraft.current;
+    if (!draft?.pendingSetSnapshot || savingLockRef.current) return;
+    const pending = { ...draft.pendingSetSnapshot, ...patch };
+    pendingDraft.current = { ...draft, pendingSetSnapshot: pending, updatedAtIso: new Date().toISOString() };
+    void persistActiveDraft(pendingDraft.current);
+    setPendingSet(pending);
+  }, [persistActiveDraft]);
 
-  const discardPendingSet = useCallback(() => {
-    setPendingSet(null);
-  }, []);
+  const discardPendingSet = useCallback(async () => {
+    if (savingLockRef.current) return;
+    if ((await persistActiveDraft(null)).ok) {
+      pendingDraft.current = null;
+      setPendingSet(null);
+    }
+  }, [persistActiveDraft]);
+
+  const confirmResumeInterruptedDraft = useCallback(async () => {
+    const draft = interruptedDraft;
+    if (!draft) return;
+
+    // Never auto-start camera, mic, video recording, or rep tracking
+    if (draft.queueSnapshot && draft.queueSnapshot.itemExerciseIds.length > 0) {
+      const available = getAllAvailableExercises(stateRef.current.plan);
+      const resolvedItems: ResolvedPlanExercise[] = draft.queueSnapshot.itemExerciseIds
+        .map((id) => available.find((ex) => ex.id === id))
+        .filter((ex): ex is NonNullable<typeof ex> => Boolean(ex))
+        .map((ex, index) => ({
+          originalId: ex.id,
+          exercise: ex,
+          targetSets: ex.defaultSets,
+          targetReps: ex.defaultReps,
+          restSeconds: ex.defaultRestSec,
+          swappedReason: null,
+          progressionTip: null,
+          ...draft.queueSnapshot?.targets?.[index],
+        }));
+
+      if (resolvedItems.length > 0) {
+        setActiveQueue({
+          sessionId: draft.sessionId,
+          dateKey: draft.queueSnapshot.dateKey,
+          focusLabel: draft.queueSnapshot.focusLabel,
+          items: resolvedItems,
+          warmUp: draft.queueSnapshot.warmUp ?? [],
+          cooldown: draft.queueSnapshot.cooldown ?? [],
+          stage: draft.queueSnapshot.stage,
+          routineStepIndex: draft.queueSnapshot.routineStepIndex ?? 0,
+          currentIndex: Math.min(draft.queueSnapshot.currentIndex, resolvedItems.length - 1),
+          completedSetsByIndex: draft.queueSnapshot.completedSetsByIndex,
+        });
+      }
+    }
+
+    setResumedDraftTarget({ exerciseId: draft.exerciseId, nonce: Date.now(), draft });
+    if (draft.pendingSetSnapshot) {
+      pendingDraft.current = draft;
+      setPendingSet({ ...draft.pendingSetSnapshot, sessionId: draft.sessionId });
+    }
+    setInterruptedDraft(null);
+    setBanner({
+      kind: 'success',
+      text: `Restored ${draft.exerciseName} cleanly. Camera and rep tracking remain off until you start.`,
+    });
+  }, [interruptedDraft]);
+
+  const dismissInterruptedDraft = useCallback(async () => {
+    const result = await enqueue(() => db.saveActiveSessionDraft(null));
+    if (result.ok) setInterruptedDraft(null);
+    else setBanner({ kind: 'error', text: result.error });
+  }, [db, enqueue]);
 
   const confirmSavePendingSet = useCallback(
-    (weightKg: number, reps: number): SavePendingResult => {
+    async (weightKg: number, reps: number): Promise<SavePendingResult> => {
       if (!pendingSet || isSavingSet || savingLockRef.current) {
         return { ok: false, error: 'No pending set to save.' };
       }
       if (committedTokensRef.current.has(pendingSet.clientToken)) {
         return { ok: true, duplicateIgnored: true };
       }
-      const allExercises = getAllAvailableExercises(state.plan);
+      const currentState = stateRef.current;
+      const allExercises = getAllAvailableExercises(currentState.plan);
       const exercise = allExercises.find((e) => e.id === pendingSet.exerciseId);
       if (!exercise) {
         return { ok: false, error: 'Unknown exercise.' };
@@ -300,17 +645,30 @@ export function AppStoreProvider({
       if (!Number.isFinite(reps) || reps < 1) {
         return { ok: false, error: 'Reps must be at least 1.' };
       }
+      if (corruptRecoveryActive) {
+        const msg =
+          'Corrupt local data was detected on startup. Download the raw recovery snapshot or dismiss the warning before saving new changes.';
+        setBanner({ kind: 'error', text: msg });
+        return { ok: false, error: msg };
+      }
 
+      // Synchronous re-entrancy lock BEFORE awaiting anything so double-taps are blocked
       savingLockRef.current = true;
       setIsSavingSet(true);
       try {
-        const metrics = computeSetMetrics(exercise, weightKg, reps);
+        await writes.current;
+
         const now = new Date();
+        const nowIso = now.toISOString();
+        const id = crypto.randomUUID();
+        const metrics = computeSetMetrics(exercise, weightKg, reps);
+        const sync = createSyncMetadata(id, nowIso, SCHEMA_VERSION, DEFAULT_OWNER_ID);
+
         const candidate: WorkoutSetLog = {
-          id: `set_${now.getTime()}_${Math.random().toString(36).slice(2, 7)}`,
+          id,
           clientToken: pendingSet.clientToken,
-          timestampIso: now.toISOString(),
-          dateKey: todayDateKey(now),
+          timestampIso: nowIso,
+          dateKey: pendingDraft.current?.dateKey ?? todayDateKey(now),
           exerciseId: exercise.id,
           loadMode: exercise.loadMode,
           enteredWeightKg: weightKg,
@@ -320,39 +678,58 @@ export function AppStoreProvider({
           bwTier: metrics.bwTier,
           formAssessment: pendingSet.formAssessment,
           vaultClipId: pendingSet.vaultClipId,
+          ownerId: sync.ownerId,
+          createdAtIso: sync.createdAtIso,
+          updatedAtIso: sync.updatedAtIso,
+          revision: sync.revision,
+          deletedAtIso: sync.deletedAtIso,
+          schemaVersion: sync.schemaVersion,
+          sessionId: pendingSet.sessionId,
+          setType: pendingSet.setType ?? 'working',
+          trackingMode: pendingSet.trackingMode ?? 'manual_reps_weight',
+          startedAtIso: pendingSet.startedAtIso,
+          endedAtIso: pendingSet.endedAtIso,
+          setupDurationSec: pendingSet.setupDurationSec,
+          activeDurationSec: pendingSet.activeDurationSec,
+          pausedDurationSec: pendingSet.pausedDurationSec,
+          restDurationSec: pendingSet.restDurationSec,
+          interruptedDurationSec: pendingSet.interruptedDurationSec,
+          unknownElapsedSec: pendingSet.unknownElapsedSec,
+          targetDurationSec: pendingSet.targetDurationSec,
         };
 
-        const committed = commitSetLog(state.workoutLogs, candidate);
-        if (committed.duplicateIgnored) {
-          committedTokensRef.current.add(pendingSet.clientToken);
-          setPendingSet(null);
-          return { ok: true, duplicateIgnored: true };
+        // Only publish a set after its canonical ID, session, draft and counters commit.
+        const result = await enqueue(() => db.commitWorkoutLog(candidate, {
+          focusLabel: pendingDraft.current?.focusLabel,
+          plannedDateKey: pendingDraft.current?.queueSnapshot?.dateKey,
+          savedWeights: { savedWeightsKg: currentState.savedWeightsKg, lastUsedWeightsKg: currentState.lastUsedWeightsKg },
+          backupStatus: { lastBackupAtIso: currentState.lastBackupAtIso, setsSinceBackup: currentState.setsSinceBackup },
+        }));
+        if (!result.ok) {
+          const error = 'Could not save workout locally (' + result.error + '). Your set is still open. Free storage or retry.';
+          setPendingSet(prev => prev ? { ...prev, saveError: error } : prev);
+          setBanner({ kind: 'error', text: error });
+          return { ok: false, error };
         }
-
+        const latest = stateRef.current;
+        const committed = commitSetLog(latest.workoutLogs, result.record);
         const nextState: AppState = {
-          ...state,
-          workoutLogs: committed.nextLogs,
-          lastUsedWeightsKg: {
-            ...state.lastUsedWeightsKg,
-            [exercise.id]: weightKg,
-          },
-          setsSinceBackup: state.setsSinceBackup + 1,
+          ...latest, workoutLogs: committed.nextLogs, ...result.savedWeights, ...result.backupStatus,
+          workoutSessions: result.session
+            ? [result.session, ...(latest.workoutSessions ?? []).filter(s => s.id !== result.session?.id)]
+            : latest.workoutSessions,
         };
+        pendingDraft.current = null;
 
-        const persisted = persistNextState(nextState);
-        if (!persisted.ok) {
-          const errMsg = `Could not save workout locally (${persisted.error}). Your set is still open — free storage or retry.`;
-          setPendingSet((prev) => (prev ? { ...prev, saveError: errMsg } : prev));
-          setBanner({ kind: 'error', text: errMsg });
-          return { ok: false, error: errMsg };
-        }
-
+        // Only update UI state & show success confirmation AFTER durable persistence succeeds
+        stateRef.current = nextState;
+        setState(nextState);
         committedTokensRef.current.add(pendingSet.clientToken);
         setPendingSet(null);
+        if (result.duplicateIgnored) return { ok: true, duplicateIgnored: true };
 
-        // Advance active daily workout queue automatically if this set matches the active queue exercise
         setActiveQueue((prev) => {
-          if (!prev) return prev;
+          if (!prev || pendingSet.setType === 'warmup') return prev;
           const activeItem = prev.items[prev.currentIndex];
           if (!activeItem || activeItem.exercise.id !== exercise.id) return prev;
           const nextDone = (prev.completedSetsByIndex[prev.currentIndex] ?? 0) + 1;
@@ -396,156 +773,356 @@ export function AppStoreProvider({
         setIsSavingSet(false);
       }
     },
-    [pendingSet, isSavingSet, state, persistNextState],
+    [pendingSet, isSavingSet, corruptRecoveryActive, enqueue, db],
   );
+
+  const deferredRest = useRef<{token:string;seconds:number}|null>(null);
+  const recordRest = useCallback((token: string, seconds: number) => {
+    const current = stateRef.current;
+    const set = current.workoutLogs.find(log => log.clientToken === token);
+    if (!set?.sessionId) {
+      if(savingLockRef.current) deferredRest.current={token,seconds};
+      else if(pendingDraft.current?.pendingSetSnapshot?.clientToken===token) updatePendingSet({restDurationSec:seconds});
+      return;
+    }
+    const now = new Date().toISOString();
+    const updated = { ...bumpSyncMetadata(set, set.id, now), restDurationSec: seconds };
+    const workoutLogs = current.workoutLogs.map(row => row.id === set.id ? updated : row);
+    const workoutSessions = current.workoutSessions?.map(s =>
+      s.id === set.sessionId ? reconcileSession(s, workoutLogs, now) : s);
+    persistNextState({ ...current, workoutLogs, workoutSessions }, {
+      onAsyncIDBWrite: () => db.putWorkoutLog(updated),
+    });
+  }, [db, persistNextState, updatePendingSet]);
+
+  useEffect(()=>{
+    if(!isSavingSet && deferredRest.current){
+      const {token,seconds}=deferredRest.current;
+      deferredRest.current=null;
+      recordRest(token,seconds);
+    }
+  },[isSavingSet,recordRest]);
 
   const editLoggedSet = useCallback(
     (setId: string, weightKg: number, reps: number) => {
-      const existing = state.workoutLogs.find((l) => l.id === setId);
+      const current = stateRef.current;
+      const existing = current.workoutLogs.find((l) => l.id === setId);
       if (!existing) return { ok: false, error: 'Set not found.' };
-      const exercise = getAllAvailableExercises(state.plan).find((e) => e.id === existing.exerciseId);
+      const exercise = getAllAvailableExercises(current.plan).find(
+        (e) => e.id === existing.exerciseId,
+      );
       if (!exercise) return { ok: false, error: 'Exercise not found.' };
-      const nextLogs = updateSetLog(state.workoutLogs, setId, { enteredWeightKg: weightKg, reps }, exercise);
-      const res = persistNextState({ ...state, workoutLogs: nextLogs });
+      const nowIso = new Date().toISOString();
+      const updatedLogs = updateSetLog(
+        current.workoutLogs,
+        setId,
+        { enteredWeightKg: weightKg, reps },
+        exercise,
+      ).map((l) => (l.id === setId ? bumpSyncMetadata(l, l.id, nowIso) : l));
+      const updatedRecord = updatedLogs.find((l) => l.id === setId);
+      const nextSessions = updatedRecord?.sessionId
+        ? current.workoutSessions?.map((s) =>
+            s.id === updatedRecord.sessionId ? reconcileSession(s, updatedLogs, nowIso) : s,
+          )
+        : current.workoutSessions;
+      const updatedSession = updatedRecord?.sessionId
+        ? nextSessions?.find((s) => s.id === updatedRecord.sessionId)
+        : undefined;
+
+      const res = persistNextState(
+        { ...current, workoutLogs: updatedLogs, workoutSessions: nextSessions },
+        {
+          onAsyncIDBWrite: updatedRecord
+            ? async () => {
+                const logRes = await db.putWorkoutLog(updatedRecord);
+                if (!logRes.ok || !updatedSession) return logRes;
+                return db.putWorkoutSession(updatedSession);
+              }
+            : undefined,
+        },
+      );
       if (!res.ok) return { ok: false, error: res.error };
       setBanner({ kind: 'success', text: 'Set updated and PRs recalculated.' });
       return { ok: true };
     },
-    [state, persistNextState],
+    [persistNextState, db],
   );
 
   const removeLoggedSet = useCallback(
     (setId: string) => {
-      const nextLogs = deleteSetLog(state.workoutLogs, setId);
-      const res = persistNextState({ ...state, workoutLogs: nextLogs });
+      const current = stateRef.current;
+      const nowIso = new Date().toISOString();
+      const nextLogs = deleteSetLog(current.workoutLogs, setId);
+      const res = persistNextState(
+        { ...current, workoutLogs: nextLogs, workoutSessions: current.workoutSessions?.flatMap(s => {
+          if (!s.workingSetIds.includes(setId) && !s.warmupSetIds.includes(setId)) return [s];
+          return nextLogs.some(log => log.sessionId === s.id) ? [reconcileSession(s, nextLogs, nowIso)] : [];
+        }) },
+        {
+          onAsyncIDBWrite: () => db.deleteWorkoutLogWithTombstone(setId, nowIso),
+        },
+      );
       if (!res.ok) return { ok: false, error: res.error };
       setBanner({ kind: 'warning', text: 'Set deleted and PRs recalculated.' });
       return { ok: true };
     },
-    [state, persistNextState],
+    [persistNextState, db],
   );
 
   const saveQuickWeight = useCallback(
     (weightKg: number) => {
-      const nextSaved = addSavedWeight(state.savedWeightsKg, weightKg);
-      const res = persistNextState({ ...state, savedWeightsKg: nextSaved });
+      const current = stateRef.current;
+      const nextSaved = addSavedWeight(current.savedWeightsKg, weightKg);
+      const res = persistNextState(
+        { ...current, savedWeightsKg: nextSaved },
+        {
+          onAsyncIDBWrite: () =>
+            db.saveDocuments({
+              savedWeights: {
+                savedWeightsKg: nextSaved,
+                lastUsedWeightsKg: current.lastUsedWeightsKg,
+              },
+            }),
+        },
+      );
       return res.ok ? { ok: true } : { ok: false, error: res.error };
     },
-    [state, persistNextState],
+    [persistNextState, db],
   );
 
   const deleteQuickWeight = useCallback(
     (weightKg: number) => {
-      const nextSaved = removeSavedWeight(state.savedWeightsKg, weightKg);
-      const res = persistNextState({ ...state, savedWeightsKg: nextSaved });
+      const current = stateRef.current;
+      const nextSaved = removeSavedWeight(current.savedWeightsKg, weightKg);
+      const res = persistNextState(
+        { ...current, savedWeightsKg: nextSaved },
+        {
+          onAsyncIDBWrite: () =>
+            db.saveDocuments({
+              savedWeights: {
+                savedWeightsKg: nextSaved,
+                lastUsedWeightsKg: current.lastUsedWeightsKg,
+              },
+            }),
+        },
+      );
       return res.ok ? { ok: true } : { ok: false, error: res.error };
     },
-    [state, persistNextState],
+    [persistNextState, db],
   );
 
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
-      const mergedSettings: AppSettings = { ...state.settings, ...patch };
+      const current = stateRef.current;
+      const mergedSettings: AppSettings = { ...current.settings, ...patch };
       if (patch.voiceCoachMode !== undefined) {
         mergedSettings.voiceCuesEnabled = patch.voiceCoachMode !== 'off';
         if (patch.voiceCoachMode === 'off') {
           voiceCoach.cancelAll();
         }
       }
+      if (storageMode !== 'indexeddb') return { ok: false, error: 'Restore local data first.' };
+      const prefRes = savePreferences({ settings: mergedSettings }, storageOverride);
+      if (!prefRes.ok) {
+        setBanner({ kind: 'error', text: `Could not save preferences (${prefRes.error}).` });
+        return { ok: false, error: prefRes.error };
+      }
       const nextState: AppState = {
-        ...state,
+        ...current,
         settings: mergedSettings,
       };
       const res = persistNextState(nextState);
       return res.ok ? { ok: true } : { ok: false, error: res.error };
     },
-    [state, persistNextState],
+    [persistNextState, storageOverride, storageMode],
   );
 
   const updatePlan = useCallback(
     (updater: (prev: PlanState) => PlanState) => {
-      const nextPlan = updater(state.plan);
-      const res = persistNextState({ ...state, plan: nextPlan });
+      const current = stateRef.current;
+      const nextPlan = updater(current.plan);
+      const { customExercises, ...planConfig } = nextPlan;
+      const nowIso = new Date().toISOString();
+      const built = buildEquipmentInventoryFromLegacyPlan(
+        nextPlan,
+        current.savedWeightsKg,
+        nowIso,
+      );
+      const inv = current.equipmentInventory ? {
+        ...current.equipmentInventory, updatedAtIso: nowIso, revision: current.equipmentInventory.revision + 1,
+        items: built.items.map(item => ({
+          ...current.equipmentInventory?.items.find(old => old.key === item.key), ...item,
+        })),
+      } : built;
+      const res = persistNextState(
+        { ...current, plan: nextPlan, equipmentInventory: inv },
+        {
+          onAsyncIDBWrite: () => db.saveDocuments({ planConfig }, { customExercises, equipmentInventory: inv }),
+        },
+      );
       return res.ok ? { ok: true } : { ok: false, error: res.error };
     },
-    [state, persistNextState],
+    [persistNextState, db],
   );
 
   const updateMeals = useCallback(
     (updater: (prev: MealsState) => MealsState) => {
-      const nextMeals = updater(state.meals);
-      const res = persistNextState({ ...state, meals: nextMeals });
+      const current = stateRef.current;
+      const nextMeals = updater(current.meals);
+      const { customFoods, presets, logs, ...mealsConfig } = nextMeals;
+      const res = persistNextState(
+        { ...current, meals: nextMeals },
+        {
+          onAsyncIDBWrite: () =>
+            db.saveDocuments({ mealsConfig }, { customFoods, mealPresets: presets, mealLogs: logs }),
+        },
+      );
       return res.ok ? { ok: true } : { ok: false, error: res.error };
     },
-    [state, persistNextState],
+    [persistNextState, db],
   );
 
   const addMealLog = useCallback(
     (entry: Omit<MealLogEntry, 'id' | 'timestampIso'>) => {
+      const current = stateRef.current;
       const now = new Date();
+      const nowIso = now.toISOString();
+      const id = `meal_${now.getTime()}_${Math.random().toString(36).slice(2, 6)}`;
+      const sync = createSyncMetadata(id, nowIso, SCHEMA_VERSION, DEFAULT_OWNER_ID);
       const full: MealLogEntry = {
         ...entry,
-        id: `meal_${now.getTime()}_${Math.random().toString(36).slice(2, 6)}`,
-        timestampIso: now.toISOString(),
+        ...sync,
+        timestampIso: nowIso,
       };
-      return updateMeals((prev) => ({ ...prev, logs: [full, ...prev.logs] }));
+      const nextMeals: MealsState = { ...current.meals, logs: [full, ...current.meals.logs] };
+      const res = persistNextState(
+        { ...current, meals: nextMeals },
+        { onAsyncIDBWrite: () => db.putMealLog(full) },
+      );
+      return res.ok ? { ok: true } : { ok: false, error: res.error };
     },
-    [updateMeals],
+    [persistNextState, db],
   );
 
   const deleteMealLog = useCallback(
-    (id: string) => updateMeals((prev) => ({ ...prev, logs: prev.logs.filter((l) => l.id !== id) })),
-    [updateMeals],
+    (id: string) => {
+      const current = stateRef.current;
+      const nowIso = new Date().toISOString();
+      const nextMeals: MealsState = {
+        ...current.meals,
+        logs: current.meals.logs.filter((l) => l.id !== id),
+      };
+      const res = persistNextState(
+        { ...current, meals: nextMeals },
+        { onAsyncIDBWrite: () => db.deleteMealLogWithTombstone(id, nowIso) },
+      );
+      return res.ok ? { ok: true } : { ok: false, error: res.error };
+    },
+    [persistNextState, db],
   );
 
   const addCustomFood = useCallback(
-    (food: FoodEntry) =>
-      updateMeals((prev) => ({
-        ...prev,
-        customFoods: [food, ...prev.customFoods.filter((f) => f.id !== food.id)],
-      })),
-    [updateMeals],
+    (food: FoodEntry) => {
+      const current = stateRef.current;
+      const nowIso = new Date().toISOString();
+      const stamped: FoodEntry = {
+        ...createSyncMetadata(food.id, nowIso, SCHEMA_VERSION, DEFAULT_OWNER_ID),
+        ...food,
+      };
+      const nextMeals: MealsState = {
+        ...current.meals,
+        customFoods: [stamped, ...current.meals.customFoods.filter((f) => f.id !== food.id)],
+      };
+      const res = persistNextState(
+        { ...current, meals: nextMeals },
+        { onAsyncIDBWrite: () => db.putCustomFood(stamped) },
+      );
+      return res.ok ? { ok: true } : { ok: false, error: res.error };
+    },
+    [persistNextState, db],
   );
 
   const addMealPreset = useCallback(
-    (preset: MealPreset) =>
-      updateMeals((prev) => ({
-        ...prev,
-        presets: [preset, ...prev.presets.filter((p) => p.id !== preset.id)],
-      })),
-    [updateMeals],
+    (preset: MealPreset) => {
+      const current = stateRef.current;
+      const nowIso = new Date().toISOString();
+      const stamped: MealPreset = {
+        ...createSyncMetadata(preset.id, nowIso, SCHEMA_VERSION, DEFAULT_OWNER_ID),
+        ...preset,
+      };
+      const nextMeals: MealsState = {
+        ...current.meals,
+        presets: [stamped, ...current.meals.presets.filter((p) => p.id !== preset.id)],
+      };
+      const res = persistNextState(
+        { ...current, meals: nextMeals },
+        { onAsyncIDBWrite: () => db.putMealPreset(stamped) },
+      );
+      return res.ok ? { ok: true } : { ok: false, error: res.error };
+    },
+    [persistNextState, db],
   );
 
   const deleteMealPreset = useCallback(
-    (id: string) => updateMeals((prev) => ({ ...prev, presets: prev.presets.filter((p) => p.id !== id) })),
-    [updateMeals],
+    (id: string) => {
+      const current = stateRef.current;
+      const nowIso = new Date().toISOString();
+      const nextMeals: MealsState = {
+        ...current.meals,
+        presets: current.meals.presets.filter((p) => p.id !== id),
+      };
+      const res = persistNextState(
+        { ...current, meals: nextMeals },
+        { onAsyncIDBWrite: () => db.deleteMealPresetWithTombstone(id, nowIso) },
+      );
+      return res.ok ? { ok: true } : { ok: false, error: res.error };
+    },
+    [persistNextState, db],
   );
 
   const updateZepp = useCallback(
     (updater: (prev: ZeppState) => ZeppState) => {
-      const nextZepp = updater(state.zepp);
-      const res = persistNextState({ ...state, zepp: nextZepp });
+      const current = stateRef.current;
+      const nextZepp = updater(current.zepp);
+      const { entries, ...zeppConfig } = nextZepp;
+      const res = persistNextState(
+        { ...current, zepp: nextZepp },
+        { onAsyncIDBWrite: () => db.saveDocuments({ zeppConfig }, { zeppEntries: entries }) },
+      );
       return res.ok ? { ok: true } : { ok: false, error: res.error };
     },
-    [state, persistNextState],
+    [persistNextState, db],
   );
 
   const importBodyMetrics = useCallback(
     (entries: BodyMetricEntry[], detectedHeightCm?: number | null) => {
-      const merged = mergeBodyMetrics(state.zepp.entries, entries);
-      const nextHeight = state.zepp.heightCm ?? detectedHeightCm ?? null;
+      const current = stateRef.current;
+      const nowIso = new Date().toISOString();
+      const stampedEntries = entries.map((e) => ({
+        ...createSyncMetadata(e.id, nowIso, SCHEMA_VERSION, DEFAULT_OWNER_ID),
+        ...e,
+      }));
+      const merged = mergeBodyMetrics(current.zepp.entries, stampedEntries);
+      const nextHeight = current.zepp.heightCm ?? detectedHeightCm ?? null;
       const nextZepp: ZeppState = {
-        ...state.zepp,
+        ...current.zepp,
         heightCm: nextHeight,
         entries: merged.entries,
       };
-      const res = persistNextState({ ...state, zepp: nextZepp });
+      const { entries: _entries, ...zeppConfig } = nextZepp;
+      void _entries;
+      const res = persistNextState(
+        { ...current, zepp: nextZepp },
+        {
+          onAsyncIDBWrite: () => db.saveDocuments({ zeppConfig }, { zeppEntries: merged.entries }),
+        },
+      );
       if (!res.ok) {
         return { ok: false, addedCount: 0, duplicateCount: 0, error: res.error };
       }
       return { ok: true, addedCount: merged.addedCount, duplicateCount: merged.duplicateCount };
     },
-    [state, persistNextState],
+    [persistNextState, db],
   );
 
   const startWorkoutQueue = useCallback((queue: StartWorkoutQueueInput) => {
@@ -554,6 +1131,7 @@ export function AppStoreProvider({
     const stage: WorkoutQueueStage =
       queue.initialStage ?? (warmUp.length > 0 ? 'warmup' : 'main');
     setActiveQueue({
+      sessionId: crypto.randomUUID(),
       dateKey: queue.dateKey,
       focusLabel: queue.focusLabel,
       items: queue.items,
@@ -584,7 +1162,8 @@ export function AppStoreProvider({
   const setRoutineStepIndex = useCallback((index: number) => {
     setActiveQueue((prev) => {
       if (!prev) return prev;
-      const steps = prev.stage === 'warmup' ? prev.warmUp : prev.stage === 'cooldown' ? prev.cooldown : [];
+      const steps =
+        prev.stage === 'warmup' ? prev.warmUp : prev.stage === 'cooldown' ? prev.cooldown : [];
       if (steps.length === 0) return prev;
       const clamped = Math.max(0, Math.min(steps.length - 1, index));
       return { ...prev, routineStepIndex: clamped };
@@ -595,47 +1174,56 @@ export function AppStoreProvider({
     setActiveQueue(null);
   }, []);
 
-  const exportBackup = useCallback(() => {
+  const exportBackup = useCallback(() => enqueue(async () => {
+    if (storageMode !== 'indexeddb') throw new Error('Restore local data first.');
+    const loaded = await db.loadAllUserData();
+    if (!loaded.ok) throw new Error(loaded.error);
     const nowIso = new Date().toISOString();
-    const updatedState: AppState = {
-      ...state,
-      lastBackupAtIso: nowIso,
-      setsSinceBackup: 0,
-    };
-    const json = createBackupJson(updatedState, nowIso);
-    const filename = `kineticforge-backup-${todayDateKey()}.json`;
-    const res = persistNextState(updatedState);
-    return {
-      json,
-      filename,
-      persistOk: res.ok,
-      error: res.ok ? undefined : res.error,
-    };
-  }, [state, persistNextState]);
+    const backupStatus = { lastBackupAtIso: nowIso, setsSinceBackup: 0 };
+    const snapshot = userDataSnapshotToAppState(loaded.snapshot, stateRef.current.settings);
+    const json = createBackupJson({ ...snapshot, ...backupStatus }, nowIso);
+    const res = await db.saveDocuments({ backupStatus });
+    if (res.ok) {
+      stateRef.current = { ...stateRef.current, ...backupStatus, tombstones: snapshot.tombstones };
+      setState(stateRef.current);
+    }
+    return { json, filename: 'kineticforge-backup-' + todayDateKey() + '.json',
+      persistOk: res.ok, error: res.ok ? undefined : res.error };
+  }), [enqueue, db, storageMode]);
 
   const previewBackup = useCallback((rawJson: string) => parseAndValidateBackup(rawJson), []);
 
-  const applyBackupReplace = useCallback(
-    (restoredState: AppState) => {
-      const res = persistNextState(
-        {
-          ...restoredState,
-          setsSinceBackup: 0,
-        },
-        { allowDuringCorruptRecovery: true },
-      );
-      if (!res.ok) return { ok: false, error: res.error };
-      setCorruptDismissed(true);
-      setPendingSet(null);
-      setActiveQueue(null);
-      setBanner({
-        kind: 'success',
-        text: `Restored ${restoredState.workoutLogs.length} sets, ${restoredState.meals.logs.length} meals, and ${restoredState.zepp.entries.length} weigh-ins.`,
-      });
-      return { ok: true };
-    },
-    [persistNextState],
-  );
+  const applyBackupReplace = useCallback((restoredState: AppState) => enqueue(async () => {
+    if (isUpdateBlocked || interruptedDraft) return { ok: false, error: 'Finish or discard the workout before restoring.' };
+    const nowIso = new Date().toISOString();
+    const snapshot = appStateToUserDataSnapshot({ ...restoredState, setsSinceBackup: 0 }, nowIso);
+    const checksums = computeSnapshotChecksums(snapshot);
+    const meta = { status: 'verified' as const, sourceVersion: SCHEMA_VERSION, verifiedAtIso: nowIso, checksums };
+    const result = await db.saveFullSnapshotToDB(snapshot, {
+      ...(storageMode === 'recovery' ? { initialize: meta } : { clearExisting: true, restore: meta }),
+      verify: read => !read.activeDraft &&
+        JSON.stringify(computeSnapshotChecksums(read)) === JSON.stringify(checksums),
+    });
+    if (!result.ok) return { ok: false, error: result.error };
+    writeGeneration.current++;
+    const prefs = savePreferences({ settings: restoredState.settings }, storageOverride);
+    const next = userDataSnapshotToAppState(snapshot, restoredState.settings);
+    stateRef.current = next;
+    setState(next);
+    setStorageMode('indexeddb');
+    setCorruptDismissed(true);
+    setActiveQueue(null);
+    setResumedDraftTarget(null);
+    committedTokensRef.current.clear();
+    if (!prefs.ok) {
+      const error = 'Records restored, but preferences could not be saved. ' + prefs.error;
+      setBanner({ kind: 'warning', text: error });
+      return { ok: false, error };
+    }
+    setBanner({ kind: 'success', text: 'Restored and verified ' + next.workoutLogs.length + ' sets, ' +
+      next.meals.logs.length + ' meals and ' + next.zepp.entries.length + ' weigh-ins.' });
+    return { ok: true };
+  }), [db, enqueue, isUpdateBlocked, interruptedDraft, storageMode, storageOverride]);
 
   const pinVaultClip = useCallback(
     async (id: string) => {
@@ -653,14 +1241,161 @@ export function AppStoreProvider({
     [refreshVault],
   );
 
+  const selectTrainExercise = useCallback((exerciseId: string) => {
+    setRequestedExerciseTarget({ exerciseId, nonce: Date.now() });
+  }, []);
+
+  const updateGoalTargets = useCallback(
+    (dailyWorkingSetsTarget: number, weeklyWorkoutDaysTarget: number) => {
+      const current = stateRef.current;
+      const nowIso = new Date().toISOString();
+      const baseProg: ProgressionState =
+        current.progression ?? createDefaultProgressionState('1970-01-01');
+      const nextSnapshots = upsertGoalSnapshot(
+        baseProg.goalSnapshots,
+        todayDateKey(),
+        { dailyWorkingSetsTarget, weeklyWorkoutDaysTarget },
+        nowIso,
+      );
+      const nextProg: ProgressionState = {
+        ...baseProg,
+        goalSnapshots: nextSnapshots,
+        updatedAtIso: nowIso,
+      };
+      const res = persistNextState(
+        { ...current, progression: nextProg },
+        {
+          onAsyncIDBWrite: () => db.saveDocuments({ progressionConfig: nextProg }),
+        },
+      );
+      if (res.ok) {
+        setBanner({
+          kind: 'success',
+          text: 'Goals updated from today forward. Historical daily/weekly goal XP stays preserved.',
+        });
+      }
+      return res;
+    },
+    [persistNextState, db],
+  );
+
+  const logRecoverySession = useCallback(
+    (kind: RecoverySessionLog['kind'], durationSec?: number) => {
+      const current = stateRef.current;
+      const nowIso = new Date().toISOString();
+      const dateKey = todayDateKey();
+      const baseProg: ProgressionState =
+        current.progression ?? createDefaultProgressionState('1970-01-01');
+      const entry: RecoverySessionLog = {
+        id: `rec_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        dateKey,
+        timestampIso: nowIso,
+        kind,
+        durationSec,
+      };
+      const nextProg: ProgressionState = {
+        ...baseProg,
+        recoverySessions: [...baseProg.recoverySessions, entry],
+        updatedAtIso: nowIso,
+      };
+      return persistNextState(
+        { ...current, progression: nextProg },
+        {
+          onAsyncIDBWrite: () => db.saveDocuments({ progressionConfig: nextProg }),
+        },
+      );
+    },
+    [persistNextState, db],
+  );
+
+  const syncNow = useCallback(
+    () =>
+      enqueue(async (): Promise<{ ok: boolean; error?: string }> => {
+        if (!cloudConfigured) {
+          return { ok: false, error: 'Cloud sync is not configured (running Local-Only Mode).' };
+        }
+        if (storageMode !== 'indexeddb') {
+          return { ok: false, error: 'Restore local IndexedDB data before syncing.' };
+        }
+        setCloudStatus('syncing');
+        setCloudError(null);
+        const loaded = await db.loadAllUserData();
+        if (!loaded.ok) {
+          setCloudStatus('error');
+          setCloudError(loaded.error);
+          return { ok: false, error: loaded.error };
+        }
+        const syncRes = await syncSnapshotWithCloud(loaded.snapshot, cloudLastSyncedAtIso);
+        if (!syncRes.ok) {
+          setCloudStatus(syncRes.status);
+          setCloudError(syncRes.error);
+          return { ok: false, error: syncRes.error };
+        }
+        const mergedSnapshot = syncRes.reconciled.snapshot;
+        const checksums = computeSnapshotChecksums(mergedSnapshot);
+        const saveRes = await db.saveFullSnapshotToDB(mergedSnapshot, {
+          clearExisting: true,
+          restore: {
+            status: 'verified',
+            sourceVersion: SCHEMA_VERSION,
+            verifiedAtIso: syncRes.syncedAtIso,
+            checksums,
+          },
+        });
+        if (!saveRes.ok) {
+          setCloudStatus('error');
+          setCloudError(saveRes.error);
+          return { ok: false, error: saveRes.error };
+        }
+        const hydrated = userDataSnapshotToAppState(mergedSnapshot, stateRef.current.settings);
+        stateRef.current = hydrated;
+        setState(hydrated);
+        setCloudStatus('synced');
+        setCloudLastSyncedAtIso(syncRes.syncedAtIso);
+        setCloudError(null);
+        return { ok: true };
+      }),
+    [cloudConfigured, cloudLastSyncedAtIso, db, enqueue, storageMode],
+  );
+
+  const signInCloud = useCallback(async () => {
+    const res = await signInWithGoogle();
+    if (!res.ok) {
+      setCloudStatus(typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'error');
+      setCloudError(res.error);
+      return res;
+    }
+    setCloudUser(res.user);
+    setCloudError(null);
+    return syncNow();
+  }, [syncNow]);
+
+  const signOutCloudAccount = useCallback(async () => {
+    await signOutCloud();
+    setCloudUser(null);
+    setCloudStatus(cloudConfigured ? 'signed_out' : 'unconfigured');
+    setCloudError(null);
+  }, [cloudConfigured]);
+
   const value: AppStoreContextValue = {
     state,
+    storageMode,
     prMap,
     corruptRecovery: {
       recovered: corruptRecoveryActive,
-      rawSnapshot: initialLoadRef.current.corruptRawSnapshot,
-      dismiss: () => setCorruptDismissed(true),
+      rawSnapshot: corruptFromMigration.rawSnapshot,
+      dismiss: () => { void applyBackupReplace(createDefaultState()).then(result => {
+        if (!result.ok) setBanner({ kind: 'error', text: result.error ?? 'Could not initialize storage.' });
+      }); },
     },
+    interruptedDraft,
+    resumedDraftTarget,
+    requestedExerciseTarget,
+    selectTrainExercise,
+    confirmResumeInterruptedDraft,
+    dismissInterruptedDraft,
+    persistActiveDraft,
+
     backupReminder,
     updateGuard,
     isUpdateBlocked,
@@ -671,6 +1406,7 @@ export function AppStoreProvider({
     updatePendingSet,
     discardPendingSet,
     confirmSavePendingSet,
+    recordRest,
     editLoggedSet,
     removeLoggedSet,
     saveQuickWeight,
@@ -696,6 +1432,19 @@ export function AppStoreProvider({
     applyBackupReplace,
     vaultClips,
     vaultStorage,
+    progressionSummary,
+    updateGoalTargets,
+    logRecoverySession,
+    cloudSync: {
+      configured: cloudConfigured,
+      status: cloudStatus,
+      user: cloudUser,
+      lastSyncedAtIso: cloudLastSyncedAtIso,
+      error: cloudError,
+    },
+    signInCloud,
+    signOutCloudAccount,
+    syncNow,
     refreshVault,
     pinVaultClip,
     removeVaultClip,
@@ -703,6 +1452,11 @@ export function AppStoreProvider({
     setBanner,
   };
 
+  if (bootError) return <main className="p-6 text-slate-100" role="alert">
+    <h1>Local data could not be opened</h1><p>{bootError}</p>
+    <button className="mt-4 rounded bg-amber-400 p-3 text-black" onClick={() => location.reload()}>Retry</button>
+  </main>;
+  if (storageMode === 'migrating') return <p role="status" className="p-6 text-slate-100">Opening local data...</p>;
   return <AppStoreContext.Provider value={value}>{children}</AppStoreContext.Provider>;
 }
 

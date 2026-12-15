@@ -27,13 +27,34 @@ if (fs.existsSync(modelPath) && fs.statSync(modelPath).size < 1_000_000) {
   missing.push('public/mediapipe/pose_landmarker_lite.task (corrupt/truncated < 1 MB)');
 }
 
+const voiceManifestPath = path.join(ROOT, 'public/audio/voice/brian/manifest.json');
+let verifiedVoiceClips = 0;
+if (!fs.existsSync(voiceManifestPath) || fs.statSync(voiceManifestPath).size === 0) {
+  missing.push('public/audio/voice/brian/manifest.json');
+} else {
+  const manifest = JSON.parse(fs.readFileSync(voiceManifestPath, 'utf8'));
+  const clips = Object.values(manifest.clips ?? {});
+  verifiedVoiceClips = clips.length;
+  if (verifiedVoiceClips < 100) {
+    missing.push(`public/audio/voice/brian/manifest.json (expected >= 100 clips, found ${verifiedVoiceClips})`);
+  }
+  for (const clip of clips) {
+    const mp3Path = path.join(ROOT, 'public/audio/voice/brian', clip.file);
+    if (!fs.existsSync(mp3Path) || fs.statSync(mp3Path).size < 512) {
+      missing.push(`public/audio/voice/brian/${clip.file}`);
+    }
+  }
+}
+
 if (missing.length > 0) {
-  console.error('BUILD FAILED — Required offline PWA / MediaPipe assets are missing:');
+  console.error('BUILD FAILED — Required offline PWA / MediaPipe / Voice assets are missing:');
   for (const item of missing) {
     console.error(`  - ${item}`);
   }
-  console.error('Run `npm run assets:mediapipe` to fetch and bundle local MediaPipe assets.');
+  console.error('Run `npm run assets:mediapipe` or `npm run voice:generate` to populate missing assets.');
   process.exit(1);
 }
 
-console.log('Offline asset verification passed (MediaPipe WASM, pose_landmarker_lite.task, PWA icons present).');
+console.log(
+  `Offline asset verification passed (MediaPipe WASM, pose_landmarker_lite.task, PWA icons, and ${verifiedVoiceClips} Brian Neural MP3 clips present).`,
+);

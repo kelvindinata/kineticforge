@@ -1,7 +1,15 @@
 export type TimerMode = 'rest' | 'walkback' | 'interval';
 export type TimerPhase = 'rest' | 'walkback' | 'work';
 export type TimerStatus = 'idle' | 'running' | 'completed';
-export type TimerAudioCue = 'tick' | 'work_start' | 'rest_start' | 'rest_done' | 'walkback_done' | 'interval_done' | null;
+export type TimerAudioCue =
+  | 'tick'
+  | 'ten_sec'
+  | 'work_start'
+  | 'rest_start'
+  | 'rest_done'
+  | 'walkback_done'
+  | 'interval_done'
+  | null;
 
 export interface TimerSegment {
   phase: TimerPhase;
@@ -127,6 +135,7 @@ export function tickTimer(
   const segmentAdvanceCount = segIdx - timer.activeSegmentIndex;
 
   let audioCue: TimerAudioCue = null;
+  const segDurationMs = seg.endMs - seg.startMs;
 
   if (!isDocumentHidden) {
     if (segmentAdvanceCount === 1 && !wasDelayedOrStalled) {
@@ -134,7 +143,15 @@ export function tickTimer(
     } else if (
       segmentAdvanceCount === 0 &&
       !wasDelayedOrStalled &&
-      remainingSeconds <= 3 &&
+      remainingSeconds === 10 &&
+      segDurationMs > 11_000 &&
+      timer.lastAnnouncedSecond !== 10
+    ) {
+      audioCue = 'ten_sec';
+    } else if (
+      segmentAdvanceCount === 0 &&
+      !wasDelayedOrStalled &&
+      remainingSeconds <= 5 &&
       remainingSeconds >= 1 &&
       timer.lastAnnouncedSecond !== remainingSeconds
     ) {
@@ -151,7 +168,9 @@ export function tickTimer(
     lastTickMs: nowMs,
     // Always sync lastAnnouncedSecond to current second so returning from hidden never replays missed ticks
     lastAnnouncedSecond:
-      remainingSeconds <= 3 && remainingSeconds >= 1 ? remainingSeconds : null,
+      remainingSeconds === 10 || (remainingSeconds <= 5 && remainingSeconds >= 1)
+        ? remainingSeconds
+        : null,
   };
 
   return { nextTimer, remainingSeconds, audioCue };

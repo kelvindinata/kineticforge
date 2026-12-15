@@ -1,3 +1,4 @@
+import { imported, type Entry } from './catalog';
 import type { DifficultyLevel, LoadMode, MovementPattern, VoiceLanguage } from '../types/domain';
 
 export interface ExerciseDefinition {
@@ -8,7 +9,8 @@ export interface ExerciseDefinition {
   loadMode: LoadMode;
   bilateralDumbbell?: boolean;
   movementPattern: MovementPattern;
-  difficulty: DifficultyLevel;
+  difficulty: DifficultyLevel | null;
+  library?: Entry & { tier: string; verified: boolean };
   requiredToolIds: string[];
   progressionFamily: string;
   swapFallbackIds: string[];
@@ -722,5 +724,5 @@ export const EXERCISES: ExerciseDefinition[] = [
 ];
 
 export function getExerciseById(id: string): ExerciseDefinition | undefined {
-  return EXERCISES.find((ex) => ex.id === id);
+  return EXERCISES.find((ex) => ex.id === id) ?? imported.find(ex=>ex.id===id);
 }

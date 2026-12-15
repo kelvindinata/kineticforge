@@ -16,10 +16,19 @@ import {
   voiceCoach,
   type VoiceCoachConfig,
 } from '../../adapters/audioCoach';
+import { getCountdownClipId } from '../../data/voiceManifest';
+import { RoutineFigure } from './RoutineFigure';
 import type { RoutineStep } from '../../data/routines';
 import { createCountdownTimer, tickTimer, type WallClockTimer } from '../../engines/timerEngine';
 
 interface RoutineRunnerCardProps {
+  camera: {
+    active: boolean;
+    busy: boolean;
+    message: string | null;
+    toggle: () => void;
+    attachCanvas: (canvas: HTMLCanvasElement | null) => void;
+  };
   kind: 'warmup' | 'cooldown';
   steps: RoutineStep[];
   stepIndex: number;
@@ -30,6 +39,7 @@ interface RoutineRunnerCardProps {
 }
 
 export function RoutineRunnerCard({
+  camera,
   kind,
   steps,
   stepIndex,
@@ -52,7 +62,7 @@ export function RoutineRunnerCard({
   useEffect(() => {
     timerRef.current = null;
     setTimer(null);
-  }, [kind, safeIndex]);
+  }, [kind, safeIndex, step?.id]);
 
   const isRunning = timer?.status === 'running';
   useEffect(() => {
@@ -76,23 +86,38 @@ export function RoutineRunnerCard({
       const cfg = voiceConfigRef.current;
       const scripts = buildVoiceScripts(cfg.language, cfg.tone);
       if (next.audioCue === 'tick') {
-        playAudioCue('tick');
+        playAudioCue('tick', cfg.volume ?? 0.9);
         voiceCoach.announce(
           {
             key: `routine_tick:${kind}:${safeIndex}:${next.remainingSeconds}`,
             category: 'countdown',
             priority: 'critical',
+            clipId: getCountdownClipId(next.remainingSeconds) ?? undefined,
             text: scripts.countdownNumber(next.remainingSeconds),
+            isStillRelevant: () => timerRef.current?.status === 'running',
             maxAgeMs: 850,
           },
           cfg,
         );
       } else if (next.nextTimer.status === 'completed') {
-        playAudioCue('rest_done');
+        playAudioCue('rest_done', cfg.volume ?? 0.9);
         const nextIdx = safeIndex + 1;
         if (nextIdx < steps.length) {
           onStepIndexChange(nextIdx);
         } else {
+          if (kind === 'cooldown') {
+            voiceCoach.announce(
+              {
+                key: `routine_done:cooldown:${Date.now()}`,
+                category: 'recovery',
+                priority: 'high',
+                clipId: 'safety_recover',
+                text: 'Take a moment to recover.',
+                maxAgeMs: 3000,
+              },
+              cfg,
+            );
+          }
           onCompleteStage();
         }
       }
@@ -111,14 +136,16 @@ export function RoutineRunnerCard({
   const timeDisplay = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
 
   const speakCurrentStep = () => {
+    voiceCoach.unlock();
     const cfg = voiceConfigRef.current;
-    playAudioCue('tick');
+    playAudioCue('tick', cfg.volume ?? 0.9);
     voiceCoach.announce(
       {
         key: `routine_cue:${step.id}:${Date.now()}`,
         category: 'manual_instruction',
         priority: 'critical',
         text: `${title}. ${cueText}`,
+        allowSystemTtsFallback: true,
         maxAgeMs: 5000,
         fallbackBeep: 'tick',
       },
@@ -133,11 +160,12 @@ export function RoutineRunnerCard({
       setTimer(null);
       return;
     }
-    playAudioCue('work_start');
+    voiceCoach.unlock();
+    const cfg = voiceConfigRef.current;
+    playAudioCue('work_start', cfg.volume ?? 0.9);
     const created = createCountdownTimer('rest', step.durationSec, Date.now());
     timerRef.current = created;
     setTimer(created);
-    const cfg = voiceConfigRef.current;
     if (cfg.mode !== 'off') {
       voiceCoach.announce(
         {
@@ -145,6 +173,8 @@ export function RoutineRunnerCard({
           category: 'instruction',
           priority: 'high',
           text: `${title}. ${cueText}`,
+          allowSystemTtsFallback: true,
+          isStillRelevant: () => timerRef.current?.status === 'running',
           maxAgeMs: 3500,
         },
         cfg,
@@ -189,6 +219,21 @@ export function RoutineRunnerCard({
         </button>
       </div>
 
+      <div className="relative overflow-hidden rounded-xl bg-slate-950">
+        {camera.active && (
+          <canvas ref={camera.attachCanvas} className="block aspect-[3/4] max-h-[60vh] w-full" aria-label="Live routine skeleton tracking" />
+        )}
+        <div className={camera.active ? 'absolute right-2 top-2 w-1/4 max-w-28 overflow-hidden rounded-lg [&_svg]:h-auto' : ''}>
+          <RoutineFigure id={step.id} title={title}/>
+        </div>
+      </div>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <button type="button" disabled={camera.busy} onClick={camera.toggle}
+          className="min-h-11 rounded-lg border border-teal-400/50 px-3 text-sm text-teal-200 disabled:opacity-50">
+          {camera.active ? 'Stop routine camera' : 'Track with camera'}
+        </button>
+        {camera.message && <span role="status" className="text-xs text-slate-200">{camera.message}</span>}
+      </div>
       {/* Step Progress Dots */}
       <div className="mb-2.5 flex gap-1">
         {steps.map((s, idx) => (

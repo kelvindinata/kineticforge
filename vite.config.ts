@@ -23,12 +23,13 @@ export default defineConfig(({ mode }) => {
       VitePWA({
         registerType: 'prompt',
         injectRegister: 'auto',
-        includeAssets: ['icons/icon-192.png', 'icons/icon-512.png', 'icons/icon-192.svg', 'icons/icon-512.svg'],
+        includeAssets: [],
+        includeManifestIcons: false,
         workbox: {
-          // Keep initial SW precache small (<1.5 MB) so Android Chrome installs & activates in <1s.
+          // Keep initial SW precache small (<850 KiB) so Android Chrome installs & activates in <1s.
           // Large MediaPipe WASM/model and exercise photos are cached permanently via CacheFirst runtimeCaching + background warm-up.
-          globPatterns: ['**/*.{js,css,html,png,svg}'],
-          globIgnores: ['**/mediapipe/**'],
+          globPatterns: ['**/*.{js,css,html,png,svg,bin}'],
+          globIgnores: ['**/mediapipe/**', '**/exercise-guides/**', '**/audio/voice/**', '**/firebase-sync-*.js'],
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           runtimeCaching: [
@@ -53,6 +54,20 @@ export default defineConfig(({ mode }) => {
                 cacheName: 'kineticforge-guides-v1',
                 expiration: {
                   maxEntries: 40,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
+            {
+              urlPattern: /\/audio\/voice\/.+\.(?:mp3|json)(?:\?.*)?$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'kineticforge-voice-brian-v1',
+                expiration: {
+                  maxEntries: 256,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
@@ -98,12 +113,38 @@ export default defineConfig(({ mode }) => {
               type: 'image/png',
               purpose: 'maskable',
             },
+            {
+              urlPattern: /\/audio\/voice\/.+\.(?:mp3|json)(?:\?.*)?$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'kineticforge-voice-brian-v1',
+                expiration: {
+                  maxEntries: 256,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
+              },
+            },
           ],
         },
       }),
     ],
     worker: {
       format: 'iife',
+    },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (id.includes('node_modules/firebase') || id.includes('node_modules/@firebase')) {
+              return 'firebase-sync';
+            }
+            return undefined;
+          },
+        },
+      },
     },
   };
 });

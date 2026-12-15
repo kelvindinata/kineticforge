@@ -1,8 +1,11 @@
 # KineticForge — Design Specification (Rev 2)
 
 **Date:** 2026-12-07 (Revised 2026-12-08, Rev 2.1 — Approved for Milestone 1)
-**Status:** Approved for Milestone 1 Implementation
+**Status:** Superseded for Milestones 2.5+ by Rev 3.0 (`docs/superpowers/specs/2026-12-09-kineticforge-revised-architecture.md`)
 **Project Root:** `c:\Users\Kelvin Sapta Dinata\Downloads\exercise live view\`
+
+> [!NOTE]
+> Rev 2.1 governs completed Milestones 1–2 only. For Milestones 2.5 and onward, see [2026-12-09-kineticforge-revised-architecture.md](file:///c:/Users/Kelvin%20Sapta%20Dinata/Downloads/exercise%20live%20view/docs/superpowers/specs/2026-12-09-kineticforge-revised-architecture.md), which retires the Fantasy RPG concept in favor of a professional offline-first fitness architecture with lightweight XP progression, IndexedDB persistence, and future multi-device sync readiness.
 
 ---
 

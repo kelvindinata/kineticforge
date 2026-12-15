@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  BarChart3,
   Calendar,
   Dumbbell,
-  History,
+  Play,
   Scale,
   Utensils,
 } from 'lucide-react';
@@ -11,18 +12,24 @@ import { scheduleOfflineAssetWarmup } from './adapters/offlineWarmup';
 import { SafeUpdateBanner } from './components/layout/SafeUpdateBanner';
 import { SettingsBackupModal } from './components/layout/SettingsBackupModal';
 import { TopHudBar } from './components/layout/TopHudBar';
-import { HistoryView } from './components/history/HistoryView';
 import { MealsView } from './components/meals/MealsView';
 import { PlanView } from './components/plan/PlanView';
+import { ProgressView } from './components/progress/ProgressView';
 import { TrainArena } from './components/train/TrainArena';
 import { VaultDrawer } from './components/train/VaultDrawer';
 import { ZeppView } from './components/zepp/ZeppView';
 import { AppStoreProvider, useAppStore } from './state/useAppStore';
 
-type TabId = 'train' | 'plan' | 'meals' | 'zepp' | 'history';
+type TabId = 'train' | 'plan' | 'meals' | 'zepp' | 'progress';
 
 function KineticForgeShell() {
-  const { corruptRecovery } = useAppStore();
+  const {
+    corruptRecovery,
+    interruptedDraft,
+    confirmResumeInterruptedDraft,
+    dismissInterruptedDraft,
+    selectTrainExercise,
+  } = useAppStore();
   const [activeTab, setActiveTab] = useState<TabId>('train');
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [vaultOpen, setVaultOpen] = useState(false);
@@ -45,7 +52,7 @@ function KineticForgeShell() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#090D16] text-slate-100">
+    <div className="flex min-h-screen w-full max-w-full flex-col overflow-x-clip bg-[#090D16] text-slate-100">
       <TopHudBar
         onOpenSettings={() => setSettingsOpen(true)}
         onOpenVault={() => setVaultOpen(true)}
@@ -89,15 +96,63 @@ function KineticForgeShell() {
         </div>
       )}
 
+      {interruptedDraft && (
+        <div
+          data-testid="interrupted-draft-banner"
+          role="region"
+          aria-label="Interrupted Workout Recovery"
+          className="mx-auto mt-2 flex w-full max-w-5xl flex-wrap items-center justify-between gap-2 border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-100"
+        >
+          <div className="min-w-0 space-y-0.5">
+            <p className="font-semibold text-amber-300">
+              Interrupted Workout Found: {interruptedDraft.exerciseName}
+            </p>
+            <p className="text-slate-300">
+              {interruptedDraft.focusLabel} · {interruptedDraft.completedSetsCount} sets completed · Camera and rep tracking stay off until you confirm.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('train');
+                void confirmResumeInterruptedDraft();
+              }}
+              className="flex min-h-[36px] items-center gap-1.5 rounded-lg bg-amber-500 px-3 font-semibold text-[#090D16] hover:bg-amber-400"
+            >
+              <Play className="h-3.5 w-3.5" />
+              Resume Workout
+            </button>
+            <button
+              type="button"
+              onClick={() => void dismissInterruptedDraft()}
+              className="min-h-[36px] rounded-lg border border-white/15 px-3 text-slate-200 hover:bg-white/5"
+            >
+              Discard Draft
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Keep TrainArena mounted across all tab switches so active timers, camera & Vault recordings never die */}
-      <main className="flex-1">
+      <main className="w-full min-w-0 flex-1">
         <div className={activeTab === 'train' ? '' : 'hidden'}>
-          <TrainArena />
+          <TrainArena
+            visible={activeTab === 'train'}
+            onOpenProgress={() => setActiveTab('progress')}
+          />
         </div>
         {activeTab === 'plan' && <PlanView onLaunchTrain={() => setActiveTab('train')} />}
         {activeTab === 'meals' && <MealsView />}
         {activeTab === 'zepp' && <ZeppView />}
-        {activeTab === 'history' && <HistoryView />}
+        {activeTab === 'progress' && (
+          <ProgressView
+            onOpenTrainWithExercise={(exerciseId) => {
+              selectTrainExercise(exerciseId);
+              setActiveTab('train');
+            }}
+          />
+        )}
       </main>
 
       {/* Bottom Mobile Navigation (5 tabs, >=44px targets, safe-area padding; Vault & Backup stay in TopHudBar) */}
@@ -112,7 +167,7 @@ function KineticForgeShell() {
               { id: 'plan', label: 'Plan', Icon: Calendar },
               { id: 'meals', label: 'Meals', Icon: Utensils },
               { id: 'zepp', label: 'Zepp', Icon: Scale },
-              { id: 'history', label: 'History', Icon: History },
+              { id: 'progress', label: 'Progress', Icon: BarChart3 },
             ] as const
           ).map(({ id, label, Icon }) => (
             <button

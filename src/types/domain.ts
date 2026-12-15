@@ -1,4 +1,13 @@
-export const SCHEMA_VERSION = 2;
+import type { ProgressionState } from './progression';
+import type {
+  EquipmentInventory,
+  SetType,
+  SyncTombstone,
+  TrackingCapability,
+  WorkoutSessionRecord,
+} from './telemetry';
+
+export const SCHEMA_VERSION = 3;
 
 export type LoadMode = 'db_per_hand' | 'bb_total' | 'bw_tiered';
 
@@ -66,6 +75,26 @@ export interface WorkoutSetLog {
   bwTier?: BodyweightTier;
   formAssessment?: FormAssessmentResult;
   vaultClipId?: string;
+  // v3 Sync metadata (optional for backward compatibility with v1/v2 records)
+  ownerId?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+  revision?: number;
+  deletedAtIso?: string | null;
+  schemaVersion?: number;
+  // v3 Session & set telemetry (undefined for historical pre-v3 sets; never fabricated)
+  sessionId?: string;
+  setType?: SetType;
+  trackingMode?: TrackingCapability;
+  startedAtIso?: string;
+  endedAtIso?: string;
+  setupDurationSec?: number | null;
+  activeDurationSec?: number | null;
+  pausedDurationSec?: number | null;
+  restDurationSec?: number | null;
+  interruptedDurationSec?: number | null;
+  unknownElapsedSec?: number | null;
+  targetDurationSec?: number | null;
 }
 
 export interface CustomTool {
@@ -83,6 +112,12 @@ export interface CustomExercise {
   requiredToolIds: string[];
   difficulty: DifficultyLevel;
   cues: string[];
+  ownerId?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+  revision?: number;
+  deletedAtIso?: string | null;
+  schemaVersion?: number;
 }
 
 export interface DayPlanOverride {
@@ -93,6 +128,8 @@ export interface DayPlanOverride {
 }
 
 export interface PlanState {
+  inventoryConfigured?: boolean;
+  gearDetails?: Record<string,{quantity?:number;options?:string}>;
   selectedSplitId: string;
   difficultyLevel: DifficultyLevel;
   ownedToolIds: string[];
@@ -120,6 +157,12 @@ export interface FoodEntry {
   defaultUnit: string;
   defaultServingGrams: number;
   per100g: MacroTotals;
+  ownerId?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+  revision?: number;
+  deletedAtIso?: string | null;
+  schemaVersion?: number;
 }
 
 export interface MealPreset {
@@ -127,6 +170,12 @@ export interface MealPreset {
   name: string;
   rawText: string;
   macros: MacroTotals;
+  ownerId?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+  revision?: number;
+  deletedAtIso?: string | null;
+  schemaVersion?: number;
 }
 
 export interface MealLogEntry {
@@ -136,6 +185,12 @@ export interface MealLogEntry {
   label: string;
   source: 'offline_parser' | 'gemini_paste' | 'preset' | 'manual';
   macros: MacroTotals;
+  ownerId?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+  revision?: number;
+  deletedAtIso?: string | null;
+  schemaVersion?: number;
 }
 
 export interface MealsState {
@@ -168,6 +223,12 @@ export interface BodyMetricEntry {
   visceralFat: number | null;
   bodyScore: number | null;
   bodyType: string | null;
+  ownerId?: string;
+  createdAtIso?: string;
+  updatedAtIso?: string;
+  revision?: number;
+  deletedAtIso?: string | null;
+  schemaVersion?: number;
 }
 
 export interface ZeppState {
@@ -185,7 +246,14 @@ export interface AppSettings {
   voiceTone: VoiceTone;
   voiceUri: string | null;
   voiceRate: number;
+  voiceVolume: number;
   voiceRepCountingEnabled: boolean;
+  voiceTimersEnabled: boolean;
+  voiceFormFeedbackEnabled: boolean;
+  voiceMotivationEnabled: boolean;
+  voiceInstructionsEnabled: boolean;
+  cooldownRotation?: number;
+  autoCompleteAtTargetReps?: boolean;
   walkBackSeconds: number;
   defaultRestSeconds: number;
   performanceMode: PerformanceMode;
@@ -202,6 +270,11 @@ export interface AppState {
   zepp: ZeppState;
   lastBackupAtIso: string | null;
   setsSinceBackup: number;
+  // v3 Optional collections (populated from IndexedDB & v3 backups)
+  workoutSessions?: WorkoutSessionRecord[];
+  equipmentInventory?: EquipmentInventory | null;
+  tombstones?: SyncTombstone[];
+  progression?: ProgressionState;
 }
 
 export interface BackupEnvelope {
@@ -216,6 +289,7 @@ export interface BackupPreview {
   exportedAtIso: string;
   schemaVersion: number;
   workoutLogCount: number;
+  workoutSessionCount?: number;
   savedWeightCount: number;
   mealLogCount: number;
   bodyMetricCount: number;

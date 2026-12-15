@@ -139,6 +139,12 @@ export class PoseEngineController {
     return this.status;
   }
 
+  private routineCanvas: HTMLCanvasElement | null = null;
+
+  setRoutineCanvas(canvas: HTMLCanvasElement | null): void {
+    this.routineCanvas = canvas;
+  }
+
   setHudSnapshot(snapshot: OverlayHudSnapshot): void {
     this.hudSnapshot = snapshot;
   }
@@ -394,7 +400,7 @@ export class PoseEngineController {
 
   private renderFrame(nowMs: number): void {
     const video = this.videoEl;
-    const canvas = this.canvasEl;
+    const canvas = this.routineCanvas ?? this.canvasEl;
     if (!video || !canvas || video.readyState < 2 || video.videoWidth === 0 || video.videoHeight === 0) {
       return;
     }
@@ -435,7 +441,12 @@ export class PoseEngineController {
     if (targetFps > 0 && this.status.modelState === 'ready') {
       const intervalMs = 1000 / targetFps;
       if (nowMs - this.lastInferAtMs >= intervalMs) {
-        if (this.status.workerMode === 'worker' && this.worker && !this.workerBusy) {
+        if (
+          this.status.workerMode === 'worker' &&
+          this.worker &&
+          !this.workerBusy &&
+          typeof createImageBitmap === 'function'
+        ) {
           this.lastInferAtMs = nowMs;
           this.workerBusy = true;
           createImageBitmap(video)
@@ -478,7 +489,7 @@ export class PoseEngineController {
     }
 
     // 4. Bake compact angle/rep HUD directly into the composited canvas so Vault recordings keep guides
-    this.drawBakedHud(ctx, targetW);
+    if (!this.routineCanvas) this.drawBakedHud(ctx, targetW);
   }
 
   private drawSkeletonOverlay(
@@ -586,6 +597,40 @@ export class PoseEngineController {
         error: err instanceof Error ? err.message : 'Failed to start composited video recording.',
       };
     }
+  }
+
+  pauseRecording(): boolean {
+    if (
+      this.recorder &&
+      this.recorder.state === 'recording' &&
+      typeof this.recorder.pause === 'function'
+    ) {
+      try {
+        this.recorder.pause();
+        return true;
+      } catch {
+        // Safari/iOS WebKit may omit or throw on MediaRecorder.pause()
+        return false;
+      }
+    }
+    return false;
+  }
+
+  resumeRecording(): boolean {
+    if (
+      this.recorder &&
+      this.recorder.state === 'paused' &&
+      typeof this.recorder.resume === 'function'
+    ) {
+      try {
+        this.recorder.resume();
+        return true;
+      } catch {
+        // Safari/iOS WebKit may omit or throw on MediaRecorder.resume()
+        return false;
+      }
+    }
+    return false;
   }
 
   stopRecording(): Promise<RecordingResult | null> {

@@ -352,12 +352,31 @@ const COOLDOWN_ROUTINES: Record<RoutineFocus, RoutineStep[]> = {
   ],
 };
 
-export function pickWarmupAndCooldown(focus: RoutineFocus): {
-  warmUp: RoutineStep[];
-  cooldown: RoutineStep[];
-} {
-  return {
-    warmUp: WARMUP_ROUTINES[focus],
-    cooldown: COOLDOWN_ROUTINES[focus],
-  };
+const stretch = (id:string,name:string,nameId:string,en:string,idCue:string):RoutineStep=>({
+  id,name,nameId,durationSec:45,cue:{'en-US':en,'id-ID':idCue}
+});
+const upper=[
+  stretch('triceps','Overhead triceps stretch','Peregangan trisep','Reach behind your head. Support the elbow lightly and switch halfway.','Tekuk siku di belakang kepala. Topang perlahan lalu ganti sisi.'),
+  stretch('wrist','Wrist and forearm release','Peregangan lengan bawah','Reach forward, palm out. Gently guide fingers back and switch sides.','Luruskan lengan, telapak ke depan. Tarik jari perlahan lalu ganti sisi.'),
+  stretch('bend','Standing lat reach','Peregangan sisi tubuh','Reach overhead and lean gently to the opposite side. Switch halfway.','Angkat lengan dan miringkan badan perlahan ke sisi berlawanan. Ganti sisi.'),
+  ...COOLDOWN_ROUTINES.upper
+];
+const lower=[
+  stretch('butterfly','Seated butterfly','Peregangan kupu-kupu','Bring soles together and sit tall. Let knees relax without pressing.','Satukan telapak kaki dan duduk tegak. Rilekskan lutut tanpa ditekan.'),
+  stretch('side','Standing inner thigh stretch','Peregangan paha dalam','Shift weight to one bent knee, other leg long. Switch sides slowly.','Tekuk satu lutut, luruskan kaki lainnya. Ganti sisi perlahan.'),
+  COOLDOWN_ROUTINES.full_body[1],...COOLDOWN_ROUTINES.lower
+];
+export function exerciseFocus(ex:import('./exercises').ExerciseDefinition):RoutineFocus {
+  if(ex.category==='cardio'||ex.category==='hiit') return 'cardio_hiit';
+  if(['squat','hinge','lunge'].includes(ex.movementPattern)) return 'lower';
+  return ex.movementPattern==='core'?'full_body':'upper';
+}
+export function pickWarmupAndCooldown(focus:RoutineFocus, rotation=0, stretching=false) {
+  const pool=focus==='upper'?upper:focus==='lower'?lower:focus==='cardio_hiit'
+    ? [...lower,...COOLDOWN_ROUTINES.cardio_hiit.slice(1)]
+    : upper.flatMap((item,i)=>[item,lower[i]]);
+  const offset=rotation*(focus==='full_body'?2:1);
+  const steps=Array.from({length:stretching?6:focus==='cardio_hiit'?3:4},(_,i)=>pool[(offset+i)%pool.length]);
+  if(focus==='cardio_hiit') steps.unshift(COOLDOWN_ROUTINES.cardio_hiit[0]);
+  return {warmUp:WARMUP_ROUTINES[focus],cooldown:steps};
 }

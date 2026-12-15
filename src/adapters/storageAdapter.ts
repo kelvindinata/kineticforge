@@ -6,6 +6,7 @@ import {
   type ArchetypeId,
   type BackupEnvelope,
   type BackupPreview,
+  type BodyMetricEntry,
   type MealsState,
   type PerformanceMode,
   type PlanState,
@@ -15,8 +16,16 @@ import {
   type WorkoutSetLog,
   type ZeppState,
 } from '../types/domain';
+import type { ProgressionState } from '../types/progression';
+import type {
+  AppPreferences,
+  EquipmentInventory,
+  SyncTombstone,
+  WorkoutSessionRecord,
+} from '../types/telemetry';
 
 export const STORAGE_KEY = 'kineticforge_state_v1';
+export const PREFS_STORAGE_KEY = 'kineticforge_prefs_v1';
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const SETS_REMINDER_THRESHOLD = 10;
 
@@ -35,7 +44,14 @@ export function createDefaultSettings(): AppSettings {
     voiceTone: 'upbeat',
     voiceUri: null,
     voiceRate: 1.0,
+    voiceVolume: 0.9,
     voiceRepCountingEnabled: true,
+    voiceTimersEnabled: true,
+    voiceFormFeedbackEnabled: true,
+    voiceMotivationEnabled: true,
+    voiceInstructionsEnabled: true,
+    cooldownRotation:0,
+    autoCompleteAtTargetReps:false,
     walkBackSeconds: 5,
     defaultRestSeconds: 90,
     performanceMode: 'smooth_15',
@@ -118,6 +134,16 @@ function validateFormAssessment(fa: unknown): boolean {
   return false;
 }
 
+function validTiming(row: Record<string, unknown>) {
+  return ['setupDurationSec', 'activeDurationSec', 'restDurationSec', 'pausedDurationSec',
+    'interruptedDurationSec', 'unknownElapsedSec', 'targetDurationSec'].every((k) => {
+    const v = row[k];
+    return v == null || (typeof v === 'number' && Number.isFinite(v) && v >= 0);
+  }) && ['startedAtIso', 'endedAtIso', 'createdAtIso', 'updatedAtIso', 'deletedAtIso'].every(
+    k => row[k] == null || (typeof row[k] === 'string' && Number.isFinite(Date.parse(row[k]))))
+    && (row.revision === undefined || (Number.isSafeInteger(row.revision) && Number(row.revision) >= 1));
+}
+
 function validateWorkoutSetLog(item: unknown): item is WorkoutSetLog {
   if (!isPlainObject(item)) return false;
   const estValid =
@@ -125,7 +151,10 @@ function validateWorkoutSetLog(item: unknown): item is WorkoutSetLog {
     (typeof item.estimated1RM === 'number' && Number.isFinite(item.estimated1RM));
   return (
     typeof item.id === 'string' &&
-    typeof item.clientToken === 'string' &&
+    item.id.length > 0 && validTiming(item) &&
+    (item.setType === undefined || ['working', 'warmup'].includes(String(item.setType))) &&
+    (item.trackingMode === undefined || ['duration', 'manual_reps_weight', 'pose_ai'].includes(String(item.trackingMode))) &&
+    typeof item.clientToken === 'string' && item.clientToken.length > 0 &&
     typeof item.timestampIso === 'string' &&
     typeof item.dateKey === 'string' &&
     typeof item.exerciseId === 'string' &&
@@ -146,6 +175,9 @@ function hydratePlanState(raw: unknown): PlanState {
   if (!isPlainObject(raw)) return def;
   const cap = raw.sessionMinutesCap;
   return {
+    ...(raw.inventoryConfigured === true ? {inventoryConfigured:true} : {}),
+    ...(isPlainObject(raw.gearDetails) ? {gearDetails:Object.fromEntries(Object.entries(raw.gearDetails)
+      .filter((pair): pair is [string,Record<string,unknown>]=>isPlainObject(pair[1])).map(([id,v])=>[id,{quantity:typeof v.quantity==='number'?v.quantity:1,options:typeof v.options==='string'?v.options:''}]))} : {}),
     selectedSplitId: typeof raw.selectedSplitId === 'string' ? raw.selectedSplitId : def.selectedSplitId,
     difficultyLevel:
       raw.difficultyLevel === 'beginner' ||
@@ -210,32 +242,9 @@ function hydrateZeppState(raw: unknown): ZeppState {
   };
 }
 
-function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: false; error: string } {
-  if (!isPlainObject(raw)) {
-    return { ok: false, error: 'State payload must be a JSON object.' };
-  }
-  const version = raw.schemaVersion;
-  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
-    return { ok: false, error: 'Missing or invalid schemaVersion.' };
-  }
-  if (version > SCHEMA_VERSION) {
-    return {
-      ok: false,
-      error: `Backup schemaVersion ${version} is newer than this app supports (v${SCHEMA_VERSION}).`,
-    };
-  }
-  if (!Array.isArray(raw.workoutLogs) || !raw.workoutLogs.every(validateWorkoutSetLog)) {
-    return { ok: false, error: 'Invalid workoutLogs array in state.' };
-  }
-  if (
-    !Array.isArray(raw.savedWeightsKg) ||
-    !raw.savedWeightsKg.every((n) => typeof n === 'number' && Number.isFinite(n))
-  ) {
-    return { ok: false, error: 'Invalid savedWeightsKg array in state.' };
-  }
-
+function hydrateSettings(rawSettingsInput: unknown): AppSettings {
   const defaults = createDefaultSettings();
-  const rawSettings = isPlainObject(raw.settings) ? raw.settings : {};
+  const rawSettings = isPlainObject(rawSettingsInput) ? rawSettingsInput : {};
 
   let voiceCoachMode: VoiceCoachMode = defaults.voiceCoachMode;
   if (VALID_VOICE_MODES.includes(rawSettings.voiceCoachMode as VoiceCoachMode)) {
@@ -262,7 +271,12 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
       ? Math.round(rawSettings.voiceRate * 100) / 100
       : defaults.voiceRate;
 
-  const settings: AppSettings = {
+  const voiceVolume =
+    typeof rawSettings.voiceVolume === 'number' && Number.isFinite(rawSettings.voiceVolume)
+      ? Math.min(1, Math.max(0, Math.round(rawSettings.voiceVolume * 100) / 100))
+      : defaults.voiceVolume;
+
+  return {
     archetype: VALID_ARCHETYPES.includes(rawSettings.archetype as ArchetypeId)
       ? (rawSettings.archetype as ArchetypeId)
       : defaults.archetype,
@@ -275,10 +289,29 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
         ? rawSettings.voiceUri
         : null,
     voiceRate,
+    voiceVolume,
     voiceRepCountingEnabled:
       typeof rawSettings.voiceRepCountingEnabled === 'boolean'
         ? rawSettings.voiceRepCountingEnabled
         : defaults.voiceRepCountingEnabled,
+    voiceTimersEnabled:
+      typeof rawSettings.voiceTimersEnabled === 'boolean'
+        ? rawSettings.voiceTimersEnabled
+        : defaults.voiceTimersEnabled,
+    voiceFormFeedbackEnabled:
+      typeof rawSettings.voiceFormFeedbackEnabled === 'boolean'
+        ? rawSettings.voiceFormFeedbackEnabled
+        : defaults.voiceFormFeedbackEnabled,
+    voiceMotivationEnabled:
+      typeof rawSettings.voiceMotivationEnabled === 'boolean'
+        ? rawSettings.voiceMotivationEnabled
+        : defaults.voiceMotivationEnabled,
+    voiceInstructionsEnabled:
+      typeof rawSettings.voiceInstructionsEnabled === 'boolean'
+        ? rawSettings.voiceInstructionsEnabled
+        : defaults.voiceInstructionsEnabled,
+    cooldownRotation: Number.isSafeInteger(rawSettings.cooldownRotation) ? Number(rawSettings.cooldownRotation) : 0,
+    autoCompleteAtTargetReps: rawSettings.autoCompleteAtTargetReps===true,
     walkBackSeconds:
       typeof rawSettings.walkBackSeconds === 'number' && rawSettings.walkBackSeconds >= 0
         ? rawSettings.walkBackSeconds
@@ -291,6 +324,125 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
       ? (rawSettings.performanceMode as PerformanceMode)
       : defaults.performanceMode,
   };
+}
+
+function deduplicateWorkoutLogs(logs: WorkoutSetLog[]): WorkoutSetLog[] {
+  const seenTokens = new Set<string>();
+  const seenIds = new Set<string>();
+  const out: WorkoutSetLog[] = [];
+  for (const log of logs) {
+    if (seenTokens.has(log.clientToken) || seenIds.has(log.id)) continue;
+    seenTokens.add(log.clientToken);
+    seenIds.add(log.id);
+    out.push(log);
+  }
+  return out;
+}
+
+function deduplicateZeppEntries(entries: BodyMetricEntry[]): BodyMetricEntry[] {
+  const seenKeys = new Set<string>();
+  const out: BodyMetricEntry[] = [];
+  for (const entry of entries) {
+    const key = typeof entry.recordKey === 'string' ? entry.recordKey : entry.id;
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    out.push(entry);
+  }
+  return out;
+}
+
+function validateWorkoutSessionRecord(item: unknown): item is WorkoutSessionRecord {
+  if (!isPlainObject(item)) return false;
+  return (
+    typeof item.id === 'string' &&
+    typeof item.dateKey === 'string' &&
+    typeof item.focusLabel === 'string' &&
+    typeof item.startedAtIso === 'string' &&
+    (item.endedAtIso === null || typeof item.endedAtIso === 'string') &&
+    (item.status === 'completed' || item.status === 'abandoned' || item.status === 'recovered') &&
+    Array.isArray(item.workingSetIds) &&
+    Array.isArray(item.warmupSetIds) && validTiming(item) &&
+    [...item.workingSetIds, ...item.warmupSetIds].every(id => typeof id === "string")
+  );
+}
+
+function validateEquipmentInventory(raw: unknown): EquipmentInventory | null {
+  if (raw === undefined || raw === null) return null;
+  if (!isPlainObject(raw) || raw.id !== 'default' || !Array.isArray(raw.items)) return null;
+  if (!validTiming(raw) || !raw.items.every(x => isPlainObject(x) &&
+    typeof x.key === 'string' && typeof x.owned === 'boolean' &&
+    (x.quantity === undefined || (Number.isSafeInteger(x.quantity) && Number(x.quantity) >= 0)) &&
+    (x.availableWeightsKg === undefined || (Array.isArray(x.availableWeightsKg) &&
+      x.availableWeightsKg.every(w => Number.isFinite(w) && w >= 0))))) return null;
+  return raw as unknown as EquipmentInventory;
+}
+
+function validateTombstone(item: unknown): item is SyncTombstone {
+  if (!isPlainObject(item)) return false;
+  return (
+    typeof item.compositeKey === 'string' &&
+    typeof item.id === 'string' &&
+    typeof item.storeName === 'string' &&
+    item.compositeKey === item.storeName + ':' + item.id && typeof item.ownerId === 'string' &&
+    typeof item.revision === 'number' && validTiming(item) && typeof item.deletedAtIso === 'string'
+  );
+}
+
+function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: false; error: string } {
+  if (!isPlainObject(raw)) {
+    return { ok: false, error: 'State payload must be a JSON object.' };
+  }
+  const version = raw.schemaVersion;
+  if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) {
+    return { ok: false, error: 'Missing or invalid schemaVersion.' };
+  }
+  if (version > SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: `Backup schemaVersion ${version} is newer than this app supports (v${SCHEMA_VERSION}).`,
+    };
+  }
+  if (!Array.isArray(raw.workoutLogs) || !raw.workoutLogs.every(validateWorkoutSetLog)) {
+    return { ok: false, error: 'Invalid workoutLogs array in state.' };
+  }
+  if (
+    !Array.isArray(raw.savedWeightsKg) ||
+    !raw.savedWeightsKg.every((n) => typeof n === 'number' && Number.isFinite(n))
+  ) {
+    return { ok: false, error: 'Invalid savedWeightsKg array in state.' };
+  }
+
+  const invalid = { ok: false as const, error: 'Invalid or conflicting record in backup. Original data preserved.' };
+  const byToken = new Map<string, WorkoutSetLog>();
+  const byId = new Map<string, WorkoutSetLog>();
+  for (const log of raw.workoutLogs) {
+    const prior = byToken.get(log.clientToken) ?? byId.get(log.id);
+    if (prior) {
+      // Legacy retries may have a new id and omit an existing clip link.
+      const keys = new Set([...Object.keys(prior), ...Object.keys(log)] as (keyof WorkoutSetLog)[]);
+      for (const k of keys) {
+        if (k === 'id' || (k === 'vaultClipId' && !log[k])) continue;
+        if (JSON.stringify(prior[k]) !== JSON.stringify(log[k])) return invalid;
+      }
+      if (byId.has(log.id) && byId.get(log.id)?.clientToken !== log.clientToken) return invalid;
+    } else byToken.set(log.clientToken, log);
+    byId.set(log.id, log);
+  }
+  const unique = (rows: unknown, key = 'id') => {
+    if (rows === undefined) return true;
+    const seen = new Set<string>();
+    return Array.isArray(rows) && rows.every(row => {
+      if (!isPlainObject(row) || typeof row[key] !== 'string' || !row[key] || seen.has(row[key])) return false;
+      seen.add(row[key]);
+      return validTiming(row);
+    });
+  };
+  for (const [section, keys] of [[raw.meals, ['logs','presets','customFoods']],
+    [raw.plan, ['customExercises']], [raw.zepp, ['entries']]] as const) {
+    if (section !== undefined && (!isPlainObject(section) || keys.some(k => !unique(section[k])))) return invalid;
+  }
+  if (!unique(raw.workoutSessions) || !unique(raw.tombstones, 'compositeKey')) return invalid;
+  const settings = hydrateSettings(raw.settings);
 
   const lastUsedWeightsKg: Record<string, number> = {};
   if (isPlainObject(raw.lastUsedWeightsKg)) {
@@ -301,24 +453,74 @@ function validateAppState(raw: unknown): { ok: true; state: AppState } | { ok: f
     }
   }
 
-  return {
-    ok: true,
-    state: {
-      schemaVersion: SCHEMA_VERSION,
-      settings,
-      savedWeightsKg: raw.savedWeightsKg,
-      lastUsedWeightsKg,
-      workoutLogs: raw.workoutLogs,
-      plan: hydratePlanState(raw.plan),
-      meals: hydrateMealsState(raw.meals),
-      zepp: hydrateZeppState(raw.zepp),
-      lastBackupAtIso: typeof raw.lastBackupAtIso === 'string' ? raw.lastBackupAtIso : null,
-      setsSinceBackup:
-        typeof raw.setsSinceBackup === 'number' && Number.isFinite(raw.setsSinceBackup) && raw.setsSinceBackup >= 0
-          ? raw.setsSinceBackup
-          : 0,
-    },
+  const zeppHydrated = hydrateZeppState(raw.zepp);
+  const readings = new Map<string, string>();
+  for (const { id, ...entry } of zeppHydrated.entries) {
+    if (!entry.recordKey || typeof entry.recordKey !== 'string') return invalid;
+    const prior = readings.get(entry.recordKey);
+    if (prior && prior !== JSON.stringify(entry)) return invalid;
+    readings.set(entry.recordKey, JSON.stringify(entry));
+  }
+  const dedupedZepp: ZeppState = {
+    ...zeppHydrated,
+    entries: deduplicateZeppEntries(zeppHydrated.entries),
   };
+
+  let workoutSessions: WorkoutSessionRecord[] | undefined;
+  if (raw.workoutSessions !== undefined) {
+    if (!Array.isArray(raw.workoutSessions) || !raw.workoutSessions.every(validateWorkoutSessionRecord)) {
+      return { ok: false, error: 'Invalid workoutSessions array in backup.' };
+    }
+    workoutSessions = raw.workoutSessions;
+  }
+
+  const equipmentInventory = validateEquipmentInventory(raw.equipmentInventory);
+  if (raw.equipmentInventory != null && !equipmentInventory) return invalid;
+
+  let tombstones: SyncTombstone[] | undefined;
+  if (raw.tombstones !== undefined) {
+    if (!Array.isArray(raw.tombstones) || !raw.tombstones.every(validateTombstone)) {
+      return { ok: false, error: 'Invalid tombstones array in backup.' };
+    }
+    tombstones = raw.tombstones;
+  }
+
+  const hydratedState: AppState = {
+    schemaVersion: SCHEMA_VERSION,
+    settings,
+    savedWeightsKg: raw.savedWeightsKg,
+    lastUsedWeightsKg,
+    workoutLogs: deduplicateWorkoutLogs(raw.workoutLogs),
+    plan: hydratePlanState(raw.plan),
+    meals: hydrateMealsState(raw.meals),
+    zepp: dedupedZepp,
+    lastBackupAtIso: typeof raw.lastBackupAtIso === 'string' ? raw.lastBackupAtIso : null,
+    setsSinceBackup:
+      typeof raw.setsSinceBackup === 'number' && Number.isFinite(raw.setsSinceBackup) && raw.setsSinceBackup >= 0
+        ? raw.setsSinceBackup
+        : 0,
+  };
+
+  if (workoutSessions !== undefined) {
+    hydratedState.workoutSessions = workoutSessions;
+  }
+  if (raw.equipmentInventory !== undefined) {
+    hydratedState.equipmentInventory = equipmentInventory;
+  }
+  if (tombstones !== undefined) {
+    hydratedState.tombstones = tombstones;
+  }
+  if (isPlainObject(raw.progression) && Array.isArray((raw.progression as unknown as ProgressionState).goalSnapshots)) {
+    const rawProg = raw.progression as unknown as Partial<ProgressionState>;
+    hydratedState.progression = {
+      xpRuleVersion: typeof rawProg.xpRuleVersion === 'number' ? rawProg.xpRuleVersion : 1,
+      goalSnapshots: rawProg.goalSnapshots as ProgressionState['goalSnapshots'],
+      recoverySessions: Array.isArray(rawProg.recoverySessions) ? rawProg.recoverySessions : [],
+      updatedAtIso: typeof rawProg.updatedAtIso === 'string' ? rawProg.updatedAtIso : new Date().toISOString(),
+    };
+  }
+
+  return { ok: true, state: hydratedState };
 }
 
 function resolveStorage(storage?: Storage): Storage | null {
@@ -346,7 +548,11 @@ export function loadState(storage?: Storage): LoadStateResult {
   } catch {
     return { state: createDefaultState(), recoveredFromCorruptData: false, corruptRawSnapshot: null };
   }
-  if (!raw) {
+  return parseStoredState(raw);
+}
+
+export function parseStoredState(raw: string | null): LoadStateResult {
+  if (raw === null) {
     return { state: createDefaultState(), recoveredFromCorruptData: false, corruptRawSnapshot: null };
   }
   try {
@@ -371,6 +577,52 @@ export function saveState(
   }
   try {
     store.setItem(STORAGE_KEY, JSON.stringify(state));
+    return { ok: true };
+  } catch (err) {
+    const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    return { ok: false, error: message };
+  }
+}
+
+export function loadPreferences(storage?: Storage): AppPreferences {
+  const store = resolveStorage(storage);
+  if (!store) {
+    return { settings: createDefaultSettings() };
+  }
+  try {
+    const raw = store.getItem(PREFS_STORAGE_KEY);
+    if (!raw) {
+      return { settings: createDefaultSettings() };
+    }
+    const parsed: unknown = JSON.parse(raw);
+    if (!isPlainObject(parsed)) {
+      return { settings: createDefaultSettings() };
+    }
+    const out: AppPreferences = {
+      settings: hydrateSettings(parsed.settings),
+    };
+    if (typeof parsed.lastSelectedExerciseId === 'string') {
+      out.lastSelectedExerciseId = parsed.lastSelectedExerciseId;
+    }
+    if (isPlainObject(parsed.uiFlags)) {
+      out.uiFlags = parsed.uiFlags as Record<string, boolean>;
+    }
+    return out;
+  } catch {
+    return { settings: createDefaultSettings() };
+  }
+}
+
+export function savePreferences(
+  prefs: AppPreferences,
+  storage?: Storage,
+): { ok: true } | { ok: false; error: string } {
+  const store = resolveStorage(storage);
+  if (!store) {
+    return { ok: false, error: 'Local storage is unavailable in this browser environment.' };
+  }
+  try {
+    store.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
     return { ok: true };
   } catch (err) {
     const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
@@ -405,7 +657,7 @@ export function parseAndValidateBackup(
   if (parsed.app !== 'KineticForge') {
     return { ok: false, error: 'This JSON file is not a KineticForge backup.' };
   }
-  if (typeof parsed.schemaVersion !== 'number' || parsed.schemaVersion > SCHEMA_VERSION) {
+  if (typeof parsed.schemaVersion !== 'number' || !Number.isInteger(parsed.schemaVersion) || parsed.schemaVersion < 1 || parsed.schemaVersion > SCHEMA_VERSION) {
     return {
       ok: false,
       error: `Unsupported backup schema version (${String(parsed.schemaVersion)}).`,
@@ -426,6 +678,7 @@ export function parseAndValidateBackup(
       exportedAtIso,
       schemaVersion: parsed.schemaVersion,
       workoutLogCount: validatedState.state.workoutLogs.length,
+      workoutSessionCount: validatedState.state.workoutSessions?.length ?? 0,
       savedWeightCount: validatedState.state.savedWeightsKg.length,
       mealLogCount: validatedState.state.meals.logs.length,
       bodyMetricCount: validatedState.state.zepp.entries.length,

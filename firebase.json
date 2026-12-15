@@ -7,7 +7,23 @@
     "ignore": [
       "firebase.json",
       "**/.*",
-      "**/node_modules/**"
+      "**/node_modules/**",
+      "**/*.pem",
+      "**/*.key",
+      "**/*.p12",
+      "**/*.pfx",
+      "**/*.jks",
+      "**/*.keystore",
+      "**/id_rsa",
+      "**/id_ecdsa",
+      "**/id_ed25519",
+      "**/*service-account*.json",
+      "**/*service_account*.json",
+      "**/*serviceAccount*.json",
+      "**/*serviceaccount*.json",
+      "**/*firebase-adminsdk*.json",
+      "**/credentials.json",
+      "**/client_secret*.json"
     ],
     "rewrites": [
       {

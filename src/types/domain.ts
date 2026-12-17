@@ -122,6 +122,7 @@ export interface CustomExercise {
 
 export interface DayPlanOverride {
   focusLabel?: string;
+  workoutFocusId?: string; // one date only, independent of weekly split
   replacedExercises?: Record<string, string>; // originalExerciseId -> replacementExerciseId
   addedExerciseIds?: string[]; // extra exercises (e.g. Cardio/HIIT finishers) added for this date only
   isRestDay?: boolean;

@@ -1,3 +1,7 @@
+import { guidedPrepSeconds } from '../../engines/guidedPrep';
+import { RoutineFigure } from './RoutineFigure';
+import { demos } from '../../engines/demoPoses';
+import { getLiveFormCue } from '../../engines/liveFormCue';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookmarkPlus,
@@ -32,7 +36,7 @@ import {
 } from '../../adapters/audioCoach';
 import {
   getCountdownClipId,
-  getExerciseClipId,
+  getExerciseClipId, VOICE_CLIPS,
   getRepClipId,
 } from '../../data/voiceManifest';
 import {
@@ -122,8 +126,9 @@ export function TrainArena({
 
   const allExercises = useMemo(() => getAllAvailableExercises(state.plan), [state.plan]);
   const [selectedExerciseId, setSelectedExerciseId] = useState<string>('goblet_squat');
-  const [guideView, setGuideView] = useState<'photo' | 'motion'>('photo');
-  const exercise = allExercises.find((e) => e.id === selectedExerciseId) ?? EXERCISES[0];
+  const [guideView, setGuideView] = useState<'photo' | 'motion' | 'blender'>('photo');
+  const exercise = activeQueue?.items[activeQueue.currentIndex]?.exercise ??
+    allExercises.find((e) => e.id === selectedExerciseId) ?? EXERCISES[0];
   const clip = clips.get(exercise.id);
   const [guideSlot, setGuideSlot] = useState<HTMLDivElement | null>(null);
   const [controls, setControls] = useState<HTMLDivElement | null>(null);
@@ -133,6 +138,7 @@ export function TrainArena({
     return last !== undefined ? last.toFixed(2) : '10.00';
   });
   const [manualRepsDraft, setManualRepsDraft] = useState<string>('10');
+  const [actualReps, setActualReps] = useState('');
   const manualReps = Math.max(1, Number.parseInt(manualRepsDraft, 10) || 10);
   const [manageWeights, setManageWeights] = useState(false);
   const [showSummaryDrawer, setShowSummaryDrawer] = useState(false);
@@ -193,9 +199,33 @@ export function TrainArena({
   });
   const [skipRest,stopRest]=useState(0);
   const [nextReady,setReady]=useState(false);
+  const [flowPaused, setFlowPaused] = useState(false);
+  const [prepUntil, setPrepUntil] = useState<number | null>(null);
+  const [prepSeconds, setPrepSeconds] = useState(0);
+  const [endedRest, setEndedRest] = useState<number | null>(null);
+  const [workLeft, setWorkLeft] = useState<number | null>(null);
+  const workRemaining = useRef<number | null>(null);
+  const workDeadline = useRef(0);
+  const followAlong = activeQueue?.followAlong === true;
+  useEffect(() => {
+    setGuideView(followAlong ? 'motion' : 'photo');
+  }, [exercise.id, followAlong]);
+  const beforeFirst = useRef<string | null>(null);
+  const autoAttempt = useRef<string | null>(null);
+  const guidedCompleted = useRef<string | null>(null);
+  useEffect(() => {
+    setFlowPaused(false);
+    setPrepUntil(null);
+    setReady(false);
+    setEndedRest(null);
+    setRestTrigger(null);
+    autoAttempt.current = null;
+    guidedCompleted.current = null;
+    beforeFirst.current = null;
+  }, [activeQueue?.sessionId]);
   const autoGate=useRef<{rep:number;last:number;since:number}|null>(null);
   const target=useRef({enabled:false,reps:0});
-  target.current={enabled:!!state.settings.autoCompleteAtTargetReps,reps:manualReps};
+  target.current={enabled:followAlong || !!state.settings.autoCompleteAtTargetReps,reps:manualReps};
   const [restTrigger, setRestTrigger] = useState<{ id: number; seconds: number } | null>(null);
   const [intervalPreset, setIntervalPreset] = useState<{
     id: number;
@@ -285,14 +315,6 @@ export function TrainArena({
   });
 
   useEffect(() => {
-    isSetRunningRef.current = isSetRunning;
-  }, [isSetRunning]);
-
-  useEffect(() => {
-    isSetPausedRef.current = isSetPaused;
-  }, [isSetPaused]);
-
-  useEffect(() => {
     voiceCtxRef.current = {
       isSetRunning,
       isSetPaused,
@@ -315,6 +337,7 @@ export function TrainArena({
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') {
         voiceCoach.cancelAll();
+        setFlowPaused(true);
       }
     };
     document.addEventListener('visibilitychange', onVisibility);
@@ -333,7 +356,7 @@ export function TrainArena({
       setWeightInput(recovering.current.enteredWeightRaw);
     } else if (last !== undefined) {
       setWeightInput(last.toFixed(2));
-    } else if (exercise.loadMode === 'bw_tiered') {
+    } else if (followAlong || exercise.loadMode === 'bw_tiered') {
       setWeightInput('0.00');
     }
     if ((exercise.category === 'cardio' || exercise.category === 'hiit') && exercise.defaultWorkSec) {
@@ -344,7 +367,7 @@ export function TrainArena({
         rounds: exercise.defaultSets,
       });
     }
-  }, [exercise, state.lastUsedWeightsKg]);
+  }, [exercise, state.lastUsedWeightsKg, followAlong]);
 
   const walkBackRef = useRef<WallClockTimer | null>(null);
 
@@ -381,7 +404,7 @@ export function TrainArena({
     cameraActive ||
     isSetRunning ||
     walkBackTimer?.status === 'running' ||
-    updateGuard.isTimerRunning;
+    prepUntil !== null || updateGuard.isTimerRunning;
   useEffect(() => {
     if (needsWakeLock) {
       void acquireWakeLock();
@@ -393,10 +416,10 @@ export function TrainArena({
 
   useEffect(() => {
     setGuardFlag({
-      isCountingDown: walkBackTimer?.status === 'running',
+      isCountingDown: walkBackTimer?.status === 'running' || prepUntil !== null,
       isSetActive: isSetRunning,
     });
-  }, [walkBackTimer?.status, isSetRunning, setGuardFlag]);
+  }, [walkBackTimer?.status, prepUntil, isSetRunning, setGuardFlag]);
 
   // Defense-in-depth cleanup on unmount (C1)
   useEffect(() => {
@@ -604,51 +627,14 @@ export function TrainArena({
               },
               cfg,
             );
-          } else if (step.completedRep.minKneeAngleDeg > 105) {
-            voiceCoach.announce(
-              {
-                key: 'correction:depth',
-                category: 'correction',
-                priority: 'normal',
-                clipId: 'form_drop_hips_lower',
-                text: scripts.repDepthCue(),
-                isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
-                maxAgeMs: 2200,
-                cooldownMs: 5000,
-                maxRepeatsPerSet: 2,
-              },
-              cfg,
-            );
-          } else if (step.completedRep.maxTorsoLeanDeg > 45) {
-            voiceCoach.announce(
-              {
-                key: 'correction:torso',
-                category: 'correction',
-                priority: 'normal',
-                clipId: 'form_chest_up',
-                text: scripts.repTorsoCue(),
-                isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
-                maxAgeMs: 2200,
-                cooldownMs: 5000,
-                maxRepeatsPerSet: 2,
-              },
-              cfg,
-            );
-          } else if (repIdx >= 2 && cfg.mode === 'full') {
-            voiceCoach.announce(
-              {
-                key: 'motivation:good_rep',
-                category: 'motivation',
-                priority: 'low',
-                clipId: 'form_good_rep',
-                text: 'Good repetition.',
-                isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
-                maxAgeMs: 2200,
-                cooldownMs: 12000,
-                maxRepeatsPerSet: 1,
-              },
-              cfg,
-            );
+          } else {
+            const tip = getLiveFormCue(trackKind, step.completedRep);
+            if (tip) voiceCoach.announce({
+              key: `correction:${tip.id}`, category: 'correction', priority: 'high',
+              clipId: tip.clipId, text: cfg.language === 'id-ID' ? tip.idText : tip.en,
+              allowSystemTtsFallback: true, maxAgeMs: 2200, cooldownMs: 9000, maxRepeatsPerSet: 1,
+              isStillRelevant: () => isSetRunningRef.current && !isSetPausedRef.current,
+            }, cfg);
           }
         }
       },
@@ -807,6 +793,9 @@ export function TrainArena({
   }, [buildSessionDraft, persistActiveDraft]);
 
   const beginLiveSet = useCallback(() => {
+    if (isSetRunningRef.current) return;
+    isSetRunningRef.current = true;
+    isSetPausedRef.current = false;
     const nowMs = Date.now();
     const previous = recovering.current;
     if (previous?.exerciseId === exerciseRef.current.id) {
@@ -826,6 +815,7 @@ export function TrainArena({
       },
     ];
     trackerRef.current = createMovementTrackerState(exerciseRef.current.formTrackKind ?? 'squat');
+    setActualReps('');
     voiceCoach.resetSetCounters();
     setIsSetPaused(false);
     setLiveHud((prev) => ({ ...prev, repCount: 0 }));
@@ -833,7 +823,7 @@ export function TrainArena({
     void persistActiveDraft(buildSessionDraft('active'));
     const cfg = voiceConfigRef.current;
     const scripts = buildVoiceScripts(cfg.language, cfg.tone);
-    playAudioCue('work_start', cfg.volume ?? 0.9);
+    if (cfg.mode !== 'off' && cfg.timersEnabled !== false) playAudioCue('work_start', cfg.volume ?? 0.9);
     voiceCoach.announce(
       {
         key: `start_set:${Date.now()}`,
@@ -847,6 +837,13 @@ export function TrainArena({
       cfg,
     );
 
+    if (followAlong && exerciseRef.current.defaultWorkSec) {
+      const seconds = exerciseRef.current.defaultWorkSec;
+      workRemaining.current = seconds * 1000;
+      workDeadline.current = nowMs + workRemaining.current;
+      setWorkLeft(seconds);
+    }
+
     if (cameraActive && cameraMode === 'vault_rec' && engineRef.current) {
       const recRes = engineRef.current.startRecording();
       if (recRes.ok) {
@@ -859,7 +856,7 @@ export function TrainArena({
         });
       }
     }
-  }, [buildSessionDraft, cameraActive, cameraMode, persistActiveDraft, setBanner]);
+  }, [buildSessionDraft, cameraActive, cameraMode, persistActiveDraft, setBanner, followAlong]);
 
   // Walk-back wall-clock countdown (StrictMode-safe & synchronized with wall-clock timer)
   const isWalkBackRunning = walkBackTimer?.status === 'running';
@@ -950,11 +947,12 @@ export function TrainArena({
       liveHud.statusMessage === 'Body tracked' ? 'Body tracked' : 'Step into frame with shoulders and hips visible'),
   };
 
-  const handleStartSet = () => {
-    if (updateGuard.isFinalizingRecording || interruptedDraft || isSetRunning || walkBackTimer?.status === 'running' || pendingSet !== null) return;
+  const handleStartSet = (fromFlow = false) => {
+    if ((!fromFlow && followAlong) || updateGuard.isFinalizingRecording || interruptedDraft || isSetRunning || walkBackTimer?.status === 'running' || pendingSet !== null) return;
     voiceCoach.unlock();
     void warmUpEssentialVoiceClips();
     voiceCoach.cancelAll();
+    setPrepUntil(null);
     const nowMs = Date.now();
     finishRest();
     stopRest(v=>v+1);
@@ -964,7 +962,7 @@ export function TrainArena({
     setupStartedAtMsRef.current = null;
     setStartedAtMsRef.current = null;
 
-    const walkSec = state.settings.walkBackSeconds;
+    const walkSec = fromFlow ? 0 : state.settings.walkBackSeconds;
     if (walkSec > 0 && cameraActive) {
       setupStartedAtMsRef.current = nowMs;
       setTransitionsRef.current.push({
@@ -1023,6 +1021,8 @@ export function TrainArena({
       to: 'paused',
       reason: 'user',
     });
+    if (workRemaining.current !== null) workRemaining.current = Math.max(0, workDeadline.current - nowMs);
+    isSetPausedRef.current = true;
     setIsSetPaused(true);
     autoGate.current=null;
     engineRef.current?.pauseRecording();
@@ -1054,6 +1054,8 @@ export function TrainArena({
       to: 'active',
       reason: 'user',
     });
+    isSetPausedRef.current = false;
+    if (workRemaining.current !== null) workDeadline.current = nowMs + workRemaining.current;
     setIsSetPaused(false);
     engineRef.current?.resumeRecording();
     void persistActiveDraft(buildSessionDraft('active'));
@@ -1078,6 +1080,7 @@ export function TrainArena({
     const seconds=activeQueueItem?.restSeconds ?? exercise.defaultRestSec ?? state.settings.defaultRestSeconds;
     const start=Date.now();
     trackedRest.current={token,start,seconds};
+    setEndedRest(null);
     setRestTrigger({id:start,seconds});
   };
 
@@ -1124,17 +1127,26 @@ export function TrainArena({
   const handleFinishSet = async () => {
     if (!isSetRunningRef.current) return;
     isSetRunningRef.current = false;
+    isSetPausedRef.current = false;
     const endedAtMs = Date.now();
     const finishedDraft = buildSessionDraft('completed');
     setIsSetRunning(false);
     setIsSetPaused(false);
     setGuardFlag({ isFinalizingRecording: true });
+    workRemaining.current = null;
+    setWorkLeft(null);
 
     let formAssessment = undefined;
-    let detectedReps = manualReps;
+    const actualCount = /^[1-9]\d{0,2}$/.test(actualReps) ? Number(actualReps) : null;
+    let detectedReps = followAlong && exercise.defaultWorkSec ? 1 : actualCount ?? manualReps;
+    let canAutoSave = Boolean(exercise.defaultWorkSec || actualCount);
 
     if (cameraActive && exercise.formScoringEnabled && state.settings.performanceMode !== 'mirror_only') {
       formAssessment = summarizeMovementSet(trackerRef.current);
+      const reliableReps = trackerRef.current.kind === 'squat'
+        ? trackerRef.current.squat.completedReps : trackerRef.current.generic.completedReps;
+      canAutoSave = formAssessment.status !== 'unable_to_assess' && reliableReps.length > 0
+        && reliableReps.every(rep => rep.bottomPhaseReliable);
       if (formAssessment.repsCounted > 0) {
         detectedReps = formAssessment.repsCounted;
       }
@@ -1164,7 +1176,7 @@ export function TrainArena({
       transitions: setTransitionsRef.current,
     });
     const trackingMode: TrackingCapability =
-      (exercise.category === 'cardio' || exercise.category === 'hiit') && exercise.defaultWorkSec
+      exercise.defaultWorkSec && (followAlong || exercise.category === 'cardio' || exercise.category === 'hiit')
         ? 'duration'
         : cameraActive &&
             exercise.formScoringEnabled &&
@@ -1193,7 +1205,11 @@ export function TrainArena({
       unknownElapsedSec: computedTiming.unknownElapsedSec,
       targetDurationSec: exercise.defaultWorkSec ?? null,
     };
-    beginRest(pending.clientToken);
+    if (followAlong && activeQueue?.stage === 'main' && canAutoSave) guidedCompleted.current = pending.clientToken;
+    const isFinalGuidedSet = followAlong && activeQueueItem && activeQueue &&
+      activeQueue.currentIndex === activeQueue.items.length - 1 &&
+      (activeQueue.completedSetsByIndex[activeQueue.currentIndex] ?? 0) + 1 >= activeQueueItem.targetSets;
+    if (!isFinalGuidedSet) beginRest(pending.clientToken);
     // Recording finalization may outlive the page. Save the set independently first.
     if (isRecordingClip) void persistActiveDraft({ ...finishedDraft, pendingSetSnapshot: pending });
 
@@ -1249,15 +1265,109 @@ export function TrainArena({
     }
   };
 
+  // Save exactly once through the existing durable save path. Invalid input or uncertain camera
+  // counts deliberately stay open for review; a failed save never starts the next set.
+  useEffect(() => {
+    if (!followAlong || !pendingSet || guidedCompleted.current !== pendingSet.clientToken ||
+      autoAttempt.current === pendingSet.clientToken || updateGuard.isFinalizingRecording) return;
+    autoAttempt.current = pendingSet.clientToken;
+    void handleVoiceSavePendingSet();
+  });
+
+  const pauseFlow = () => {
+    setFlowPaused(true);
+    setPrepUntil(null);
+    voiceCoach.cancelAll();
+    if (isSetRunningRef.current && !isSetPausedRef.current) handlePauseSet();
+  };
+
+  const pauseFlowRef = useRef(pauseFlow);
+  pauseFlowRef.current = pauseFlow;
+  useEffect(() => {
+    if (!followAlong || !activeQueue || activeQueue.stage === 'done') return;
+    const pauseOnHide = () => { if (document.hidden) pauseFlowRef.current(); };
+    document.addEventListener('visibilitychange', pauseOnHide);
+    if (!visible) pauseFlowRef.current();
+    return () => document.removeEventListener('visibilitychange', pauseOnHide);
+  }, [followAlong, activeQueue?.sessionId, activeQueue?.stage, visible]);
+
+  const flowClock = useRef({ start: handleStartSet, finish: handleFinishSet });
+  flowClock.current = { start: handleStartSet, finish: handleFinishSet };
+  useEffect(() => {
+    if (!followAlong || !isSetRunning || isSetPaused || !exercise.defaultWorkSec) return;
+    if (workRemaining.current == null) return;
+    const tick = () => {
+      if (document.hidden || !isSetRunningRef.current || isSetPausedRef.current) return;
+      const ms = Math.max(0, workDeadline.current - Date.now());
+      workRemaining.current = ms;
+      setWorkLeft(Math.ceil(ms / 1000));
+      if (ms === 0) void flowClock.current.finish();
+    };
+    const interval = window.setInterval(tick, 100);
+    return () => window.clearInterval(interval);
+  }, [followAlong, isSetRunning, isSetPaused, exercise.defaultWorkSec]);
+
+  const firstSet = activeQueue && beforeFirst.current !== activeQueue.sessionId;
+  const rested = nextReady && restTrigger !== null && endedRest === restTrigger.id;
+  const flowBlocked = !visible || flowPaused || isSetRunning || isWalkBackRunning || !!pendingSet ||
+    !!interruptedDraft || updateGuard.isFinalizingRecording || updateGuard.isSavingSet;
+  useEffect(() => {
+    if (!followAlong || !activeQueue || activeQueue.stage !== 'main' || flowBlocked ||
+      document.hidden || prepUntil !== null || (!firstSet && !rested) ||
+      activeQueueItem?.exercise.id !== exercise.id) return;
+    const cfg = voiceConfigRef.current;
+    const name = cfg.language === 'id-ID' ? exercise.nameId : exercise.name;
+    const instructions = exercise.spokenInstructions[cfg.language];
+    const narration = instructions.startsWith(name) ? instructions : `${name}. ${instructions}`;
+    const clipId = getExerciseClipId(exercise.id) ?? undefined;
+    const seconds = guidedPrepSeconds(narration,
+      cfg.mode !== 'off' && cfg.instructionsEnabled !== false && cfg.volume !== 0,
+      cfg.language === 'en-US' && clipId ? VOICE_CLIPS[clipId]?.bytes : undefined, cfg.rate);
+    setPrepSeconds(seconds);
+    setPrepUntil(Date.now() + seconds * 1000);
+    voiceCoach.cancelAll();
+    voiceCoach.announce({
+      key: `guided_prep:${exercise.id}:${Date.now()}`, category: 'workout', priority: 'high',
+      text: narration, clipId, allowSystemTtsFallback: true,
+      maxAgeMs: 3500, fallbackBeep: cfg.mode === 'off' ? undefined : 'tick',
+    }, cfg);
+  }, [followAlong, activeQueue, activeQueueItem, exercise, flowBlocked, firstSet, rested, prepUntil]);
+
+  useEffect(() => {
+    if (prepUntil === null || flowBlocked || !activeQueue || activeQueue.stage !== 'main') return;
+    let last = -1;
+    const id = window.setInterval(() => {
+      if (document.hidden) return;
+      const seconds = Math.max(0, Math.ceil((prepUntil - Date.now()) / 1000));
+      setPrepSeconds(seconds);
+      if (seconds !== last && seconds > 0 && seconds <= 3 && !voiceCoach.isSpeaking()) {
+        const cfg = voiceConfigRef.current;
+        voiceCoach.announce({
+          key: `guided_tick:${prepUntil}:${seconds}`, category: 'countdown', priority: 'critical',
+          text: buildVoiceScripts(cfg.language, cfg.tone).countdownNumber(seconds),
+          clipId: getCountdownClipId(seconds) ?? undefined, maxAgeMs: 850,
+          fallbackBeep: cfg.mode !== 'off' && cfg.timersEnabled !== false ? 'tick' : undefined,
+        }, cfg);
+      }
+      last = seconds;
+      if (seconds === 0) {
+        window.clearInterval(id);
+        beforeFirst.current = activeQueue.sessionId;
+        flowClock.current.start(true);
+      }
+    }, 120);
+    return () => clearInterval(id);
+  }, [prepUntil, flowBlocked, activeQueue?.stage, activeQueue?.sessionId]);
+
   voiceHandlerRef.current = (action: VoiceCommandAction) => {
     if (action==='repeat') return handleRepeatInstructions();
     if (action==='skipRest') return stopRest(v=>v+1);
-    if (action==='next' && activeQueue && !isWalkBackRunning && !updateGuard.isFinalizingRecording) {
+    if (action==='next' && !followAlong && activeQueue && !isWalkBackRunning && !updateGuard.isFinalizingRecording) {
       if(activeQueue.currentIndex+1<activeQueue.items.length) setQueueIndex(activeQueue.currentIndex+1);
       return;
     }
     if (action === 'start') {
-      handleStartSet();
+      if (!followAlong) handleStartSet();
     } else if (action === 'pause') {
       handlePauseSet();
     } else if (action === 'resume') {
@@ -1318,7 +1428,7 @@ export function TrainArena({
   };
 
   const handleQuickManualLog = () => {
-    if (updateGuard.isFinalizingRecording || interruptedDraft) return;
+    if (followAlong || updateGuard.isFinalizingRecording || interruptedDraft) return;
     finishRest();
     openPendingSet({
       clientToken: crypto.randomUUID(),
@@ -1411,7 +1521,16 @@ export function TrainArena({
               </p>
             </div>
             <div className="flex items-center gap-1.5">
-              {activeQueue.stage === 'main' && (
+              {followAlong && activeQueue.stage !== 'done' && <button type="button" onClick={() => {
+                if (flowPaused) {
+                  voiceCoach.unlock();
+                  setFlowPaused(false);
+                  if (isSetPaused) handleResumeSet();
+                } else pauseFlow();
+              }} className="min-h-11 rounded-lg border border-white/20 px-3">
+                {flowPaused ? 'Resume follow-along' : 'Pause follow-along'}
+              </button>}
+              {!followAlong && activeQueue.stage === 'main'  && (
                 <>
                   <button
                     type="button"
@@ -1435,7 +1554,8 @@ export function TrainArena({
               )}
               <button
                 type="button"
-                onClick={clearWorkoutQueue}
+                disabled={followAlong && (isSetRunning || !!pendingSet || updateGuard.isFinalizingRecording)}
+                onClick={() => { pauseFlow(); stopRest(v=>v+1); clearWorkoutQueue(); }}
                 aria-label="Exit workout queue"
                 className="flex h-9 items-center rounded-lg border border-white/15 bg-[#090D16] px-2.5 text-[11px] text-slate-300"
               >
@@ -1449,6 +1569,7 @@ export function TrainArena({
             {activeQueue.warmUp.length > 0 && (
               <button
                 type="button"
+                disabled={followAlong}
                 onClick={() => setQueueStage('warmup')}
                 className={`min-h-[34px] rounded-lg px-2 text-[11px] font-semibold ${
                   activeQueue.stage === 'warmup'
@@ -1461,7 +1582,8 @@ export function TrainArena({
             )}
             <button
               type="button"
-              onClick={() => setQueueStage('main')}
+              disabled={followAlong}
+                onClick={() => setQueueStage('main')}
               className={`min-h-[34px] rounded-lg px-2 text-[11px] font-semibold ${
                 activeQueue.stage === 'main'
                   ? 'bg-emerald-500 text-[#090D16]'
@@ -1473,6 +1595,7 @@ export function TrainArena({
             {activeQueue.cooldown.length > 0 && (
               <button
                 type="button"
+                disabled={followAlong}
                 onClick={() => setQueueStage('cooldown')}
                 className={`min-h-[34px] rounded-lg px-2 text-[11px] font-semibold ${
                   activeQueue.stage === 'cooldown'
@@ -1557,6 +1680,10 @@ export function TrainArena({
       {activeQueue && activeQueue.stage === 'warmup' && activeQueue.warmUp.length > 0 && (
         <RoutineRunnerCard
           kind="warmup"
+          autoStart={followAlong}
+          paused={flowPaused || !visible}
+          onPause={pauseFlow}
+          onResume={() => setFlowPaused(false)}
           camera={routineCamera}
           steps={activeQueue.warmUp}
           stepIndex={activeQueue.routineStepIndex}
@@ -1573,6 +1700,10 @@ export function TrainArena({
       {activeQueue && activeQueue.stage === 'cooldown' && activeQueue.cooldown.length > 0 && (
         <RoutineRunnerCard
           kind="cooldown"
+          autoStart={followAlong}
+          paused={flowPaused || !visible}
+          onPause={pauseFlow}
+          onResume={() => setFlowPaused(false)}
           camera={routineCamera}
           steps={activeQueue.cooldown}
           stepIndex={activeQueue.routineStepIndex}
@@ -1630,7 +1761,25 @@ export function TrainArena({
         {/* TOP / LEFT PANEL: Guide, Load Logger & Timers */}
         <section className="min-w-0 space-y-3">
           <div className="rounded-2xl border border-white/10 bg-[#111827] p-3">
-            {nextReady&&!pendingSet&&activeQueue?.stage!=='done'&&activeQueue?.stage!=='cooldown'&&<p className="mb-2 text-sm font-semibold text-teal-200">Next up · {exercise.name} · Start when ready</p>}
+            {followAlong && activeQueue?.stage === 'main' && (prepUntil !== null || workLeft !== null || isSetRunning) &&
+              <div data-testid="follow-along-state" className="mb-3 rounded-xl border border-teal-400/45 bg-teal-950 p-3 text-teal-100">
+                <p className="text-xs font-bold uppercase">{prepUntil !== null ? 'Get ready' : isSetPaused ? 'Paused' : 'Work'}</p>
+                <p className="text-lg font-bold">{exercise.name} {prepUntil !== null ? `· ${prepSeconds}s` : workLeft !== null ? `· ${workLeft}s` : ''}</p>
+                <p className="text-sm">{exercise.cues[0]}</p>
+                {isSetRunning && <button type="button" className="mt-2 min-h-11 rounded-lg border border-white/30 px-3"
+                  onClick={() => void handleFinishSet()}>Finish set</button>}
+                {isSetRunning && workLeft === null && (!cameraActive || !exercise.formScoringEnabled || state.settings.performanceMode === 'mirror_only') &&
+                  <label className="mt-2 flex items-center gap-2 text-sm">Actual reps
+                    <input aria-label="Actual reps" inputMode="numeric" value={actualReps}
+                      onChange={e => setActualReps(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+                      placeholder="Enter after your set" className="min-h-11 w-40 rounded-lg bg-slate-900 px-2" />
+                  </label>}
+              </div>}
+            {followAlong && activeQueue?.stage === 'main' && !isSetRunning && !pendingSet && prepUntil === null && rested === false && nextReady && <p className="mb-3 text-sm text-teal-100">Up next: {exercise.name}</p>}
+            {followAlong && activeQueue?.stage === 'main' && nextReady && !pendingSet && restTrigger && endedRest !== restTrigger.id && <button type="button" onClick={() => stopRest(v=>v+1)}
+              className="mb-2 min-h-11 rounded-lg border border-white/30 px-3 text-sm">Skip rest</button>}
+            {!clip && demos[exercise.id] && !routineVisible && <RoutineFigure id={exercise.id} title={exercise.name} active={visible && !flowPaused}/>}
+            {!followAlong&&nextReady&&!pendingSet&&activeQueue?.stage!=='done'&&activeQueue?.stage!=='cooldown'&&<p className="mb-2 text-sm font-semibold text-teal-200">Next up · {exercise.name} · Start when ready</p>}
             {exercise.formScoringEnabled&&<label className="flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" checked={!!state.settings.autoCompleteAtTargetReps} onChange={e=>updateSettings({autoCompleteAtTargetReps:e.target.checked})}/>Auto-finish at {manualReps} tracked reps</label>}
             <Library action="Train this exercise" disabled={isSetRunning || !!pendingSet || isWalkBackRunning || !!activeQueue} choose={setSelectedExerciseId}/>
             {/* Exercise Selector + Focus Toggle */}
@@ -1639,7 +1788,7 @@ export function TrainArena({
                 aria-label="Select exercise"
                 value={exercise.id}
                 onChange={(e) => setSelectedExerciseId(e.target.value)}
-                disabled={isSetRunning || pendingSet !== null}
+                disabled={isSetRunning || pendingSet !== null || !!activeQueue}
                 className="min-h-[44px] min-w-0 flex-1 truncate rounded-xl border border-white/15 bg-[#090D16] px-3 text-sm font-semibold text-slate-100 disabled:opacity-50"
               >
                 {allExercises.filter(ex=>!ex.library || ex.id===exercise.id).map((ex) => (
@@ -1720,7 +1869,19 @@ export function TrainArena({
                   </div>
                 </div>
 
-                {(!clip || cameraActive || guideView === 'photo') ? (
+                {exercise.id === 'goblet_squat' && !cameraActive && (
+                  <button type="button" onClick={() => setGuideView(guideView === 'blender' ? 'motion' : 'blender')}
+                    className="mb-2 min-h-11 rounded-lg border border-teal-400/40 px-3 text-xs text-teal-200">
+                    {guideView === 'blender' ? 'Back to motion guide' : 'Try 3D coach preview'}
+                  </button>
+                )}
+                {exercise.id === 'goblet_squat' && guideView === 'blender' && !cameraActive ? (
+                  <picture>
+                    <source srcSet={`${import.meta.env.BASE_URL}coach-preview/goblet-squat-still.webp`} media="(prefers-reduced-motion: reduce)" />
+                    <img className="mx-auto w-full max-w-sm rounded-xl" alt="3D goblet squat coach demonstration"
+                      src={`${import.meta.env.BASE_URL}coach-preview/goblet-squat.webp`} />
+                  </picture>
+                ) : (!clip || cameraActive || guideView === 'photo') ? (
                   <figure className="overflow-hidden rounded-xl border border-white/10 bg-[#090D16]">
                     <img
                       src={`${import.meta.env.BASE_URL}${exercise.startPhotoPath}`}
@@ -1850,7 +2011,7 @@ export function TrainArena({
                 <button
                   type="button"
                   onClick={handleQuickManualLog}
-                  disabled={!!interruptedDraft || isSetRunning || pendingSet !== null || walkBackSec !== null}
+                  disabled={followAlong || !!interruptedDraft || isSetRunning || pendingSet !== null || walkBackSec !== null}
                   className="min-h-[40px] rounded-lg bg-[#1E293B] px-3 py-1.5 font-semibold text-slate-100 hover:bg-slate-700 disabled:opacity-40"
                 >
                   Quick Manual Log
@@ -1866,6 +2027,9 @@ export function TrainArena({
             externalRestTrigger={restTrigger}
             externalIntervalPreset={intervalPreset}
             compactHidden={focusMode}
+            guided={followAlong}
+            onGuidedRestEnd={setEndedRest}
+            onGuidedRestCancel={pauseFlow}
             onRunningChange={handleTimerRunningChange}
           />
         </section>
@@ -2058,12 +2222,13 @@ export function TrainArena({
             {!isSetRunning && walkBackSec === null ? (
               <button
                 type="button"
-                disabled={!!interruptedDraft || pendingSet !== null}
+                disabled={!!interruptedDraft || pendingSet !== null || followAlong}
                 onClick={() => handleStartSet()}
+                data-guided={followAlong || undefined}
                 className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-4 text-sm font-bold text-[#090D16] hover:bg-emerald-400 disabled:opacity-40"
               >
                 <Play className="h-4 w-4" />
-                Start Set {cameraMode === 'vault_rec' && cameraActive ? '(+ Vault Rec)' : ''}
+                {followAlong ? 'Follow-along controls the start' : `Start Set ${cameraMode === 'vault_rec' && cameraActive ? '(+ Vault Rec)' : ''}`}
               </button>
             ) : (
               <>
@@ -2095,7 +2260,7 @@ export function TrainArena({
                   className="flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-rose-500 px-4 text-sm font-bold text-white hover:bg-rose-400"
                 >
                   <Square className="h-4 w-4" />
-                  {walkBackSec !== null ? 'Cancel Countdown' : 'Finish Set & Review'}
+                  {walkBackSec !== null ? 'Cancel Countdown' : followAlong && (actualReps || workLeft !== null) ? 'Finish & Save Set' : 'Finish Set & Review'}
                 </button>
               </>
             )}

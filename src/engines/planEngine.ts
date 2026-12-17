@@ -2,7 +2,7 @@ import { GEAR_PRESETS } from '../data/equipment';
 import { imported } from '../data/catalog';
 import { EXERCISES, type ExerciseDefinition } from '../data/exercises';
 import { exerciseFocus, pickWarmupAndCooldown, type RoutineFocus, type RoutineStep } from '../data/routines';
-import { getSplitTemplateById } from '../data/splits';
+import { DAY_WORKOUT_FOCUSES, getSplitTemplateById } from '../data/splits';
 import type {
   CustomExercise,
   DifficultyLevel,
@@ -190,8 +190,9 @@ export function resolveDayPlan(
   const templateDay = split.days[dayIndex] ?? split.days[0];
   const override = plan.dateOverrides[dateKey];
 
-  const focusLabel = override?.focusLabel ?? templateDay.focusLabel;
-  const isRestDay = override?.isRestDay ?? Boolean(templateDay.isRestDay);
+  const focus = DAY_WORKOUT_FOCUSES.find(item => item.id === override?.workoutFocusId);
+  const focusLabel = override?.focusLabel ?? focus?.label ?? templateDay.focusLabel;
+  const isRestDay = override?.isRestDay ?? (!focus && Boolean(templateDay.isRestDay));
 
   if (isRestDay) {
     return {
@@ -228,7 +229,7 @@ export function resolveDayPlan(
   }
 
   const resolved: ResolvedPlanExercise[] = [];
-  for (const rawId of templateDay.exerciseIds) {
+  for (const rawId of focus?.exerciseIds ?? templateDay.exerciseIds) {
     const manualSwapId = override?.replacedExercises?.[rawId];
     let chosen: { exercise: ExerciseDefinition; swappedReason: string | null } | null = null;
 
@@ -329,7 +330,7 @@ export function resolveDayPlan(
     routineFocus = 'upper';
   }
   const focuses = new Set(resolved.map(item=>exerciseFocus(item.exercise)));
-  if(focuses.size===1) routineFocus=exerciseFocus(resolved[0].exercise);
+  if(!focus && focuses.size===1) routineFocus=exerciseFocus(resolved[0].exercise);
   const { warmUp, cooldown } = pickWarmupAndCooldown(routineFocus,rotation,stretching);
 
   return {

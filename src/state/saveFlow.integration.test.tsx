@@ -20,6 +20,8 @@ import {
 import { ensureMigratedToIndexedDB, flushMigrationLockForTest } from '../adapters/storageMigration';
 import { clearAllVaultClipsForTest } from '../adapters/vaultDB';
 import { App } from '../App';
+import { TrainArena } from '../components/train/TrainArena';
+import { pickWarmupAndCooldown } from '../data/routines';
 import type { ActiveSessionDraft } from '../types/telemetry';
 
 vi.mock('virtual:pwa-register/react', () => ({
@@ -508,7 +510,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
 
     fireEvent.click(screen.getByRole('button', { name: /^plan$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /mon/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^mon \d{4}-/i }));
 
     expect(screen.getByText(/1\. warm-up before workout/i)).toBeTruthy();
     expect(screen.getByText(/3\. cooldown stretch after workout/i)).toBeTruthy();
@@ -524,9 +526,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
 
     fireEvent.click(screen.getByRole('button', { name: /skip to main workout/i }));
     expect(screen.getByTestId('active-queue-bar').textContent).toMatch(/exercise 1\/5/i);
-
-    fireEvent.click(screen.getByRole('button', { name: /3\. cooldown/i }));
-    expect(screen.getByTestId('cooldown-runner-card')).toBeTruthy();
+    expect(screen.getByTestId('follow-along-state').textContent).toMatch(/get ready/i);
   });
 
   it('Meals tab: removes Copy Gemini Photo Prompt button, always shows Submit & Log Meal, and logs pasted Gemini markdown', async () => {
@@ -551,41 +551,92 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     expect(screen.getByText(/600 kcal · 42g P/i)).toBeTruthy();
   });
 
-  it('Plan Rest Auto-Start + Pause/Resume + Voice Cmd unsupported fallback in TrainArena', { timeout: 15000 }, async () => {
-    render(<App />);
-    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
-
-    fireEvent.click(screen.getByRole('button', { name: /^plan$/i }));
-    fireEvent.click(screen.getByRole('button', { name: /mon/i }));
-    fireEvent.click(screen.getByRole('button', { name: /start mon.*workout/i }));
-    fireEvent.click(screen.getByRole('button', { name: /skip to main workout/i }));
-
-    fireEvent.click(screen.getByRole('button', { name: /enable voice commands/i }));
-    expect(screen.getByTestId('voice-cmd-status').textContent).toMatch(/not supported/i);
-
-    fireEvent.click(screen.getByRole('button', { name: /^start set/i }));
-    fireEvent.click(screen.getByRole('button', { name: /^pause$/i }));
-    expect(screen.getByRole('button', { name: /^resume$/i })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /^resume$/i }));
-    expect(screen.getByRole('button', { name: /^pause$/i })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: /finish set & review/i }));
-    expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: /save set/i }));
-    await waitFor(
-      () => {
-        expect(screen.getByRole('button', { name: /stop timer/i })).toBeTruthy();
-      },
-      { timeout: 5000 },
-    );
-    expect(screen.getByText(/^(02:00|01:5[0-9])$/)).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: /stop timer/i }));
-    await waitFor(async () => {
+  it('follows warm-up, rest, rep sets, a timed exercise and cooldown without inventing reps', { timeout: 16000 }, async () => {
+    const realNow = Date.now.bind(Date);
+    let offset = 0;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => realNow() + offset);
+    const leap = () => { offset += 20000; };
+    const ready = () => waitFor(() => expect(screen.getByTestId('follow-along-state').textContent).toMatch(/get ready/i));
+    const work = () => waitFor(() => expect(screen.getByTestId('follow-along-state').textContent).toMatch(/actual reps/i));
+    function GuidedHarness() {
+      const {storageMode,startWorkoutQueue,updateSettings} = useAppStore();
+      const routine = pickWarmupAndCooldown('full_body');
+      const exercise = getExerciseById('pushup')!;
+      return <>
+        <button disabled={storageMode !== 'indexeddb'} onClick={() => {
+          updateSettings({voiceCoachMode:'off'});
+          startWorkoutQueue({
+            dateKey:'2026-12-17', focusLabel:'Test Follow-Along', followAlong:true,
+            items:[
+              { exercise, originalId:exercise.id, targetSets:2, targetReps:12, restSeconds:5, swappedReason:null, progressionTip:null },
+              { exercise:{...getExerciseById('plank_interval')!,defaultWorkSec:3}, originalId:'plank_interval',
+                targetSets:1, targetReps:1, restSeconds:5, swappedReason:null, progressionTip:null },
+            ],
+            warmUp:routine.warmUp.slice(0,2).map(step=>({...step,durationSec:2})),
+            cooldown:routine.cooldown.slice(0,2).map(step=>({...step,durationSec:2})),
+          });
+        }}>Begin guided test workout</button>
+        <TrainArena/>
+      </>;
+    }
+    try {
+      render(<AppStoreProvider><GuidedHarness/></AppStoreProvider>);
+      const start = await screen.findByRole('button',{name:'Begin guided test workout'}) as HTMLButtonElement;
+      await waitFor(()=>expect(start.disabled).toBe(false));
+      fireEvent.click(start);
+      const routineLeg = async(kind: 'warmup'|'cooldown', step:number) => {
+        const card = () => screen.getByTestId(kind + '-runner-card');
+        await waitFor(()=>expect(card().textContent).toContain('Step ' + step + '/2'));
+        await waitFor(()=>expect(card().textContent).toContain('Get Ready'));
+        leap();
+        await waitFor(()=>expect(card().textContent).not.toContain('Get Ready'));
+        leap();
+      };
+      await routineLeg('warmup', 1);
+      await routineLeg('warmup', 2);
+      await ready();
+      fireEvent.click(screen.getByRole('button',{name:'Pause follow-along'}));
+      leap();
+      expect(screen.queryByLabelText('Actual reps')).toBeNull();
+      fireEvent.click(screen.getByRole('button',{name:'Resume follow-along'}));
+      await ready();
+      leap();
+      await work();
+      fireEvent.click(screen.getByRole('button',{name:/^pause$/i}));
+      expect(screen.getByRole('button',{name:/^resume$/i})).toBeTruthy();
+      fireEvent.click(screen.getByRole('button',{name:/^resume$/i}));
+      fireEvent.change(screen.getByLabelText('Actual reps'),{target:{value:'7'}});
+      fireEvent.click(screen.getByRole('button',{name:/finish & save set/i}));
+      await waitFor(async()=> {
+        const read = await loadAllUserData();
+        expect(read.ok && read.snapshot.workoutLogs.map(log=>log.reps)).toEqual([7]);
+        expect(screen.queryByTestId('confirm-set-bar')).toBeNull();
+      });
+      leap(); // Let rest run to zero without touching Start Set.
+      await ready();
+      leap();
+      await work();
+      fireEvent.click(screen.getByRole('button',{name:/finish set & review/i}));
+      await screen.findByTestId('confirm-set-bar');
       const read = await loadAllUserData();
-      expect(read.ok && read.snapshot.workoutSessions[0].source).toBe('planned');
-      expect(read.ok && read.snapshot.workoutSessions[0].restDurationSec).toEqual(expect.any(Number));
-    }, { timeout: 5000 });
+      expect(read.ok && read.snapshot.workoutLogs.length).toBe(1);
+      const bar = within(screen.getByTestId('confirm-set-bar'));
+      fireEvent.click(bar.getByRole('button',{name:/save set/i}));
+      await waitFor(()=>expect(screen.queryByTestId('confirm-set-bar')).toBeNull());
+      leap(); // Rest ends, then a different exercise starts without a button press.
+      await ready();
+      expect(screen.getByTestId('follow-along-state').textContent).toMatch(/plank core hold/i);
+      leap();
+      await waitFor(()=>expect(screen.getByTestId('follow-along-state').textContent).toMatch(/work.*3s/i));
+      leap(); // A timed hold ends and is logged automatically.
+      await routineLeg('cooldown',1);
+      await routineLeg('cooldown',2);
+      await waitFor(()=>expect(screen.getByTestId('active-queue-bar').textContent).toMatch(/workout & cooldown complete/i));
+      const completed = await loadAllUserData();
+      expect(completed.ok && completed.snapshot.workoutLogs.length).toBe(3);
+      expect(completed.ok && completed.snapshot.workoutLogs.find(log=>log.exerciseId==='plank_interval')?.trackingMode).toBe('duration');
+      expect(completed.ok && completed.snapshot.workoutSessions[0].source).toBe('planned');
+    } finally { clock.mockRestore(); }
   });
 
   it('M2.8 & M2.9: logs Warm-Up & Working sets, opens Train summary, inspects Progress Sessions/Charts/Muscles, and reconciles delete', async () => {

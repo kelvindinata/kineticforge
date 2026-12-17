@@ -1878,6 +1878,346 @@
       "volume": "+0%",
       "text": "Stop if you experience pain or dizziness.",
       "preload": false
+    },
+    {
+      "id": "routine_bend",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Standing lat reach. Reach overhead and lean gently to the opposite side. Switch halfway.",
+      "preload": true
+    },
+    {
+      "id": "routine_butterfly",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Seated butterfly. Bring soles together and sit tall. Let knees relax without pressing.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_calf_breath",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Calf Stretch & Slow Box Breathing. Press back heel gently into the floor while inhaling 4 seconds and exhaling slowly for 6 seconds.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_chest_door",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Chest & Front Shoulder Opener. Clasp hands behind your back or rest forearm on a doorway and gently open your chest.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_childs_pose",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Child's Pose Lat Stretch. Sit hips back toward heels, walk fingertips far forward, and let your lats and upper back lengthen.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_cross_shoulder",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Cross-Body Shoulder & Triceps Stretch. Draw one arm across chest then reach behind head to stretch triceps. 30 seconds each side.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_fb_hip_flexor",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Kneeling Hip Flexor & Chest Stretch. Half-kneeling stance, squeeze back glute gently and reach arm overhead. 30 seconds each side.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_figure4",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Figure-4 Glute & Hip Stretch. Lie on your back, cross ankle over opposite knee, and hug thigh gently toward your chest. 30s per side.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_hamstring",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Seated / Standing Hamstring Fold. Hinge softly forward with a relaxed neck until you feel a comfortable stretch along the back of your thighs.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_hiit_calf",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Deep Calf & Achilles Stretch. Essential after Ghost Jump Rope and High Knees: lean into a wall with straight then slightly bent back knee.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_hiit_fold",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Forward Fold & Deep Breathing. Relax shoulders and hamstrings with slow 4-in, 6-out recovery breaths. Great session!",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_hiit_quad_hip",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Quad & Hip Flexor Release. Stretch each quad and hip gently for 30 seconds while breathing slowly.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_hiit_walk",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Slow Walk & Shake-Out. Keep moving slowly around the room — never stop abruptly after HIIT; let your heart rate ease down.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_neck_breath",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Neck Release & Deep Exhales. Drop shoulders away from ears, tilt ear gently side-to-side, and take 4 slow calming breaths.",
+      "preload": true
+    },
+    {
+      "id": "routine_cd_quad",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Standing Quad Stretch (Left & Right). Pull heel gently toward glute, knees together, tuck pelvis slightly. Hold 30 seconds each side.",
+      "preload": true
+    },
+    {
+      "id": "routine_side",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Standing inner thigh stretch. Shift weight to one bent knee, other leg long. Switch sides slowly.",
+      "preload": true
+    },
+    {
+      "id": "routine_triceps",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Overhead triceps stretch. Reach behind your head. Support the elbow lightly and switch halfway.",
+      "preload": true
+    },
+    {
+      "id": "routine_wrist",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Wrist and forearm release. Reach forward, palm out. Gently guide fingers back and switch sides.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_arm_circles",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Arm Circles & Shoulder Rolls. Start with small controlled circles forward and backward, gradually expanding to warm up shoulder joints.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_band_pullapart",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Chest Opener & Scapular Squeezes. Sweep arms wide with thumbs pointing back, squeezing your shoulder blades together cleanly.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_bw_squat_prep",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Slow Bodyweight Squat Prep + Pause. Perform slow bodyweight squats with a 2-second pause at the bottom, pushing knees gently out.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_cat_cow",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Cat-Cow Thoracic Mobility. On hands and knees, alternate arching and rounding your upper back smoothly with deep breaths.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_fb_arm_hip",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Arm Circles + Hip Openers. Alternate big shoulder circles and knee-up hip rotations to lubricate upper and lower joints.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_fb_inchworm",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Inchworm Walkouts. Hinge at the hips, walk hands out to a crisp high plank, brace core for 1 second, and walk back up.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_fb_jump",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Easy Ghost Jump Rope / Jumping Jacks. Light continuous movement for 45 seconds to warm joints and elevate blood flow.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_fb_squat_twist",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Bodyweight Squat + Reach. Easy depth squats reaching arms overhead at the top to groove both squat and overhead posture.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_hiit_arm_swing",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Dynamic Arm Swings & Torso Twists. Loose rhythmic torso rotations and shoulder swings — shake out tension before Round 1.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_hiit_bounce",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Ankle Bounces & Calf Pumps. Light rhythmic bounces on the balls of your feet to prepare calves and Achilles tendons.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_hiit_butt_kicks",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Easy Butt Kicks & High March. Gradually build cadence while swinging arms naturally — stay at 50% effort.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_hiit_lateral",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Side-to-Side Lateral Lunges. Shift weight smoothly side-to-side to open adductors, groin, and ankles before fast intervals.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_leg_swings",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Front & Side Leg Swings. Hold a wall for balance; swing each leg smoothly front-to-back and side-to-side to open the hips.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_march_jacks",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Light Ghost Jump Rope / March. Warm up your ankles and raise heart rate with light rhythmic hops or brisk marching.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_scap_pushup",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "Scapular Push-ups & Wrist Rocks. Rock gently over wrists, then keep elbows straight while protracting and retracting your shoulder blades.",
+      "preload": true
+    },
+    {
+      "id": "routine_wu_worlds_greatest",
+      "category": "workout",
+      "profile": "exercise_demo",
+      "rate": "-8%",
+      "pitch": "+0Hz",
+      "volume": "+0%",
+      "text": "World's Greatest Stretch (Lunge + Twist). Step into a deep lunge, drop inside elbow toward your ankle, then reach high toward the ceiling. Switch sides.",
+      "preload": true
     }
   ]
 }

@@ -170,3 +170,12 @@ export const SPLIT_TEMPLATES: SplitTemplate[] = [
 export function getSplitTemplateById(id: string): SplitTemplate {
   return SPLIT_TEMPLATES.find((s) => s.id === id) ?? SPLIT_TEMPLATES[0];
 }
+
+export const DAY_WORKOUT_FOCUSES = [
+  { id: 'upper', label: 'Upper Body Strength', exerciseIds: ['pushup', 'pullup', 'db_overhead_press', 'db_row'] },
+  { id: 'lower', label: 'Lower Body Strength', exerciseIds: ['goblet_squat', 'db_rdl', 'db_lunge', 'plank_interval'] },
+  { id: 'full_body', label: 'Full Body Strength', exerciseIds: ['goblet_squat', 'pushup', 'db_row', 'plank_interval'] },
+  { id: 'push', label: 'Upper Body Push', exerciseIds: ['db_overhead_press', 'pushup', 'pike_pushup'] },
+  { id: 'pull', label: 'Upper Body Pull', exerciseIds: ['pullup', 'db_row', 'towel_row'] },
+  { id: 'cardio_hiit', label: 'Cardio / HIIT', exerciseIds: ['ghost_jump_rope', 'high_knees', 'mountain_climbers', 'plank_interval'] },
+] as const;

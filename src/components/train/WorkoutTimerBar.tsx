@@ -21,6 +21,9 @@ interface WorkoutTimerBarProps {
   externalIntervalPreset?: { id: number; workSec: number; restSec: number; rounds: number } | null;
   skipRest?: number;
   compactHidden?: boolean;
+  onGuidedRestEnd?: (id: number) => void;
+  onGuidedRestCancel?: () => void;
+  guided?: boolean;
   onRunningChange: (running: boolean) => void;
 }
 
@@ -35,7 +38,7 @@ export function WorkoutTimerBar({
   externalRestTrigger,
   externalIntervalPreset,
   skipRest,
-  compactHidden = false,
+  compactHidden = false, guided = false, onGuidedRestEnd, onGuidedRestCancel,
   onRunningChange,
 }: WorkoutTimerBarProps) {
   const [tab, setTab] = useState<'rest' | 'interval'>('rest');
@@ -47,6 +50,9 @@ export function WorkoutTimerBar({
 
   const timerRef = useRef<WallClockTimer | null>(null);
   const voiceConfigRef = useRef(voiceConfig);
+  const guidedId = useRef<number | null>(null);
+  const callbacks = useRef({ onGuidedRestEnd, onGuidedRestCancel });
+  callbacks.current = { onGuidedRestEnd, onGuidedRestCancel };
 
   useEffect(() => {
     voiceConfigRef.current = voiceConfig;
@@ -72,6 +78,7 @@ export function WorkoutTimerBar({
 
   useEffect(() => {
     if (externalRestTrigger) {
+      guidedId.current = guided ? externalRestTrigger.id : null;
       setTab('rest');
       setRestDuration(externalRestTrigger.seconds);
       setTimerSynced(createCountdownTimer('rest', externalRestTrigger.seconds, Date.now()));
@@ -94,6 +101,8 @@ export function WorkoutTimerBar({
 
   useEffect(() => {
     if (skipRest && timerRef.current?.mode === 'rest') {
+      if (guidedId.current !== null) callbacks.current.onGuidedRestEnd?.(guidedId.current);
+      guidedId.current = null;
       voiceCoach.cancelAll();
       setTimerSynced(null);
     }
@@ -121,6 +130,12 @@ export function WorkoutTimerBar({
       timerRef.current = step.nextTimer;
       setTimer(step.nextTimer);
 
+      if (step.nextTimer.status === 'completed' && guidedId.current !== null) {
+        const id = guidedId.current;
+        guidedId.current = null;
+        callbacks.current.onGuidedRestEnd?.(id);
+        return;
+      }
       if (step.audioCue) {
         const cfg = voiceConfigRef.current;
         const scripts = buildVoiceScripts(cfg.language, cfg.tone);
@@ -269,6 +284,11 @@ export function WorkoutTimerBar({
   };
 
   const handleStop = () => {
+    if (guidedId.current !== null) {
+      callbacks.current.onGuidedRestCancel?.();
+      callbacks.current.onGuidedRestEnd?.(guidedId.current);
+      guidedId.current = null;
+    }
     voiceCoach.cancelAll();
     setTimerSynced(null);
   };

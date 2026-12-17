@@ -175,6 +175,7 @@ export interface PendingSetConfirmation {
 export type WorkoutQueueStage = 'warmup' | 'main' | 'cooldown' | 'done';
 
 export interface ActiveWorkoutQueue {
+  followAlong?: boolean;
   sessionId: string;
   dateKey: string;
   focusLabel: string;
@@ -188,6 +189,7 @@ export interface ActiveWorkoutQueue {
 }
 
 export interface StartWorkoutQueueInput {
+  followAlong?: boolean;
   dateKey: string;
   focusLabel: string;
   items: ResolvedPlanExercise[];
@@ -1134,6 +1136,7 @@ export function AppStoreProvider({
       sessionId: crypto.randomUUID(),
       dateKey: queue.dateKey,
       focusLabel: queue.focusLabel,
+      followAlong: queue.followAlong,
       items: queue.items,
       warmUp,
       cooldown,

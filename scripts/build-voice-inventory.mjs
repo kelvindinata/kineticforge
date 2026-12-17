@@ -209,6 +209,22 @@ const clips = [
   clip('safety_stop_pain', 'safety', 'recovery', 'Stop if you experience pain or dizziness.'),
 ];
 
+// Evaluate only our repository-owned routine module (its TypeScript imports are types).
+const routineSource = fs.readFileSync(path.join(ROOT, 'src/data/routines.ts'), 'utf8');
+const routineModule = await import('data:text/javascript;base64,' + Buffer.from(ts.transpile(routineSource, {
+  module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022,
+})).toString('base64'));
+const routineSteps = new Map();
+for (const focus of ['upper', 'lower', 'full_body', 'cardio_hiit']) {
+  for (let rotation = 0; rotation < 16; rotation++) {
+    const { warmUp, cooldown } = routineModule.pickWarmupAndCooldown(focus, rotation, true);
+    for (const step of [...warmUp, ...cooldown]) routineSteps.set(step.id, step);
+  }
+}
+for (const step of [...routineSteps.values()].sort((a,b) => a.id.localeCompare(b.id))) {
+  clips.push(clip('routine_' + step.id, 'workout', 'exercise_demo', `${step.name}. ${step.cue['en-US']}`, { preload: true }));
+}
+
 const seen = new Set();
 for (const c of clips) {
   if (seen.has(c.id)) throw new Error(`Duplicate clip id: ${c.id}`);

@@ -1,3 +1,4 @@
+import { guidedPrepSeconds } from '../../engines/guidedPrep';
 import { useEffect, useRef, useState } from 'react';
 import {
   CheckCircle2,
@@ -16,7 +17,7 @@ import {
   voiceCoach,
   type VoiceCoachConfig,
 } from '../../adapters/audioCoach';
-import { getCountdownClipId } from '../../data/voiceManifest';
+import { getCountdownClipId, VOICE_CLIPS } from '../../data/voiceManifest';
 import { RoutineFigure } from './RoutineFigure';
 import type { RoutineStep } from '../../data/routines';
 import { createCountdownTimer, tickTimer, type WallClockTimer } from '../../engines/timerEngine';
@@ -30,6 +31,10 @@ interface RoutineRunnerCardProps {
     attachCanvas: (canvas: HTMLCanvasElement | null) => void;
   };
   kind: 'warmup' | 'cooldown';
+  autoStart?: boolean;
+  paused?: boolean;
+  onPause?: () => void;
+  onResume?: () => void;
   steps: RoutineStep[];
   stepIndex: number;
   voiceConfig: VoiceCoachConfig;
@@ -41,6 +46,10 @@ interface RoutineRunnerCardProps {
 export function RoutineRunnerCard({
   camera,
   kind,
+  autoStart = false,
+  paused = false,
+  onPause,
+  onResume,
   steps,
   stepIndex,
   voiceConfig,
@@ -51,135 +60,111 @@ export function RoutineRunnerCard({
   const safeIndex = Math.max(0, Math.min(steps.length - 1, stepIndex));
   const step = steps[safeIndex];
   const [timer, setTimer] = useState<WallClockTimer | null>(null);
+  const [prep, setPrep] = useState(false);
+  const [standaloneRunning, setStandaloneRunning] = useState(false);
   const timerRef = useRef<WallClockTimer | null>(null);
+  const callbacks = useRef({ onStepIndexChange, onCompleteStage, onPause, onResume });
+  callbacks.current = { onStepIndexChange, onCompleteStage, onPause, onResume };
   const voiceConfigRef = useRef(voiceConfig);
-
-  useEffect(() => {
-    voiceConfigRef.current = voiceConfig;
-  }, [voiceConfig]);
-
-  // Reset running timer if step or stage changes
-  useEffect(() => {
-    timerRef.current = null;
-    setTimer(null);
-  }, [kind, safeIndex, step?.id]);
-
+  voiceConfigRef.current = voiceConfig;
   const isRunning = timer?.status === 'running';
+  const armed = (autoStart && !paused) || standaloneRunning;
+  const title = voiceConfig.language === 'id-ID' ? step?.nameId : step?.name;
+  const cueText = step?.cue[voiceConfig.language];
+
   useEffect(() => {
     onRunningChange(isRunning);
+    return () => onRunningChange(false);
   }, [isRunning, onRunningChange]);
 
   useEffect(() => {
-    return () => onRunningChange(false);
-  }, [onRunningChange]);
-
-  useEffect(() => {
-    if (!isRunning) return;
+    timerRef.current = null;
+    setTimer(null);
+    setPrep(false);
+    if (!armed || !step || !title || !cueText) return;
+    const cfg = voiceConfigRef.current;
+    let preparing = true;
+    let active = true;
+    const narration = `${title}. ${cueText}`;
+    const clip = VOICE_CLIPS['routine_' + step.id];
+    const prepSeconds = guidedPrepSeconds(narration,
+      cfg.mode !== 'off' && cfg.instructionsEnabled !== false && cfg.volume !== 0,
+      cfg.language === 'en-US' ? clip?.bytes : undefined, cfg.rate);
+    const setClock = (seconds: number) => {
+      const created = createCountdownTimer('rest', seconds, Date.now());
+      timerRef.current = created;
+      setTimer(created);
+      setPrep(preparing);
+    };
+    setClock(prepSeconds);
+    voiceCoach.announce({
+      key: `routine_cue:${kind}:${safeIndex}:${Date.now()}`,
+      category: 'workout', priority: 'high', clipId: clip?.id, text: narration,
+      isStillRelevant: () => active && preparing, allowSystemTtsFallback: true, maxAgeMs: 4500,
+      fallbackBeep: cfg.mode !== 'off' && cfg.timersEnabled !== false ? 'tick' : undefined,
+    }, cfg);
     const interval = window.setInterval(() => {
       const current = timerRef.current;
-      if (!current || current.status !== 'running') return;
-      const hidden = typeof document !== 'undefined' && document.visibilityState === 'hidden';
-      const next = tickTimer(current, Date.now(), hidden);
-      timerRef.current = next.nextTimer;
-      setTimer(next.nextTimer);
-
-      const cfg = voiceConfigRef.current;
-      const scripts = buildVoiceScripts(cfg.language, cfg.tone);
-      if (next.audioCue === 'tick') {
-        playAudioCue('tick', cfg.volume ?? 0.9);
-        voiceCoach.announce(
-          {
-            key: `routine_tick:${kind}:${safeIndex}:${next.remainingSeconds}`,
-            category: 'countdown',
-            priority: 'critical',
-            clipId: getCountdownClipId(next.remainingSeconds) ?? undefined,
-            text: scripts.countdownNumber(next.remainingSeconds),
-            isStillRelevant: () => timerRef.current?.status === 'running',
-            maxAgeMs: 850,
-          },
-          cfg,
-        );
-      } else if (next.nextTimer.status === 'completed') {
-        playAudioCue('rest_done', cfg.volume ?? 0.9);
-        const nextIdx = safeIndex + 1;
-        if (nextIdx < steps.length) {
-          onStepIndexChange(nextIdx);
+      if (!active || !current || current.status !== 'running' || document.hidden) return;
+      const result = tickTimer(current, Date.now(), false);
+      timerRef.current = result.nextTimer;
+      setTimer(result.nextTimer);
+      const config = voiceConfigRef.current;
+      if (result.nextTimer.status === 'completed') {
+        voiceCoach.cancelAll();
+        if (preparing) {
+          preparing = false;
+          if (config.mode !== 'off' && config.timersEnabled !== false) playAudioCue('work_start', config.volume ?? 0.9);
+          setClock(step.durationSec);
         } else {
-          if (kind === 'cooldown') {
-            voiceCoach.announce(
-              {
-                key: `routine_done:cooldown:${Date.now()}`,
-                category: 'recovery',
-                priority: 'high',
-                clipId: 'safety_recover',
-                text: 'Take a moment to recover.',
-                maxAgeMs: 3000,
-              },
-              cfg,
-            );
+          if (config.mode !== 'off' && config.timersEnabled !== false) playAudioCue('rest_done', config.volume ?? 0.9);
+          if (safeIndex + 1 < steps.length) callbacks.current.onStepIndexChange(safeIndex + 1);
+          else {
+            setStandaloneRunning(false);
+            callbacks.current.onCompleteStage();
           }
-          onCompleteStage();
         }
+      } else if (result.audioCue === 'tick' && (!preparing || !voiceCoach.isSpeaking())) {
+        voiceCoach.announce({
+          key: `routine_tick:${kind}:${safeIndex}:${result.remainingSeconds}`,
+          category: 'countdown', priority: 'critical',
+          clipId: getCountdownClipId(result.remainingSeconds) ?? undefined,
+          text: buildVoiceScripts(config.language, config.tone).countdownNumber(result.remainingSeconds),
+          isStillRelevant: () => active && timerRef.current?.status === 'running',
+          maxAgeMs: 850, fallbackBeep: config.mode !== 'off' && config.timersEnabled !== false ? 'tick' : undefined,
+        }, config);
       }
-    }, 200);
-    return () => window.clearInterval(interval);
-  }, [isRunning, kind, safeIndex, steps.length, onStepIndexChange, onCompleteStage]);
+    }, 150);
+    const onVisibility = () => {
+      if (!document.hidden) return;
+      callbacks.current.onPause?.();
+      setStandaloneRunning(false);
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', onVisibility);
+      voiceCoach.cancelAll();
+    };
+  }, [armed, kind, safeIndex, step?.id, step?.durationSec, steps.length, title, cueText]);
 
   if (!step) return null;
-
-  const isIndo = voiceConfig.language === 'id-ID';
-  const title = isIndo ? step.nameId : step.name;
-  const cueText = step.cue[voiceConfig.language];
   const remainingSec = timer ? Math.ceil(timer.remainingMs / 1000) : step.durationSec;
-  const mins = Math.floor(remainingSec / 60);
-  const secs = remainingSec % 60;
-  const timeDisplay = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-
+  const timeDisplay = `${String(Math.floor(remainingSec / 60)).padStart(2, '0')}:${String(remainingSec % 60).padStart(2, '0')}`;
   const speakCurrentStep = () => {
     voiceCoach.unlock();
-    const cfg = voiceConfigRef.current;
-    playAudioCue('tick', cfg.volume ?? 0.9);
-    voiceCoach.announce(
-      {
-        key: `routine_cue:${step.id}:${Date.now()}`,
-        category: 'manual_instruction',
-        priority: 'critical',
-        text: `${title}. ${cueText}`,
-        allowSystemTtsFallback: true,
-        maxAgeMs: 5000,
-        fallbackBeep: 'tick',
-      },
-      cfg,
-    );
+    voiceCoach.announce({
+      key: `routine_repeat:${Date.now()}`, category: 'manual_instruction', priority: 'critical',
+      text: `${title}. ${cueText}`, clipId: VOICE_CLIPS['routine_' + step.id]?.id, allowSystemTtsFallback: true, maxAgeMs: 5000, fallbackBeep: 'tick',
+    }, voiceConfigRef.current);
   };
-
   const handleToggleTimer = () => {
-    if (isRunning) {
-      voiceCoach.cancelAll();
-      timerRef.current = null;
-      setTimer(null);
-      return;
-    }
     voiceCoach.unlock();
-    const cfg = voiceConfigRef.current;
-    playAudioCue('work_start', cfg.volume ?? 0.9);
-    const created = createCountdownTimer('rest', step.durationSec, Date.now());
-    timerRef.current = created;
-    setTimer(created);
-    if (cfg.mode !== 'off') {
-      voiceCoach.announce(
-        {
-          key: `routine_start:${step.id}:${Date.now()}`,
-          category: 'instruction',
-          priority: 'high',
-          text: `${title}. ${cueText}`,
-          allowSystemTtsFallback: true,
-          isStillRelevant: () => timerRef.current?.status === 'running',
-          maxAgeMs: 3500,
-        },
-        cfg,
-      );
-    }
+    if (autoStart) {
+      if (paused) onResume?.();
+      else onPause?.();
+    } else setStandaloneRunning(!standaloneRunning);
   };
 
   const isWarmup = kind === 'warmup';
@@ -224,7 +209,7 @@ export function RoutineRunnerCard({
           <canvas ref={camera.attachCanvas} className="block aspect-[3/4] max-h-[60vh] w-full" aria-label="Live routine skeleton tracking" />
         )}
         <div className={camera.active ? 'absolute right-2 top-2 w-1/4 max-w-28 overflow-hidden rounded-lg [&_svg]:h-auto' : ''}>
-          <RoutineFigure id={step.id} title={title}/>
+          <RoutineFigure id={step.id} title={title ?? step.name}/>
         </div>
       </div>
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -261,7 +246,7 @@ export function RoutineRunnerCard({
           <p className="mt-1 text-xs text-slate-300">{cueText}</p>
         </div>
         <div className="text-right">
-          <span className="block text-[10px] uppercase text-slate-400">Timer</span>
+          <span className="block text-[10px] uppercase text-slate-400">{prep ? 'Get Ready' : 'Timer'}</span>
           <span
             className={`font-mono text-3xl font-black tabular-nums ${
               isRunning ? (isWarmup ? 'text-amber-400' : 'text-cyan-400') : 'text-slate-100'
@@ -285,7 +270,7 @@ export function RoutineRunnerCard({
           }`}
         >
           {isRunning ? <Square className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-          {isRunning ? 'Stop Step Timer' : `Start ${step.durationSec}s Timer`}
+          {isRunning ? 'Pause routine' : paused ? 'Restart this step' : 'Start routine'}
         </button>
 
         <button

@@ -1,3 +1,4 @@
+import { voiceCoach, playAudioCue, warmUpEssentialVoiceClips } from '../../adapters/audioCoach';
 import { Library, Equipment } from '../Library';
 import { useMemo, useState } from 'react';
 import {
@@ -18,7 +19,7 @@ import {
   X,
 } from 'lucide-react';
 import { BUILT_IN_TOOLS, GEAR_PRESETS } from '../../data/equipment';
-import { SPLIT_TEMPLATES } from '../../data/splits';
+import { DAY_WORKOUT_FOCUSES, SPLIT_TEMPLATES } from '../../data/splits';
 import {
   getAllAvailableExercises,
   resolveDayPlan,
@@ -74,7 +75,13 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
 
   const handleStartDay = (day: ResolvedWorkoutDay) => {
     if (day.exercises.length === 0) return;
+    voiceCoach.unlock();
+    if (state.settings.voiceCoachMode !== 'off') {
+      if (state.settings.voiceTimersEnabled !== false) playAudioCue('tick', (state.settings.voiceVolume ?? .9) * .45);
+      void warmUpEssentialVoiceClips();
+    }
     startWorkoutQueue({
+      followAlong: true,
       dateKey: day.dateKey,
       focusLabel: `${day.dayName}: ${day.focusLabel}`,
       items: day.exercises,
@@ -322,6 +329,8 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
                 <button
                   key={day.dateKey}
                   type="button"
+                  aria-label={`${day.dayName} ${day.dateKey}`}
+                  aria-pressed={active}
                   onClick={() => setSelectedDateKey(day.dateKey)}
                   className={`flex min-h-[64px] flex-col items-center justify-center rounded-xl border p-1.5 text-center transition ${
                     active
@@ -378,6 +387,24 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
               </div>
             </div>
 
+            <label className="mb-3 block text-xs font-semibold text-slate-300">
+              Workout type · this date only
+              <select value={state.plan.dateOverrides[selectedDay.dateKey]?.workoutFocusId ?? ''}
+                onChange={(event) => {
+                  const workoutFocusId = event.target.value || undefined;
+                  updatePlan(prev => ({
+                    ...prev,
+                    dateOverrides: { ...prev.dateOverrides, [selectedDay.dateKey]: {
+                      ...prev.dateOverrides[selectedDay.dateKey], workoutFocusId, focusLabel: undefined,
+                      isRestDay: undefined,
+                    } },
+                  }));
+                }}
+                className="mt-1 min-h-11 w-full rounded-xl border border-white/15 bg-[#090D16] px-3">
+                <option value="">Use weekly split</option>
+                {DAY_WORKOUT_FOCUSES.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
+              </select>
+            </label>
             <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={stretching} onChange={e=>setStretching(e.target.checked)}/>Extended stretching cooldown</label>
             <Library action={'Add to '+selectedDay.dayName} choose={id=>addExerciseForDate(selectedDay.dateKey,id,selectedDay.isRestDay)} />
             {selectedDay.exercises.length === 0 ? (

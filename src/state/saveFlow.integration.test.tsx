@@ -530,6 +530,23 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     expect(screen.getByTestId('follow-along-state').textContent).toMatch(/get ready/i);
   });
 
+  it('Plan muscle targets update for a date-only workout change and distinguish recovery days', async () => {
+    render(<App />);
+    await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });
+    fireEvent.click(screen.getByRole('button', { name: /^plan$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^thu \d{4}-/i }));
+    const summary = () => screen.getByTestId('planned-muscle-summary');
+    expect(within(summary()).getByTestId('planned-primary-muscles').textContent).toMatch(/quads/i);
+    expect(within(summary()).getByTestId('planned-primary-muscles').textContent).not.toMatch(/chest/i);
+    fireEvent.change(screen.getByLabelText(/workout type.*this date only/i), { target: { value: 'full_body' } });
+    expect(within(summary()).getByTestId('planned-primary-muscles').textContent).toMatch(/chest/i);
+    fireEvent.click(screen.getByRole('button', { name: /^wed \d{4}-/i }));
+    expect(summary().textContent).toMatch(/no working exercises planned/i);
+    fireEvent.click(screen.getByRole('button', { name: /^thu \d{4}-/i }));
+    fireEvent.click(screen.getByRole('button', { name: /reset day/i }));
+    expect(within(summary()).getByTestId('planned-primary-muscles').textContent).not.toMatch(/chest/i);
+  });
+
   it('Meals tab: removes Copy Gemini Photo Prompt button, always shows Submit & Log Meal, and logs pasted Gemini markdown', async () => {
     render(<App />);
     await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });

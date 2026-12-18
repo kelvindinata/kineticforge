@@ -1,3 +1,4 @@
+import { PlannedMuscleSummary } from './PlannedMuscleSummary';
 import { prefetchAnatomyGuides } from '../../adapters/offlineWarmup';
 import { voiceCoach, playAudioCue, warmUpEssentialVoiceClips } from '../../adapters/audioCoach';
 import { Library, Equipment } from '../Library';
@@ -407,6 +408,7 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
                 {DAY_WORKOUT_FOCUSES.map(option => <option key={option.id} value={option.id}>{option.label}</option>)}
               </select>
             </label>
+            <PlannedMuscleSummary day={selectedDay}/>
             <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={stretching} onChange={e=>setStretching(e.target.checked)}/>Extended stretching cooldown</label>
             <Library action={'Add to '+selectedDay.dayName} choose={id=>addExerciseForDate(selectedDay.dateKey,id,selectedDay.isRestDay)} />
             {selectedDay.exercises.length === 0 ? (

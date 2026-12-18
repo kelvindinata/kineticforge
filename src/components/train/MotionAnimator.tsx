@@ -1,3 +1,7 @@
+import { StickFigure } from './RoutineFigure';
+import { demos } from '../../engines/demoPoses';
+import { AnatomyGuide } from './AnatomyGuide';
+import { hasAnatomyGuide } from '../../data/anatomyGuides';
 import { useCallback, useEffect, useRef, useState, type RefObject, type PointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { angle, pose, type Clip, type Point } from '../../engines/motionRig';
@@ -81,8 +85,9 @@ function Playback({clip,active,angles,speed,loop,done,progress}:{
   return <Figure clip={clip} phase={phase} angles={angles}/>;
 }
 
-export function MotionAnimator({clip,camera,visible,countdown,focus,controls,slot}:{
-  clip:Clip;camera:boolean;visible:boolean;countdown:boolean;focus:boolean;controls:HTMLDivElement|null;slot:HTMLDivElement|null;
+export function MotionAnimator({exerciseId,title,clip,camera,visible,countdown,focus,controls,slot}:{
+  exerciseId:string;title:string;
+  clip?:Clip;camera:boolean;visible:boolean;countdown:boolean;focus:boolean;controls:HTMLDivElement|null;slot:HTMLDivElement|null;
 }) {
   const progress=useRef(0);
   const [paused,pause]=useState(()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches??false);
@@ -114,12 +119,15 @@ export function MotionAnimator({clip,camera,visible,countdown,focus,controls,slo
       {[0.5,1,1.5].map(n=><option key={n} value={n}>{n}×</option>)}
     </select>
     <button type="button" className="min-h-11 rounded-lg px-2 aria-pressed:bg-slate-700" aria-pressed={loop} onClick={()=>setLoop(!loop)}>Loop</button>
-    <button type="button" className="min-h-11 rounded-lg px-2 aria-pressed:bg-slate-700" aria-pressed={angles} onClick={()=>setAngles(!angles)}>Angles</button>
+    {(clip || demos[exerciseId]) && <button type="button" className="min-h-11 rounded-lg px-2 aria-pressed:bg-slate-700" aria-pressed={angles} onClick={()=>setAngles(!angles)}>{clip ? (hasAnatomyGuide(exerciseId) ? 'Angles / stick guide' : 'Angles') : 'Stick guide'}</button>}
     {camera && <button type="button" className="min-h-11 px-2" onClick={()=>hide(!hidden)}>{hidden?'Show guide':'Hide guide'}</button>}
   </div>;
+  const legacy = clip ?
+    <Playback progress={progress} clip={clip} active={visible&&!paused&&!collapsed} speed={speed} loop={loop} angles={angles} done={stopPlayback}/> :
+    <StickFigure id={exerciseId} title={title} active={visible&&!paused&&!collapsed}/>;
   const content=<>
     <button type="button" disabled={!camera} aria-label={collapsed?'Show guide':compact?'Expand guide':camera?'Minimize guide':'Motion demonstration'}
-      className={camera?`absolute z-10 touch-none rounded-xl border border-white/25 bg-slate-950/80 shadow-md ${corner.top||countdown?'top-2':focus?'bottom-24':'bottom-2'} ${corner.right?'right-2':'left-2'} ${collapsed?'h-11 w-14 text-xs text-white':compact?'aspect-square w-1/4 max-w-32':'aspect-square w-1/2 max-w-48'}`:'block h-48 w-full rounded-xl bg-slate-950'}
+      className={camera?`absolute z-10 touch-none rounded-xl border border-white/25 bg-slate-950/80 shadow-md ${corner.top||countdown?'top-2':focus?'bottom-24':'bottom-2'} ${corner.right?'right-2':'left-2'} ${collapsed?'h-11 w-14 text-xs text-white':compact?'aspect-square w-1/4 max-w-32':'aspect-square w-1/2 max-w-48'}`:hasAnatomyGuide(exerciseId)?'block h-56 w-full rounded-xl bg-slate-950 sm:h-64':'block h-48 w-full rounded-xl bg-slate-950'}
       onPointerDown={e=>{drag.current=[e.clientX,e.clientY];delete e.currentTarget.dataset.moved;e.currentTarget.setPointerCapture(e.pointerId)}}
       onPointerCancel={()=>{drag.current=null}} onPointerUp={endDrag}
       onClick={e=>{
@@ -131,7 +139,9 @@ export function MotionAnimator({clip,camera,visible,countdown,focus,controls,slo
       }}>
       {collapsed && 'Guide'}
       <span className={collapsed?'hidden':'block h-full w-full'}>
-        <Playback progress={progress} clip={clip} active={visible&&!paused&&!collapsed} speed={speed} loop={loop} angles={angles} done={stopPlayback}/>
+        {angles ? legacy :
+          <AnatomyGuide id={exerciseId} title={title} active={visible&&!paused&&!collapsed} speed={speed} loop={loop} done={stopPlayback}
+            fallback={legacy}/>}
       </span>
     </button>
     {camera ? controls && createPortal(toolbar,controls) : toolbar}

@@ -46,6 +46,24 @@ if (!fs.existsSync(voiceManifestPath) || fs.statSync(voiceManifestPath).size ===
   }
 }
 
+// Verify the reviewed anatomical inventory and prevent partial guide releases.
+const anatomyManifest = path.join(ROOT, 'public/anatomy-v1/manifest.json');
+let anatomyCount = 0;
+if (!fs.existsSync(anatomyManifest)) {
+  missing.push('public/anatomy-v1/manifest.json');
+} else {
+  const assets = JSON.parse(fs.readFileSync(anatomyManifest, 'utf8'));
+  anatomyCount = Object.keys(assets).length;
+  for (const {clip, poster} of Object.values(assets)) {
+    for (const rel of [clip, poster]) {
+      if (!/^anatomy-v1\/[a-z0-9_-]+-[0-9a-f]{10}\.(mp4|webp)$/.test(rel) || !fs.existsSync(path.join(ROOT,'public',rel)) || fs.statSync(path.join(ROOT,'public',rel)).size < 512) {
+        missing.push('public/' + rel);
+      }
+    }
+  }
+  if (anatomyCount < 25) missing.push('anatomy inventory is incomplete');
+}
+
 if (missing.length > 0) {
   console.error('BUILD FAILED — Required offline PWA / MediaPipe / Voice assets are missing:');
   for (const item of missing) {
@@ -56,5 +74,5 @@ if (missing.length > 0) {
 }
 
 console.log(
-  `Offline asset verification passed (MediaPipe WASM, pose_landmarker_lite.task, PWA icons, and ${verifiedVoiceClips} Brian Neural MP3 clips present).`,
+  `Offline asset verification passed (MediaPipe WASM, pose_landmarker_lite.task, PWA icons, ${verifiedVoiceClips} Brian Neural MP3 clips, and ${anatomyCount} anatomical guide mappings present).`,
 );

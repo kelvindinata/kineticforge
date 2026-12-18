@@ -62,6 +62,15 @@ export default defineConfig(({ mode }) => {
               },
             },
             {
+              urlPattern: /\/anatomy-v1\/.+\.(?:mp4|webp)$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'kineticforge-anatomy-v1',
+                expiration: { maxEntries: 160, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
               urlPattern: /\/audio\/voice\/.+\.(?:mp3|json)(?:\?.*)?$/i,
               handler: 'CacheFirst',
               options: {

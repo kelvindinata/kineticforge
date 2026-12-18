@@ -1,3 +1,5 @@
+import { summarizePlannedMuscles } from '../../engines/plannedMuscles';
+import { buildTimedPilot } from '../../engines/timedPilot';
 import { PlannedMuscleSummary } from './PlannedMuscleSummary';
 import { prefetchAnatomyGuides } from '../../adapters/offlineWarmup';
 import { voiceCoach, playAudioCue, warmUpEssentialVoiceClips } from '../../adapters/audioCoach';
@@ -45,7 +47,7 @@ function getCurrentWeekDates(): string[] {
 }
 
 export function PlanView({ onLaunchTrain }: PlanViewProps) {
-  const { state, updatePlan, startWorkoutQueue, setBanner } = useAppStore();
+  const { state, updatePlan, startWorkoutQueue, setBanner, activeQueue, updateGuard, interruptedDraft } = useAppStore();
   const [section, setSection] = useState<'schedule' | 'tools' | 'rules'>('schedule');
   const [selectedDateKey, setSelectedDateKey] = useState<string>(() => todayDateKey());
   const [swapModalTarget, setSwapModalTarget] = useState<{ dateKey: string; originalId: string } | null>(null);
@@ -96,6 +98,18 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
       kind: 'success',
       text: `Loaded ${day.dayName} (${day.focusLabel}): Warm-Up → ${day.exercises.length} exercises → Cooldown!`,
     });
+    onLaunchTrain();
+  };
+
+  const pilot = useMemo(() => buildTimedPilot(state.plan), [state.plan.excludedExerciseIds]);
+  const launchPilot = () => {
+    if (!pilot.items.length || activeQueue && activeQueue.stage !== 'done' || interruptedDraft ||
+      updateGuard.isSetActive || updateGuard.hasPendingSetConfirmation || updateGuard.isFinalizingRecording || updateGuard.isSavingSet) return;
+    voiceCoach.unlock();
+    void warmUpEssentialVoiceClips();
+    prefetchAnatomyGuides([...pilot.warmUp.map(s=>s.id), ...pilot.items.map(i=>i.exercise.id), ...pilot.cooldown.map(s=>s.id)]);
+    startWorkoutQueue({ dateKey: todayDateKey(), focusLabel: 'Timed full-body test',
+      followAlong: true, timedPilot: true, ...pilot, initialStage: 'warmup' });
     onLaunchTrain();
   };
 
@@ -280,6 +294,20 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
           ))}
         </div>
       </div>
+
+      {section === 'schedule' && <section className="rounded-2xl border border-teal-500/40 bg-teal-950/60 p-4" data-testid="timed-pilot-card">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-teal-300">New · test workout</p>
+        <h3 className="mt-1 text-lg font-bold">Hands-free full body</h3>
+        <p className="mt-1 text-sm text-slate-200">No equipment · 40s work / 20s rest · {pilot.items.length} movements. Optional camera estimates your reps without stopping the timer.</p>
+        <p className="mt-2 text-xs text-slate-300">{pilot.items.map(i=>i.exercise.name).join(' · ')}</p>
+        <p className="mt-1 text-xs text-teal-200">Main targets: {summarizePlannedMuscles(pilot.items).regions.filter(r=>r.primarySets>0).map(r=>r.label).join(', ') || 'No available moves'}</p>
+        <p className="mt-2 text-xs text-slate-400">Warm-up and cooldown included. Go at your own pace; pause or stop if uncomfortable. No changes to your weekly plan.</p>
+        <button type="button" onClick={launchPilot}
+          disabled={!pilot.items.length || !!interruptedDraft || !!activeQueue && activeQueue.stage !== 'done' || updateGuard.isSetActive || updateGuard.hasPendingSetConfirmation || updateGuard.isFinalizingRecording || updateGuard.isSavingSet}
+          className="mt-3 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-teal-400 px-3 font-bold text-slate-950 disabled:opacity-50">
+          <Play className="h-5 w-5" /> Start timed test
+        </button>
+      </section>}
 
       {/* Split & Difficulty Selector Bar */}
       <div className="grid gap-2.5 rounded-2xl border border-white/10 bg-[#111827] p-3 sm:grid-cols-2">

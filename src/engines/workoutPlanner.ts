@@ -115,6 +115,7 @@ export function recomputeExercisePRMap(logs: WorkoutSetLog[]): Record<string, Ex
   const map: Record<string, ExercisePRSummary> = {};
 
   for (const log of logs) {
+    if (log.trackingMode === 'duration' || log.reps <= 0) continue;
     if (!map[log.exerciseId]) {
       map[log.exerciseId] = {
         prSetIds: new Set<string>(),
@@ -218,11 +219,12 @@ export function updateSetLog(
 ): WorkoutSetLog[] {
   return logs.map((item) => {
     if (item.id !== setId) return item;
-    const metrics = computeSetMetrics(exercise, patch.enteredWeightKg, patch.reps);
+    const timed = item.trackingMode === 'duration';
+    const metrics = timed ? { volumeKg: 0, estimated1RM: null, bwTier: undefined } : computeSetMetrics(exercise, patch.enteredWeightKg, patch.reps);
     return {
       ...item,
       enteredWeightKg: round2(patch.enteredWeightKg),
-      reps: Math.max(1, Math.round(patch.reps)),
+      reps: Math.max(timed ? 0 : 1, Math.round(patch.reps)),
       volumeKg: metrics.volumeKg,
       estimated1RM: metrics.estimated1RM,
       bwTier: metrics.bwTier,

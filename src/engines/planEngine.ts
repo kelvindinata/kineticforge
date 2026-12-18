@@ -16,6 +16,7 @@ export interface ResolvedPlanExercise {
   targetSets: number;
   targetReps: number;
   restSeconds: number;
+  workSeconds?: number;
   swappedReason: string | null;
   progressionTip: string | null;
 }

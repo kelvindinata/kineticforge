@@ -1,3 +1,6 @@
+import { timedPilotReps } from '../../engines/timedPilot';
+import { AnatomyGuide } from './AnatomyGuide';
+import { StickFigure } from './RoutineFigure';
 import { hasAnatomyGuide } from '../../data/anatomyGuides';
 import { guidedPrepSeconds } from '../../engines/guidedPrep';
 import { demos } from '../../engines/demoPoses';
@@ -208,6 +211,15 @@ export function TrainArena({
   const workRemaining = useRef<number | null>(null);
   const workDeadline = useRef(0);
   const followAlong = activeQueue?.followAlong === true;
+  const timedPilot = activeQueue?.timedPilot === true;
+  const workSeconds = activeQueueItem?.workSeconds ?? exercise.defaultWorkSec;
+  const pilotRef = useRef(timedPilot);
+  pilotRef.current = timedPilot;
+  const pilotSessionRef = useRef<string | null>(null);
+  pilotSessionRef.current = visible && timedPilot && activeQueue?.stage !== 'done' ? activeQueue?.sessionId ?? null : null;
+  const [skippingPilot, setSkippingPilot] = useState(false);
+  const pilotCameraWholeInterval = useRef(false);
+  const pilotCoverage = useRef({ started: 0, last: 0, valid: 0, total: 0, gap: false });
   useEffect(() => {
     setGuideView(followAlong || hasAnatomyGuide(exercise.id) ? 'motion' : 'photo');
   }, [exercise.id, followAlong]);
@@ -226,7 +238,7 @@ export function TrainArena({
   }, [activeQueue?.sessionId]);
   const autoGate=useRef<{rep:number;last:number;since:number}|null>(null);
   const target=useRef({enabled:false,reps:0});
-  target.current={enabled:followAlong || !!state.settings.autoCompleteAtTargetReps,reps:manualReps};
+  target.current={enabled:!timedPilot && (followAlong || !!state.settings.autoCompleteAtTargetReps),reps:timedPilot ? 0 : manualReps};
   const [restTrigger, setRestTrigger] = useState<{ id: number; seconds: number } | null>(null);
   const [intervalPreset, setIntervalPreset] = useState<{
     id: number;
@@ -280,7 +292,7 @@ export function TrainArena({
     });
     return (
       all.find((s) => s.id === targetSessionId) ??
-      all.find((s) => s.dateKey === todayDateKey()) ??
+      (!activeQueue ? all.find((s) => s.dateKey === todayDateKey()) : undefined) ??
       null
     );
   }, [activeQueue?.sessionId, state.workoutLogs, state.workoutSessions, allExercises, prMap]);
@@ -295,13 +307,13 @@ export function TrainArena({
     engineRef.current?.setRoutineCanvas(canvas);
   }, []);
   useEffect(() => {
-    if (!routineVisible && routineStartedCamera.current && !cameraOpening.current) {
+    if (!timedPilot && !routineVisible && routineStartedCamera.current && !cameraOpening.current) {
       routineStartedCamera.current = false;
       if (isSetRunning || isRecordingClip || walkBackTimer?.status === 'running') return;
       engineRef.current?.stopCamera();
       setCameraActive(false);
     }
-  }, [routineVisible, isSetRunning, isRecordingClip, walkBackTimer]);
+  }, [timedPilot, routineVisible, isSetRunning, isRecordingClip, walkBackTimer]);
   const trackerRef = useRef<MovementTrackerState>(createMovementTrackerState('squat'));
   const isSetRunningRef = useRef(false);
   const isSetPausedRef = useRef(false);
@@ -353,7 +365,9 @@ export function TrainArena({
     exerciseRef.current = exercise;
     voiceCoach.cancelAll();
     const last = state.lastUsedWeightsKg[exercise.id];
-    if (recovering.current?.exerciseId === exercise.id && recovering.current.enteredWeightRaw !== undefined) {
+    if (timedPilot) {
+      setWeightInput('0.00');
+    } else if (recovering.current?.exerciseId === exercise.id && recovering.current.enteredWeightRaw !== undefined) {
       setWeightInput(recovering.current.enteredWeightRaw);
     } else if (last !== undefined) {
       setWeightInput(last.toFixed(2));
@@ -368,7 +382,7 @@ export function TrainArena({
         rounds: exercise.defaultSets,
       });
     }
-  }, [exercise, state.lastUsedWeightsKg, followAlong]);
+  }, [exercise, state.lastUsedWeightsKg, followAlong, timedPilot]);
 
   const walkBackRef = useRef<WallClockTimer | null>(null);
 
@@ -521,10 +535,18 @@ export function TrainArena({
 
         const step = evaluateMovementFrame(trackerRef.current, landmarks, dims, timestampMs);
         trackerRef.current = step.nextState;
+        if (pilotRef.current) {
+          const c = pilotCoverage.current;
+          const now = performance.now();
+          if (now - (c.last || c.started) > 1000) c.gap = true;
+          c.last = now;
+          c.total++;
+          if (step.liveHud.trackingOk) c.valid++;
+        }
         // Arm only on a reliable completed cycle. Require continuous frames back at
         // the start position (rack for press, extension for other movements).
         const hud=step.liveHud;
-        if (step.completedRep?.bottomPhaseReliable && step.completedRep.repIndex===target.current.reps) {
+        if (target.current.enabled && step.completedRep?.bottomPhaseReliable && step.completedRep.repIndex===target.current.reps) {
           autoGate.current={rep:hud.repCount,last:timestampMs,since:timestampMs};
         }
         const gate=autoGate.current;
@@ -572,7 +594,7 @@ export function TrainArena({
           );
         }
 
-        if (step.completedRep) {
+        if (step.completedRep && (!pilotRef.current || step.completedRep.bottomPhaseReliable)) {
           const repIdx = step.completedRep.repIndex;
           const knownTarget =
             target.current.enabled || Boolean(activeQueueItem && activeQueueItem.targetReps > 0)
@@ -816,6 +838,8 @@ export function TrainArena({
       },
     ];
     trackerRef.current = createMovementTrackerState(exerciseRef.current.formTrackKind ?? 'squat');
+    pilotCameraWholeInterval.current = timedPilot && cameraActive && poseStatus.modelState === 'ready' && liveHud.trackingOk;
+    pilotCoverage.current = { started: performance.now(), last: 0, valid: 0, total: 0, gap: false };
     setActualReps('');
     voiceCoach.resetSetCounters();
     setIsSetPaused(false);
@@ -838,14 +862,14 @@ export function TrainArena({
       cfg,
     );
 
-    if (followAlong && exerciseRef.current.defaultWorkSec) {
-      const seconds = exerciseRef.current.defaultWorkSec;
+    if (followAlong && workSeconds) {
+      const seconds = workSeconds;
       workRemaining.current = seconds * 1000;
       workDeadline.current = nowMs + workRemaining.current;
       setWorkLeft(seconds);
     }
 
-    if (cameraActive && cameraMode === 'vault_rec' && engineRef.current) {
+    if (!timedPilot && cameraActive && cameraMode === 'vault_rec' && engineRef.current) {
       const recRes = engineRef.current.startRecording();
       if (recRes.ok) {
         setIsRecordingClip(true);
@@ -857,7 +881,7 @@ export function TrainArena({
         });
       }
     }
-  }, [buildSessionDraft, cameraActive, cameraMode, persistActiveDraft, setBanner, followAlong]);
+  }, [buildSessionDraft, cameraActive, cameraMode, persistActiveDraft, setBanner, followAlong, workSeconds, timedPilot, poseStatus.modelState, liveHud.trackingOk]);
 
   // Walk-back wall-clock countdown (StrictMode-safe & synchronized with wall-clock timer)
   const isWalkBackRunning = walkBackTimer?.status === 'running';
@@ -906,6 +930,7 @@ export function TrainArena({
     void warmUpEssentialVoiceClips();
     const engine = engineRef.current;
     if (!engine || !videoRef.current || !canvasRef.current || cameraOpening.current) return;
+    if (isSetRunningRef.current) pilotCameraWholeInterval.current = false;
     if (cameraActive && nextFacing === facingMode) {
       engine.stopCamera();
       routineStartedCamera.current = false;
@@ -917,10 +942,11 @@ export function TrainArena({
     cameraOpening.current = true;
     setOpeningCamera(true);
     routineStartedCamera.current ||= fromRoutine;
+    const pilotSessionAtOpen = pilotSessionRef.current;
     const res = await engine.startCamera(videoRef.current, canvasRef.current, nextFacing);
     cameraOpening.current = false;
     setOpeningCamera(false);
-    if ((routineStartedCamera.current && !routinePreviewRef.current) || engine !== engineRef.current) {
+    if ((pilotSessionAtOpen && pilotSessionAtOpen !== pilotSessionRef.current) || (routineStartedCamera.current && !routinePreviewRef.current && !pilotRef.current) || engine !== engineRef.current) {
       engine.stopCamera();
       routineStartedCamera.current = false;
       setCameraActive(false);
@@ -935,6 +961,14 @@ export function TrainArena({
     setFacingMode(nextFacing);
     setCameraActive(true);
   };
+
+  useEffect(() => {
+    if (timedPilot && (activeQueue?.stage === 'done' || !visible)) {
+      pilotCameraWholeInterval.current = false;
+      engineRef.current?.stopCamera();
+      setCameraActive(false);
+    }
+  }, [timedPilot, activeQueue?.stage, visible]);
 
   const routineCamera = {
     active: cameraActive && routinePreview,
@@ -1023,6 +1057,7 @@ export function TrainArena({
       reason: 'user',
     });
     if (workRemaining.current !== null) workRemaining.current = Math.max(0, workDeadline.current - nowMs);
+    if (timedPilot) pilotCameraWholeInterval.current = false;
     isSetPausedRef.current = true;
     setIsSetPaused(true);
     autoGate.current=null;
@@ -1139,21 +1174,28 @@ export function TrainArena({
 
     let formAssessment = undefined;
     const actualCount = /^[1-9]\d{0,2}$/.test(actualReps) ? Number(actualReps) : null;
-    let detectedReps = followAlong && exercise.defaultWorkSec ? 1 : actualCount ?? manualReps;
-    let canAutoSave = Boolean(exercise.defaultWorkSec || actualCount);
+    let detectedReps = timedPilot ? 0 : followAlong && exercise.defaultWorkSec ? 1 : actualCount ?? manualReps;
+    let canAutoSave = timedPilot || Boolean(exercise.defaultWorkSec || actualCount);
 
     if (cameraActive && exercise.formScoringEnabled && state.settings.performanceMode !== 'mirror_only') {
       formAssessment = summarizeMovementSet(trackerRef.current);
       const reliableReps = trackerRef.current.kind === 'squat'
         ? trackerRef.current.squat.completedReps : trackerRef.current.generic.completedReps;
-      canAutoSave = formAssessment.status !== 'unable_to_assess' && reliableReps.length > 0
-        && reliableReps.every(rep => rep.bottomPhaseReliable);
-      if (formAssessment.repsCounted > 0) {
-        detectedReps = formAssessment.repsCounted;
+      const reliableCount = reliableReps.length > 0 && reliableReps.every(rep => rep.bottomPhaseReliable);
+      if (timedPilot) {
+        const c = pilotCoverage.current;
+        const covered = c.total > 0 && c.valid / c.total >= .9 && !c.gap && performance.now() - c.last <= 1000;
+        detectedReps = timedPilotReps(formAssessment, reliableCount && pilotCameraWholeInterval.current && covered);
+        // Uncertainty is not a reason to interrupt this time-first workout. Never expose an
+        // uncertain count in the saved form summary as if it were actual reps.
+        if (!detectedReps) formAssessment = undefined;
+      } else {
+        canAutoSave = formAssessment.status !== 'unable_to_assess' && reliableCount;
+        if (formAssessment.repsCounted > 0) detectedReps = formAssessment.repsCounted;
       }
       const cfg = voiceConfigRef.current;
       const scripts = buildVoiceScripts(cfg.language, cfg.tone);
-      voiceCoach.announce(
+      if (formAssessment && !timedPilot) voiceCoach.announce(
         {
           key: `form_summary:${Date.now()}`,
           category: 'form_summary',
@@ -1177,7 +1219,7 @@ export function TrainArena({
       transitions: setTransitionsRef.current,
     });
     const trackingMode: TrackingCapability =
-      exercise.defaultWorkSec && (followAlong || exercise.category === 'cardio' || exercise.category === 'hiit')
+      workSeconds && (followAlong || exercise.category === 'cardio' || exercise.category === 'hiit')
         ? 'duration'
         : cameraActive &&
             exercise.formScoringEnabled &&
@@ -1191,7 +1233,7 @@ export function TrainArena({
     const pending = {
       clientToken: crypto.randomUUID(),
       exerciseId: exercise.id,
-      enteredWeightRaw: weightInput,
+      enteredWeightRaw: timedPilot ? '0.00' : weightInput,
       reps: detectedReps,
       formAssessment,
       sessionId: activeQueue?.sessionId ?? activeSessionIdRef.current,
@@ -1204,7 +1246,7 @@ export function TrainArena({
       pausedDurationSec: computedTiming.pausedDurationSec,
       interruptedDurationSec: computedTiming.interruptedDurationSec,
       unknownElapsedSec: computedTiming.unknownElapsedSec,
-      targetDurationSec: exercise.defaultWorkSec ?? null,
+      targetDurationSec: workSeconds ?? null,
     };
     if (followAlong && activeQueue?.stage === 'main' && canAutoSave) guidedCompleted.current = pending.clientToken;
     const isFinalGuidedSet = followAlong && activeQueueItem && activeQueue &&
@@ -1282,6 +1324,40 @@ export function TrainArena({
     if (isSetRunningRef.current && !isSetPausedRef.current) handlePauseSet();
   };
 
+  const abandonPilotStep = async (exit: boolean) => {
+    if (!timedPilot || !activeQueue || pendingSet || skippingPilot || updateGuard.isSavingSet || cameraOpening.current) return;
+    setSkippingPilot(true);
+    pauseFlow();
+    isSetRunningRef.current = false;
+    isSetPausedRef.current = false;
+    setIsSetRunning(false);
+    setIsSetPaused(false);
+    workRemaining.current = null;
+    setWorkLeft(null);
+    setPrepUntil(null);
+    setStartedAtMsRef.current = null;
+    setupStartedAtMsRef.current = null;
+    setTransitionsRef.current = [];
+    voiceCoach.cancelAll();
+    stopRest(v=>v+1);
+    const result = await persistActiveDraft(null);
+    setSkippingPilot(false);
+    if (!result.ok) return;
+    setReady(false);
+    setEndedRest(null);
+    setRestTrigger(null);
+    beforeFirst.current = null;
+    if (exit) {
+      engineRef.current?.stopCamera();
+      setCameraActive(false);
+      clearWorkoutQueue();
+    } else {
+      if (activeQueue.currentIndex + 1 < activeQueue.items.length) setQueueIndex(activeQueue.currentIndex + 1);
+      else setQueueStage(activeQueue.cooldown.length ? 'cooldown' : 'done');
+      setFlowPaused(false);
+    }
+  };
+
   const pauseFlowRef = useRef(pauseFlow);
   pauseFlowRef.current = pauseFlow;
   useEffect(() => {
@@ -1295,7 +1371,7 @@ export function TrainArena({
   const flowClock = useRef({ start: handleStartSet, finish: handleFinishSet });
   flowClock.current = { start: handleStartSet, finish: handleFinishSet };
   useEffect(() => {
-    if (!followAlong || !isSetRunning || isSetPaused || !exercise.defaultWorkSec) return;
+    if (!followAlong || !isSetRunning || isSetPaused || !workSeconds) return;
     if (workRemaining.current == null) return;
     const tick = () => {
       if (document.hidden || !isSetRunningRef.current || isSetPausedRef.current) return;
@@ -1306,11 +1382,11 @@ export function TrainArena({
     };
     const interval = window.setInterval(tick, 100);
     return () => window.clearInterval(interval);
-  }, [followAlong, isSetRunning, isSetPaused, exercise.defaultWorkSec]);
+  }, [followAlong, isSetRunning, isSetPaused, workSeconds]);
 
   const firstSet = activeQueue && beforeFirst.current !== activeQueue.sessionId;
   const rested = nextReady && restTrigger !== null && endedRest === restTrigger.id;
-  const flowBlocked = !visible || flowPaused || isSetRunning || isWalkBackRunning || !!pendingSet ||
+  const flowBlocked = !visible || flowPaused || skippingPilot || isSetRunning || isWalkBackRunning || !!pendingSet ||
     !!interruptedDraft || updateGuard.isFinalizingRecording || updateGuard.isSavingSet;
   useEffect(() => {
     if (!followAlong || !activeQueue || activeQueue.stage !== 'main' || flowBlocked ||
@@ -1374,7 +1450,8 @@ export function TrainArena({
     } else if (action === 'resume') {
       handleResumeSet();
     } else if (action === 'stop') {
-      void handleFinishSet();
+      if (timedPilot) pauseFlow();
+      else void handleFinishSet();
     } else if (action === 'save') {
       void handleVoiceSavePendingSet();
     }
@@ -1459,7 +1536,7 @@ export function TrainArena({
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-3 overflow-x-clip px-3 pb-24 pt-3">
-      {lastBanner && (
+      {lastBanner && (!timedPilot || lastBanner.kind !== 'success' || activeQueue?.stage === 'done') && (
         <div
           role="status"
           className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
@@ -1518,7 +1595,7 @@ export function TrainArena({
                     ? `Stage 3/3: Cooldown Stretch (${activeQueue.cooldown.length} moves)`
                     : activeQueue.stage === 'done'
                       ? 'Workout & Cooldown Complete! Great job!'
-                      : `Exercise ${activeQueue.currentIndex + 1}/${activeQueue.items.length}: ${activeQueueItem.exercise.name} · Set ${activeQueue.completedSetsByIndex[activeQueue.currentIndex] ?? 0}/${activeQueueItem.targetSets} (target ${activeQueueItem.targetReps} reps)`}
+                      : `Exercise ${activeQueue.currentIndex + 1}/${activeQueue.items.length}: ${activeQueueItem.exercise.name} · Set ${activeQueue.completedSetsByIndex[activeQueue.currentIndex] ?? 0}/${activeQueueItem.targetSets} ${timedPilot ? `· ${workSeconds}s timed` : `(target ${activeQueueItem.targetReps} reps)`}`}
               </p>
             </div>
             <div className="flex items-center gap-1.5">
@@ -1555,8 +1632,8 @@ export function TrainArena({
               )}
               <button
                 type="button"
-                disabled={followAlong && (isSetRunning || !!pendingSet || updateGuard.isFinalizingRecording)}
-                onClick={() => { pauseFlow(); stopRest(v=>v+1); clearWorkoutQueue(); }}
+                disabled={!!pendingSet || updateGuard.isFinalizingRecording || skippingPilot || (followAlong && !timedPilot && isSetRunning)}
+                onClick={() => { if(timedPilot) void abandonPilotStep(true); else { pauseFlow(); stopRest(v=>v+1); clearWorkoutQueue(); } }}
                 aria-label="Exit workout queue"
                 className="flex h-9 items-center rounded-lg border border-white/15 bg-[#090D16] px-2.5 text-[11px] text-slate-300"
               >
@@ -1565,8 +1642,12 @@ export function TrainArena({
             </div>
           </div>
 
+          {timedPilot && activeQueue.stage !== 'done' && <button type="button" disabled={openingCamera || skippingPilot || !!pendingSet}
+            onClick={()=>void handleToggleCamera()} className="min-h-11 rounded-lg border border-teal-500/40 px-3 text-xs font-bold text-teal-100">
+            {openingCamera ? 'Opening camera…' : cameraActive ? 'Turn camera off' : 'Optional: count reps with camera'}
+          </button>}
           {/* 3-Stage Flow Pills: Warm-Up -> Main -> Cooldown */}
-          <div className="grid grid-cols-3 gap-1.5">
+          {!timedPilot && <div className="grid grid-cols-3 gap-1.5">
             {activeQueue.warmUp.length > 0 && (
               <button
                 type="button"
@@ -1607,7 +1688,7 @@ export function TrainArena({
                 3. Cooldown
               </button>
             )}
-          </div>
+          </div>}
         </div>
       ) : (
         /* Standalone Warm-Up / Cooldown Quick Launch Bar when not using a Plan Queue */
@@ -1757,8 +1838,37 @@ export function TrainArena({
         />
       )}
 
-      {/* Main Responsive Arena (50/50 Portrait/Landscape Split OR 1-Tap Focus Mode) */}
-      <div className={focusMode ? 'arena-focus' : 'arena-split'}>
+      {timedPilot ? <section className="space-y-2" data-testid="timed-pilot-player">
+        <WorkoutTimerBar defaultRestSeconds={state.settings.defaultRestSeconds} voiceConfig={voiceConfig} skipRest={skipRest}
+          externalRestTrigger={restTrigger} compactHidden guided onGuidedRestEnd={setEndedRest} onGuidedRestCancel={pauseFlow} onRunningChange={handleTimerRunningChange} />
+        {activeQueue?.stage === 'main' && <div data-testid="follow-along-state" className="rounded-2xl border border-teal-400/40 bg-[#111827] p-3 text-center">
+          <p className="text-xs font-bold uppercase tracking-widest text-teal-300">{pendingSet ? 'Saving interval' : flowPaused ? 'Paused' : prepUntil !== null ? 'Get ready' : isSetRunning ? 'Work' : 'Up next'}</p>
+          <p className="mt-1 text-xl font-bold text-white">{exercise.name}</p>
+          <span className="block font-mono text-6xl font-black tabular-nums text-teal-200">{prepUntil !== null ? prepSeconds : workLeft !== null ? workLeft : workSeconds ?? 0}<span className="text-2xl">s</span></span>
+          {!isSetRunning && prepUntil === null && <p className="text-xs text-slate-400">Next work interval</p>}
+          <div className="mt-2 h-[clamp(150px,27vh,310px)] rounded-xl bg-slate-950">
+            <AnatomyGuide key={exercise.id} id={exercise.id} title={exercise.name} active={visible && !flowPaused && !isSetPaused}
+              fallback={<StickFigure id={exercise.id} title={exercise.name} active={!flowPaused}/>} />
+          </div>
+          <p className="mt-2 text-sm text-slate-200">{exercise.cues[0]}</p>
+          <p className="mt-2 text-xs text-slate-400">{cameraActive && exercise.formScoringEnabled && state.settings.performanceMode !== 'mirror_only'
+            ? `Camera estimate: ${isSetRunning ? liveHud.repCount : 0} reps · ${liveHud.statusMessage}` : 'Time only · reps optional'}</p>
+          <div className="mt-3 flex gap-2">
+            <button type="button" disabled={!!pendingSet || skippingPilot || (!isSetRunning && prepUntil === null)} onClick={()=>void abandonPilotStep(false)}
+              className="min-h-11 flex-1 rounded-lg border border-white/20 px-3 text-sm font-bold text-slate-200 disabled:opacity-40">Skip exercise</button>
+            {nextReady && restTrigger && endedRest !== restTrigger.id && <button type="button" onClick={()=>stopRest(v=>v+1)} className="min-h-11 flex-1 rounded-lg border border-white/20 px-3 text-sm">Skip rest</button>}
+          </div>
+        </div>}
+        <div className={activeQueue?.stage === 'done' ? 'hidden' : 'rounded-2xl border border-white/10 bg-[#111827] p-2'}>
+          <span className="text-xs text-slate-400">Optional camera · all on-device, no video recording</span>
+          <div className={cameraActive && !routineCamera.active ? 'relative mt-2 aspect-video max-w-sm overflow-hidden rounded-xl bg-black' : 'relative h-px overflow-hidden'}>
+            <video ref={videoRef} data-testid="tracking-camera-video" className="pointer-events-none absolute h-px w-px opacity-0" playsInline muted />
+            <canvas ref={canvasRef} className="h-full w-full object-contain" />
+          </div>
+          {cameraActive && activeQueue?.stage === 'main' && <p className="mt-2 text-xs text-slate-300">{exercise.cameraAngleHint} · {poseStatus.modelState === 'ready' ? liveHud.statusMessage : 'Preparing local pose tracking…'}</p>}
+          {cameraError && <p className="mt-2 text-xs text-amber-300">{cameraError} · Time-based workout continues.</p>}
+        </div>
+      </section> : <div className={focusMode ? 'arena-focus' : 'arena-split'}>
         {/* TOP / LEFT PANEL: Guide, Load Logger & Timers */}
         <section className="min-w-0 space-y-3">
           <div className="rounded-2xl border border-white/10 bg-[#111827] p-3">
@@ -2255,7 +2365,7 @@ export function TrainArena({
             )}
           </div>
         </section>
-      </div>
+      </div>}
     </div>
   );
 }

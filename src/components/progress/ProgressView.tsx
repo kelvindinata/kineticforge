@@ -82,7 +82,8 @@ export function ProgressView({
       setEditError(parsed.error);
       return;
     }
-    const parsedReps = Math.max(1, Number.parseInt(editRepsDraft, 10) || 1);
+    const minReps = log.trackingMode === 'duration' ? 0 : 1;
+    const parsedReps = Math.max(minReps, Number.parseInt(editRepsDraft, 10) || minReps);
     const res = editLoggedSet(log.id, parsed.valueKg, parsedReps);
     if (!res.ok) {
       setEditError(res.error ?? 'Failed to update set.');
@@ -296,7 +297,7 @@ export function ProgressView({
                       {!isEditing ? (
                         <div className="mt-2 flex flex-wrap items-center gap-3 font-mono text-xs text-slate-200 tabular-nums">
                           <span>{formatWeightKg(log.enteredWeightKg, log.loadMode)}</span>
-                          <span>× {log.reps} reps</span>
+                          <span>{log.trackingMode === 'duration' ? (log.reps > 0 && log.formAssessment?.status === 'assessed' ? `≈ ${log.reps} camera reps` : 'Timed · reps not verified') : `× ${log.reps} reps`}</span>
                           {log.volumeKg > 0 && (
                             <span className="text-slate-300">Vol: {log.volumeKg.toFixed(2)} kg</span>
                           )}
@@ -331,7 +332,7 @@ export function ProgressView({
                                 }
                                 onBlur={() =>
                                   setEditRepsDraft(
-                                    String(Math.max(1, Number.parseInt(editRepsDraft, 10) || 1)),
+                                    String(Math.max(log.trackingMode === 'duration' ? 0 : 1, Number.parseInt(editRepsDraft, 10) || (log.trackingMode === 'duration' ? 0 : 1))),
                                   )
                                 }
                                 className="min-h-[40px] w-full rounded-lg border border-white/15 bg-[#111827] px-2.5 font-mono text-sm text-slate-100"

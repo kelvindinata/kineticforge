@@ -116,9 +116,9 @@ describe('progressionEngine (M3.0)', () => {
     expect(dailyGoalEntries).toHaveLength(1);
     expect(dailyGoalEntries[0].xp).toBe(15);
 
-    // 3 distinct exercises hit initial PR -> 3 * 20 = 60 XP
+    // Only the two rep-based exercises earn a strength PR; duration is not a strength PR.
     const prEntries = summary.ledger.filter((e) => e.category === 'personal_record');
-    expect(prEntries.reduce((s, e) => s + e.xp, 0)).toBe(60);
+    expect(prEntries.reduce((s, e) => s + e.xp, 0)).toBe(40);
   });
 
   it('protects historical goal XP when the user edits today or future goals', () => {

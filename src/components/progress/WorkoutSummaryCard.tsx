@@ -316,7 +316,7 @@ export function WorkoutSummaryCard({
                       hour: '2-digit',
                       minute: '2-digit',
                     })}{' '}
-                    · {formatWeightKg(item.enteredWeightKg, item.loadMode)} × {item.reps}
+                    · {item.modality === 'duration' ? (item.reps > 0 && item.formStatus === 'assessed' ? `≈ ${item.reps} camera reps` : 'Timed · reps not verified') : `${formatWeightKg(item.enteredWeightKg, item.loadMode)} × ${item.reps}`}
                     {item.activeDurationSec !== null && ` · Active ${item.activeDurationSec}s`}
                     {item.restDurationSec !== null && ` · Rest ${item.restDurationSec}s`}
                     {item.pausedDurationSec ? ` · Paused ${item.pausedDurationSec}s` : ''}

@@ -255,7 +255,7 @@ export function MusclesPanel({
                         {log.setType === 'warmup' ? ' (Warm-up)' : ''}
                       </span>
                       <span className="font-mono text-slate-200">
-                        {formatWeightKg(log.enteredWeightKg, log.loadMode)} × {log.reps}
+                        {log.trackingMode === 'duration' ? `${log.activeDurationSec ?? log.targetDurationSec ?? '—'}s timed` : `${formatWeightKg(log.enteredWeightKg, log.loadMode)} × ${log.reps}`}
                       </span>
                     </li>
                   ))}

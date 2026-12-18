@@ -545,7 +545,7 @@ export function computeHistoricalProgressSeries(
 
   const countByEx = new Map<string, number>();
   for (const log of logs) {
-    if (log.deletedAtIso || log.setType === 'warmup') continue;
+    if (log.deletedAtIso || log.setType === 'warmup' || log.trackingMode === 'duration') continue;
     countByEx.set(log.exerciseId, (countByEx.get(log.exerciseId) ?? 0) + 1);
   }
 
@@ -566,7 +566,7 @@ export function computeHistoricalProgressSeries(
   if (effectiveId) {
     const byDate = new Map<string, ExerciseTrendPoint>();
     const matching = logs
-      .filter((l) => !l.deletedAtIso && l.setType !== 'warmup' && l.exerciseId === effectiveId)
+      .filter((l) => !l.deletedAtIso && l.setType !== 'warmup' && l.trackingMode !== 'duration' && l.exerciseId === effectiveId)
       .sort((a, b) => Date.parse(a.timestampIso) - Date.parse(b.timestampIso));
 
     for (const log of matching) {

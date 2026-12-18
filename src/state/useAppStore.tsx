@@ -176,6 +176,7 @@ export type WorkoutQueueStage = 'warmup' | 'main' | 'cooldown' | 'done';
 
 export interface ActiveWorkoutQueue {
   followAlong?: boolean;
+  timedPilot?: boolean;
   sessionId: string;
   dateKey: string;
   focusLabel: string;
@@ -190,6 +191,7 @@ export interface ActiveWorkoutQueue {
 
 export interface StartWorkoutQueueInput {
   followAlong?: boolean;
+  timedPilot?: boolean;
   dateKey: string;
   focusLabel: string;
   items: ResolvedPlanExercise[];
@@ -644,8 +646,9 @@ export function AppStoreProvider({
       if (!exercise) {
         return { ok: false, error: 'Unknown exercise.' };
       }
-      if (!Number.isFinite(reps) || reps < 1) {
-        return { ok: false, error: 'Reps must be at least 1.' };
+      const durationOnly = pendingSet.trackingMode === 'duration';
+      if (!Number.isSafeInteger(reps) || reps < (durationOnly ? 0 : 1)) {
+        return { ok: false, error: durationOnly ? 'Reps must be nonnegative.' : 'Reps must be at least 1.' };
       }
       if (corruptRecoveryActive) {
         const msg =
@@ -663,7 +666,7 @@ export function AppStoreProvider({
         const now = new Date();
         const nowIso = now.toISOString();
         const id = crypto.randomUUID();
-        const metrics = computeSetMetrics(exercise, weightKg, reps);
+        const metrics = durationOnly ? { volumeKg: 0, estimated1RM: null, bwTier: undefined } : computeSetMetrics(exercise, weightKg, reps);
         const sync = createSyncMetadata(id, nowIso, SCHEMA_VERSION, DEFAULT_OWNER_ID);
 
         const candidate: WorkoutSetLog = {
@@ -762,7 +765,7 @@ export function AppStoreProvider({
         setBanner(
           committed.isNewPR
             ? { kind: 'success', text: `${committed.prReason ?? 'New PR'} on ${exercise.name}!` }
-            : { kind: 'success', text: `Saved ${Math.round(reps)} reps on ${exercise.name}.` },
+            : { kind: 'success', text: durationOnly ? `Saved timed interval on ${exercise.name}${reps > 0 ? ` · ${reps} recorded reps` : ''}.` : `Saved ${Math.round(reps)} reps on ${exercise.name}.` },
         );
         return {
           ok: true,
@@ -1137,6 +1140,7 @@ export function AppStoreProvider({
       dateKey: queue.dateKey,
       focusLabel: queue.focusLabel,
       followAlong: queue.followAlong,
+      timedPilot: queue.timedPilot,
       items: queue.items,
       warmUp,
       cooldown,

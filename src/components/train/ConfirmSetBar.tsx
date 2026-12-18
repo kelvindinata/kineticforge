@@ -23,9 +23,10 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
 
   if (!pendingSet) return null;
 
+  const minimum = pendingSet.trackingMode === 'duration' ? 0 : 1;
   const commitRepsDraft = (raw: string): number => {
     const parsed = Number.parseInt(raw, 10);
-    const valid = Number.isFinite(parsed) && parsed >= 1 ? parsed : 1;
+    const valid = Number.isFinite(parsed) && parsed >= minimum ? parsed : minimum;
     setRepsDraft(String(valid));
     updatePendingSet({ reps: valid });
     return valid;
@@ -151,12 +152,12 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
         </label>
 
         <div className="min-w-0 space-y-1">
-          <span className="block truncate text-[11px] text-slate-400">Reps (editable)</span>
+          <span className="block truncate text-[11px] text-slate-400">{minimum === 0 ? 'Reps (0 = not recorded)' : 'Reps (editable)'}</span>
           <div className="flex min-w-0 items-center gap-1">
             <button
               type="button"
               aria-label="Decrease pending reps"
-              onClick={() => updatePendingSet({ reps: Math.max(1, pendingSet.reps - 1) })}
+              onClick={() => updatePendingSet({ reps: Math.max(minimum, pendingSet.reps - 1) })}
               className="flex h-11 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-[#1E293B] text-slate-100 sm:w-11"
             >
               <Minus className="h-4 w-4" />
@@ -169,7 +170,7 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
               onChange={(e) => {
                 const raw = e.target.value.replace(/[^\d]/g, '');
                 setRepsDraft(raw);
-                if (Number.isSafeInteger(Number(raw)) && Number(raw) > 0) updatePendingSet({ reps: Number(raw) });
+                if (Number.isSafeInteger(Number(raw)) && raw !== '' && Number(raw) >= minimum) updatePendingSet({ reps: Number(raw) });
               }}
               onBlur={() => commitRepsDraft(repsDraft)}
               className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/15 bg-[#090D16] text-center font-mono text-base font-bold text-slate-100 tabular-nums"
@@ -199,7 +200,7 @@ export function ConfirmSetBar({ exercise, onSaved }: ConfirmSetBarProps) {
         <span className="min-w-0 truncate font-mono text-[11px] text-slate-400 tabular-nums">
           {(() => {
             const p = parseDecimalWeight(pendingSet.enteredWeightRaw, exercise.loadMode);
-            return p.ok ? `${formatWeightKg(p.valueKg, exercise.loadMode)} × ${pendingSet.reps}` : 'Check weight';
+            return p.ok ? (minimum === 0 && pendingSet.reps === 0 ? 'Timed interval · reps not recorded' : `${formatWeightKg(p.valueKg, exercise.loadMode)} × ${pendingSet.reps}`) : 'Check weight';
           })()}
         </span>
         <button

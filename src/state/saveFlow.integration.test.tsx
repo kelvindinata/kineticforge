@@ -657,6 +657,50 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     } finally { clock.mockRestore(); }
   });
 
+  it('time-first pilot auto-saves completed intervals with no fabricated reps, then skips without a log', { timeout: 12000 }, async () => {
+    const realNow = Date.now.bind(Date);
+    let offset = 0;
+    const clock = vi.spyOn(Date,'now').mockImplementation(()=>realNow()+offset);
+    const leap = () => { offset += 20000; };
+    function PilotHarness() {
+      const { storageMode, startWorkoutQueue, updateSettings } = useAppStore();
+      const exercise = getExerciseById('pushup')!;
+      const hold = getExerciseById('plank_interval')!;
+      return <><button disabled={storageMode!=='indexeddb'} onClick={()=>{
+        updateSettings({voiceCoachMode:'off'});
+        startWorkoutQueue({dateKey:'2026-12-18',focusLabel:'Timed full-body test',followAlong:true,timedPilot:true,initialStage:'main',
+          items:[exercise,hold].map(ex=>({exercise:ex,originalId:ex.id,targetSets:1,targetReps:0,workSeconds:4,restSeconds:3,swappedReason:null,progressionTip:null}))});
+      }}>Launch pilot</button><TrainArena/></>;
+    }
+    const status=()=>screen.getByTestId('follow-along-state').textContent;
+    try {
+      render(<AppStoreProvider><PilotHarness/></AppStoreProvider>);
+      const start=await screen.findByRole('button',{name:'Launch pilot'}) as HTMLButtonElement;
+      await waitFor(()=>expect(start.disabled).toBe(false));
+      fireEvent.click(start);
+      await waitFor(()=>expect(status()).toMatch(/get ready/i));
+      expect(screen.queryByLabelText('Target reps')).toBeNull();
+      leap(); await waitFor(()=>expect(status()).toMatch(/Work.*Push-up/i));
+      fireEvent.click(screen.getByRole('button',{name:'Pause follow-along'}));
+      leap();
+      const before=await loadAllUserData();
+      expect(before.ok && before.snapshot.workoutLogs.length).toBe(0);
+      fireEvent.click(screen.getByRole('button',{name:'Resume follow-along'}));
+      leap();
+      await waitFor(async()=> {
+        const read=await loadAllUserData();
+        expect(read.ok && read.snapshot.workoutLogs.length).toBe(1);
+        if(read.ok) expect(read.snapshot.workoutLogs[0]).toMatchObject({exerciseId:'pushup',reps:0,trackingMode:'duration',estimated1RM:null,volumeKg:0,targetDurationSec:4});
+      });
+      leap(); await waitFor(()=>expect(status()).toMatch(/get ready.*Plank/i));
+      leap(); await waitFor(()=>expect(status()).toMatch(/Work.*Plank/i));
+      fireEvent.click(screen.getByRole('button',{name:'Skip exercise'}));
+      await waitFor(()=>expect(screen.getByTestId('active-queue-bar').textContent).toMatch(/workout & cooldown complete/i));
+      const after=await loadAllUserData();
+      expect(after.ok && after.snapshot.workoutLogs.length).toBe(1);
+    } finally { clock.mockRestore(); }
+  });
+
   it('M2.8 & M2.9: logs Warm-Up & Working sets, opens Train summary, inspects Progress Sessions/Charts/Muscles, and reconciles delete', async () => {
     render(<App />);
     await screen.findByRole('button', { name: /open settings and backup/i }, { timeout: 5000 });

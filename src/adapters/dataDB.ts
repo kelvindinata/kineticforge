@@ -570,7 +570,7 @@ export async function commitWorkoutLog(
       if (record.sessionId) session = await requestToPromise(sessions.get(record.sessionId));
       return;
     }
-    savedWeights = { ...savedWeights,
+    if (log.trackingMode !== 'duration') savedWeights = { ...savedWeights,
       lastUsedWeightsKg: { ...savedWeights.lastUsedWeightsKg, [log.exerciseId]: log.enteredWeightKg } };
     backupStatus = { ...backupStatus, setsSinceBackup: backupStatus.setsSinceBackup + 1 };
     logs.add(log);

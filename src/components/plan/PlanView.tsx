@@ -1,3 +1,4 @@
+import { prefetchAnatomyGuides } from '../../adapters/offlineWarmup';
 import { voiceCoach, playAudioCue, warmUpEssentialVoiceClips } from '../../adapters/audioCoach';
 import { Library, Equipment } from '../Library';
 import { useMemo, useState } from 'react';
@@ -75,6 +76,7 @@ export function PlanView({ onLaunchTrain }: PlanViewProps) {
 
   const handleStartDay = (day: ResolvedWorkoutDay) => {
     if (day.exercises.length === 0) return;
+    prefetchAnatomyGuides([...day.warmUp.map(step=>step.id),...day.exercises.map(item=>item.exercise.id),...day.cooldown.map(step=>step.id)]);
     voiceCoach.unlock();
     if (state.settings.voiceCoachMode !== 'off') {
       if (state.settings.voiceTimersEnabled !== false) playAudioCue('tick', (state.settings.voiceVolume ?? .9) * .45);

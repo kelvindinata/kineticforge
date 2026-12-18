@@ -209,7 +209,7 @@ export function RoutineRunnerCard({
           <canvas ref={camera.attachCanvas} className="block aspect-[3/4] max-h-[60vh] w-full" aria-label="Live routine skeleton tracking" />
         )}
         <div className={camera.active ? 'absolute right-2 top-2 w-1/4 max-w-28 overflow-hidden rounded-lg [&_svg]:h-auto' : ''}>
-          <RoutineFigure id={step.id} title={title ?? step.name}/>
+          <RoutineFigure id={step.id} title={title ?? step.name} active={!paused}/>
         </div>
       </div>
       <div className="mb-2 flex flex-wrap items-center gap-2">

@@ -1,5 +1,5 @@
+import { hasAnatomyGuide } from '../../data/anatomyGuides';
 import { guidedPrepSeconds } from '../../engines/guidedPrep';
-import { RoutineFigure } from './RoutineFigure';
 import { demos } from '../../engines/demoPoses';
 import { getLiveFormCue } from '../../engines/liveFormCue';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -126,10 +126,11 @@ export function TrainArena({
 
   const allExercises = useMemo(() => getAllAvailableExercises(state.plan), [state.plan]);
   const [selectedExerciseId, setSelectedExerciseId] = useState<string>('goblet_squat');
-  const [guideView, setGuideView] = useState<'photo' | 'motion' | 'blender'>('photo');
+  const [guideView, setGuideView] = useState<'photo' | 'motion'>('photo');
   const exercise = activeQueue?.items[activeQueue.currentIndex]?.exercise ??
     allExercises.find((e) => e.id === selectedExerciseId) ?? EXERCISES[0];
   const clip = clips.get(exercise.id);
+  const hasMotion = !!clip || hasAnatomyGuide(exercise.id) || !!demos[exercise.id];
   const [guideSlot, setGuideSlot] = useState<HTMLDivElement | null>(null);
   const [controls, setControls] = useState<HTMLDivElement | null>(null);
 
@@ -208,7 +209,7 @@ export function TrainArena({
   const workDeadline = useRef(0);
   const followAlong = activeQueue?.followAlong === true;
   useEffect(() => {
-    setGuideView(followAlong ? 'motion' : 'photo');
+    setGuideView(followAlong || hasAnatomyGuide(exercise.id) ? 'motion' : 'photo');
   }, [exercise.id, followAlong]);
   const beforeFirst = useRef<string | null>(null);
   const autoAttempt = useRef<string | null>(null);
@@ -1778,7 +1779,6 @@ export function TrainArena({
             {followAlong && activeQueue?.stage === 'main' && !isSetRunning && !pendingSet && prepUntil === null && rested === false && nextReady && <p className="mb-3 text-sm text-teal-100">Up next: {exercise.name}</p>}
             {followAlong && activeQueue?.stage === 'main' && nextReady && !pendingSet && restTrigger && endedRest !== restTrigger.id && <button type="button" onClick={() => stopRest(v=>v+1)}
               className="mb-2 min-h-11 rounded-lg border border-white/30 px-3 text-sm">Skip rest</button>}
-            {!clip && demos[exercise.id] && !routineVisible && <RoutineFigure id={exercise.id} title={exercise.name} active={visible && !flowPaused}/>}
             {!followAlong&&nextReady&&!pendingSet&&activeQueue?.stage!=='done'&&activeQueue?.stage!=='cooldown'&&<p className="mb-2 text-sm font-semibold text-teal-200">Next up · {exercise.name} · Start when ready</p>}
             {exercise.formScoringEnabled&&<label className="flex min-h-11 items-center gap-2 text-xs"><input type="checkbox" checked={!!state.settings.autoCompleteAtTargetReps} onChange={e=>updateSettings({autoCompleteAtTargetReps:e.target.checked})}/>Auto-finish at {manualReps} tracked reps</label>}
             <Library action="Train this exercise" disabled={isSetRunning || !!pendingSet || isWalkBackRunning || !!activeQueue} choose={setSelectedExerciseId}/>
@@ -1837,7 +1837,7 @@ export function TrainArena({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    {clip && !cameraActive && <div className="flex rounded-lg border border-white/10 bg-[#090D16] p-0.5 text-[11px]">
+                    {hasMotion && !cameraActive && <div className="flex rounded-lg border border-white/10 bg-[#090D16] p-0.5 text-[11px]">
                       <button
                         type="button"
                         onClick={() => setGuideView('photo')}
@@ -1855,7 +1855,7 @@ export function TrainArena({
                           guideView === 'motion' ? 'bg-[#1E293B] text-white' : 'text-slate-400'
                         }`}
                       >
-                        Motion Loop
+                        {hasAnatomyGuide(exercise.id) ? '3D Coach' : 'Motion Loop'}
                       </button>
                     </div>}
                     <button
@@ -1869,19 +1869,7 @@ export function TrainArena({
                   </div>
                 </div>
 
-                {exercise.id === 'goblet_squat' && !cameraActive && (
-                  <button type="button" onClick={() => setGuideView(guideView === 'blender' ? 'motion' : 'blender')}
-                    className="mb-2 min-h-11 rounded-lg border border-teal-400/40 px-3 text-xs text-teal-200">
-                    {guideView === 'blender' ? 'Back to motion guide' : 'Try 3D coach preview'}
-                  </button>
-                )}
-                {exercise.id === 'goblet_squat' && guideView === 'blender' && !cameraActive ? (
-                  <picture>
-                    <source srcSet={`${import.meta.env.BASE_URL}coach-preview/goblet-squat-still.webp`} media="(prefers-reduced-motion: reduce)" />
-                    <img className="mx-auto w-full max-w-sm rounded-xl" alt="3D goblet squat coach demonstration"
-                      src={`${import.meta.env.BASE_URL}coach-preview/goblet-squat.webp`} />
-                  </picture>
-                ) : (!clip || cameraActive || guideView === 'photo') ? (
+                {(!hasMotion || cameraActive || guideView === 'photo') ? (
                   <figure className="overflow-hidden rounded-xl border border-white/10 bg-[#090D16]">
                     <img
                       src={`${import.meta.env.BASE_URL}${exercise.startPhotoPath}`}
@@ -2115,6 +2103,7 @@ export function TrainArena({
             {/* Avoid display:none so mobile browsers never pause video decoding */}
             <video
               ref={videoRef}
+              data-testid="tracking-camera-video"
               className="pointer-events-none absolute h-px w-px opacity-0"
               playsInline
               muted
@@ -2124,8 +2113,8 @@ export function TrainArena({
             {routineCamera.active && <div className="absolute inset-0 grid place-items-center bg-slate-950 p-4 text-center text-sm text-teal-200">
               Live camera is in the routine above
             </div>}
-            {clip && !routineCamera.active && <MotionAnimator key={exercise.id} clip={clip} camera={cameraActive} slot={guideSlot}
-              visible={visible} countdown={walkBackSec !== null} focus={focusMode} controls={controls}/>}
+            {hasMotion && !routineVisible && <MotionAnimator key={exercise.id} exerciseId={exercise.id} title={exercise.name} clip={clip} camera={cameraActive} slot={guideSlot}
+              visible={visible && !routineVisible && activeQueue?.stage !== 'done'} countdown={walkBackSec !== null} focus={focusMode} controls={controls}/>}
             {!cameraActive && (
               <div className="absolute inset-0 flex flex-col items-center justify-center p-5 text-center">
                 <Camera className="mb-2 h-8 w-8 text-slate-500" />

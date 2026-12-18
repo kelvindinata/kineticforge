@@ -36,3 +36,6 @@ https://gymvisual.com/". Its use and reuse are governed by Gym visual's Terms
 by `NOTICE.md` in this repository — NOT by the MIT license above. Cloning this
 repository does not grant you any license to the media; obtain your own from
 Gym visual.
+
+## Anatomical guide source
+The original Blender character is assembled from MakeHuman Community graphical assets (base mesh, morph targets, skeleton and weights), CC0 1.0 Universal, fixed at commit a8bc2d54ff0ac92e78ff71431b1023eda42bf482. Asset license: https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.ASSETS.md. Newly rendered clips do not use the Gym visual media.

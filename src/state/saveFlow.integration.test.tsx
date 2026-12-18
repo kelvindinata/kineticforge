@@ -493,6 +493,7 @@ describe('Milestone 1 & 2.5A Save Flow, Migration & Update Guard Integration', (
     fireEvent.click(screen.getByRole('button', { name: /close settings/i }));
     fireEvent.click(screen.getByRole('button', { name: /repeat instructions/i }));
     expect(screen.getByTestId('voice-coach-caption').textContent).toMatch(/dumbbell goblet squat/i);
+    fireEvent.click(screen.getByRole('button', {name:/start photo/i}));
     expect(screen.getByAltText(/dumbbell goblet squat start position/i)).toBeTruthy();
 
     await waitFor(() => {

@@ -1,7 +1,9 @@
+import { hasAnatomyGuide } from '../../data/anatomyGuides';
+import { AnatomyGuide } from './AnatomyGuide';
 import { useEffect, useState } from 'react';
 import { demoFrame, demos } from '../../engines/demoPoses';
 
-export function RoutineFigure({ id, title, active = true }: { id: string; title: string; active?: boolean }) {
+export function StickFigure({ id, title, active = true }: { id: string; title: string; active?: boolean }) {
   const [phase, setPhase] = useState(0);
   const seconds = demos[id]?.seconds;
   useEffect(() => {
@@ -28,4 +30,10 @@ export function RoutineFigure({ id, title, active = true }: { id: string; title:
     <circle cx={head[0]} cy={head[1]} r="7" fill="#dbeafe"/>
     {[hip, kneeR, elbowR].map(([x,y], i) => <circle key={i} cx={x} cy={y} r="1.8" fill="#203442"/>)}
   </svg>;
+}
+
+export function RoutineFigure({ id, title, active = true }: { id: string; title: string; active?: boolean }) {
+  return <div className={`mx-auto ${hasAnatomyGuide(id) ? 'h-52' : 'h-40'} w-full rounded-xl bg-[#090D16]`}>
+    <AnatomyGuide key={id} id={id} title={title} active={active} fallback={<StickFigure id={id} title={title} active={active}/>}/>
+  </div>;
 }

@@ -61,6 +61,8 @@ export type FormAssessmentResult =
       positioningTip: string;
     };
 
+export type RepConfidence = 'confirmed' | 'camera_auto' | 'unconfirmed';
+
 export interface WorkoutSetLog {
   id: string;
   clientToken: string;
@@ -95,6 +97,7 @@ export interface WorkoutSetLog {
   interruptedDurationSec?: number | null;
   unknownElapsedSec?: number | null;
   targetDurationSec?: number | null;
+  repConfidence?: RepConfidence;
 }
 
 export interface CustomTool {

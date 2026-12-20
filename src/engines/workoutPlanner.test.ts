@@ -165,4 +165,24 @@ describe('workoutPlanner', () => {
     saved = removeSavedWeight(saved, 5);
     expect(saved).toEqual([2.25, 10, 12.5]);
   });
+
+  it('excludes unconfirmed repConfidence logs from PR calculation', () => {
+    const pushup = getExerciseById('pushup')!;
+    const unconfirmed: WorkoutSetLog = {
+      id: 'uc-1',
+      clientToken: 't-uc',
+      timestampIso: '2026-12-21T01:00:00.000Z',
+      dateKey: '2026-12-21',
+      exerciseId: pushup.id,
+      loadMode: 'bw_tiered',
+      enteredWeightKg: 0,
+      reps: 18,
+      volumeKg: 0,
+      estimated1RM: null,
+      trackingMode: 'manual_reps_weight',
+      repConfidence: 'unconfirmed',
+    };
+    const prMap = recomputeExercisePRMap([unconfirmed]);
+    expect(prMap[pushup.id]).toBeUndefined();
+  });
 });

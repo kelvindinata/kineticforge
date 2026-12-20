@@ -115,7 +115,7 @@ export function recomputeExercisePRMap(logs: WorkoutSetLog[]): Record<string, Ex
   const map: Record<string, ExercisePRSummary> = {};
 
   for (const log of logs) {
-    if (log.trackingMode === 'duration' || log.reps <= 0) continue;
+    if (log.trackingMode === 'duration' || log.repConfidence === 'unconfirmed' || log.reps <= 0) continue;
     if (!map[log.exerciseId]) {
       map[log.exerciseId] = {
         prSetIds: new Set<string>(),

@@ -1,4 +1,8 @@
 import { timedPilotReps } from '../../engines/timedPilot';
+import { prefetchAnatomyGuides } from '../../adapters/offlineWarmup';
+import type { GeneratedCircuitWorkout } from '../../engines/circuitGenerator';
+import { CircuitPlayer } from './CircuitPlayer';
+import { CircuitStartCard } from './CircuitStartCard';
 import { AnatomyGuide } from './AnatomyGuide';
 import { StickFigure } from './RoutineFigure';
 import { hasAnatomyGuide } from '../../data/anatomyGuides';
@@ -112,8 +116,12 @@ export function TrainArena({
     deleteQuickWeight,
     refreshVault,
     activeQueue,
+    startWorkoutQueue,
+    commitCircuitIntervalLog,
+    editLoggedSet,
     setQueueIndex,
     setQueueStage,
+    setQueueCameraEnabled,
     setRoutineStepIndex,
     clearWorkoutQueue,
     persistActiveDraft,
@@ -212,9 +220,10 @@ export function TrainArena({
   const workDeadline = useRef(0);
   const followAlong = activeQueue?.followAlong === true;
   const timedPilot = activeQueue?.timedPilot === true;
+  const circuitMode = activeQueue?.circuitMode === true;
   const workSeconds = activeQueueItem?.workSeconds ?? exercise.defaultWorkSec;
-  const pilotRef = useRef(timedPilot);
-  pilotRef.current = timedPilot;
+  const pilotRef = useRef(timedPilot || circuitMode);
+  pilotRef.current = timedPilot || circuitMode;
   const pilotSessionRef = useRef<string | null>(null);
   pilotSessionRef.current = visible && timedPilot && activeQueue?.stage !== 'done' ? activeQueue?.sessionId ?? null : null;
   const [skippingPilot, setSkippingPilot] = useState(false);
@@ -1534,9 +1543,73 @@ export function TrainArena({
 
   const walkBackSec = walkBackTimer?.status === 'running' ? Math.ceil(walkBackTimer.remainingMs / 1000) : null;
 
+  const handleStartCircuit = (workout: GeneratedCircuitWorkout, cameraEnabled: boolean) => {
+    if (
+      interruptedDraft ||
+      isSetRunning ||
+      pendingSet !== null ||
+      walkBackTimer?.status === 'running'
+    ) {
+      return;
+    }
+    voiceCoach.unlock();
+    void warmUpEssentialVoiceClips();
+    prefetchAnatomyGuides([
+      ...workout.warmUp.map((s) => s.id),
+      ...workout.queueItems.map((i) => i.exercise.id),
+      ...workout.cooldown.map((s) => s.id),
+    ]);
+    startWorkoutQueue({
+      followAlong: false,
+      circuitMode: true,
+      cameraEnabled,
+      dateKey: todayDateKey(),
+      focusLabel: workout.title,
+      items: workout.queueItems,
+      warmUp: workout.warmUp,
+      cooldown: workout.cooldown,
+      waterBreakAfterIndex: workout.waterBreakAfterIndex,
+      blockLabelsByIndex: workout.blockLabelsByIndex,
+      cameraZonesByIndex: workout.cameraZonesByIndex,
+      initialStage: workout.warmUp.length > 0 ? 'warmup' : 'main',
+    });
+    if (cameraEnabled && !cameraActive && !cameraOpening.current) {
+      void handleToggleCamera();
+    }
+  };
+
+  const circuitCamera = {
+    active: cameraActive,
+    opening: openingCamera,
+    ready: poseStatus.modelState === 'ready',
+    repCount: liveHud.repCount,
+    trackingOk: liveHud.trackingOk,
+    statusMessage: liveHud.statusMessage,
+    error: cameraError,
+    toggle: () => {
+      void handleToggleCamera();
+    },
+    startTracking: () => {
+      trackerRef.current = createMovementTrackerState(exerciseRef.current.formTrackKind ?? 'squat');
+      pilotCameraWholeInterval.current = cameraActive && poseStatus.modelState === 'ready';
+      pilotCoverage.current = { started: performance.now(), last: 0, valid: 0, total: 0, gap: false };
+      isSetRunningRef.current = true;
+      isSetPausedRef.current = false;
+    },
+    stopTracking: () => {
+      isSetRunningRef.current = false;
+      isSetPausedRef.current = false;
+      return summarizeMovementSet(trackerRef.current);
+    },
+    wholeIntervalReliable: () => {
+      const c = pilotCoverage.current;
+      return pilotCameraWholeInterval.current && !c.gap && c.total >= 10 && c.valid / c.total >= 0.7;
+    },
+  };
+
   return (
     <div className="mx-auto w-full max-w-5xl space-y-3 overflow-x-clip px-3 pb-24 pt-3">
-      {lastBanner && (!timedPilot || lastBanner.kind !== 'success' || activeQueue?.stage === 'done') && (
+      {!circuitMode && lastBanner && (!timedPilot || lastBanner.kind !== 'success' || activeQueue?.stage === 'done') && (
         <div
           role="status"
           className={`flex items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs ${
@@ -1577,6 +1650,69 @@ export function TrainArena({
             </span>
           )}
         </div>
+      )}
+
+      {/* Dedicated Non-Blocking Circuit Mode Player */}
+      {circuitMode && activeQueue ? (
+        <div className="space-y-3">
+          <CircuitPlayer
+            visible={visible}
+            queue={activeQueue}
+            allLogs={state.workoutLogs}
+            allExercises={allExercises}
+            lastUsedWeightsKg={state.lastUsedWeightsKg}
+            voiceConfig={voiceConfig}
+            camera={circuitCamera}
+            onSetQueueStage={setQueueStage}
+            onSetRoutineStepIndex={setRoutineStepIndex}
+            onSetCameraEnabled={setQueueCameraEnabled}
+            onCommitInterval={commitCircuitIntervalLog}
+            onSaveEditedReps={(setId, reps, weightKg) => {
+              editLoggedSet(setId, weightKg, reps);
+            }}
+            onLogCooldownRecovery={(durationSec) => {
+              logRecoverySession('cooldown', durationSec);
+            }}
+            onActiveStateChange={(active) => setGuardFlag({ isSetActive: active })}
+            onExit={() => {
+              isSetRunningRef.current = false;
+              isSetPausedRef.current = false;
+              if (cameraActive) {
+                engineRef.current?.stopCamera();
+                setCameraActive(false);
+              }
+              setGuardFlag({ isSetActive: false });
+              clearWorkoutQueue();
+            }}
+            onOpenProgress={() => {
+              isSetRunningRef.current = false;
+              isSetPausedRef.current = false;
+              if (cameraActive) {
+                engineRef.current?.stopCamera();
+                setCameraActive(false);
+              }
+              setGuardFlag({ isSetActive: false });
+              clearWorkoutQueue();
+              onOpenProgress?.();
+            }}
+          />
+          {activeQueue.cameraEnabled && activeQueue.stage !== 'done' && (
+            <div className={cameraActive ? 'relative aspect-video max-w-sm overflow-hidden rounded-xl bg-black' : 'relative h-px overflow-hidden'}>
+              <video ref={videoRef} data-testid="tracking-camera-video" className="pointer-events-none absolute h-px w-px opacity-0" playsInline muted />
+              <canvas ref={canvasRef} className="h-full w-full object-contain" />
+            </div>
+          )}
+        </div>
+      ) : (
+        <>
+      {!activeQueue && !isSetRunning && !pendingSet && !focusMode && (
+        <CircuitStartCard
+          plan={state.plan}
+          logs={state.workoutLogs}
+          referenceDateKey={todayDateKey()}
+          disabled={!!interruptedDraft}
+          onStartCircuit={handleStartCircuit}
+        />
       )}
 
       {/* Guided Daily Workout Queue Banner (Auto-Populated from Plan Tab) */}
@@ -2366,6 +2502,8 @@ export function TrainArena({
           </div>
         </section>
       </div>}
+        </>
+      )}
     </div>
   );
 }

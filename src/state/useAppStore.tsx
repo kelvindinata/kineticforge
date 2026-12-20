@@ -9,6 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import { voiceCoach } from '../adapters/audioCoach';
+import type { CameraZone } from '../data/circuitPool';
+import type { ExerciseDefinition } from '../data/exercises';
 import {
   commitWorkoutLog,
   deleteMealLogWithTombstone,
@@ -96,6 +98,7 @@ import {
   type MealPreset,
   type MealsState,
   type PlanState,
+  type RepConfidence,
   type WorkoutSetLog,
   type ZeppState,
 } from '../types/domain';
@@ -177,6 +180,12 @@ export type WorkoutQueueStage = 'warmup' | 'main' | 'cooldown' | 'done';
 export interface ActiveWorkoutQueue {
   followAlong?: boolean;
   timedPilot?: boolean;
+  circuitMode?: boolean;
+  cameraEnabled?: boolean;
+  waterBreakAfterIndex?: number | null;
+  blockLabelsByIndex?: string[];
+  cameraZonesByIndex?: CameraZone[];
+  sessionSetIds?: string[];
   sessionId: string;
   dateKey: string;
   focusLabel: string;
@@ -189,9 +198,29 @@ export interface ActiveWorkoutQueue {
   completedSetsByIndex: Record<number, number>;
 }
 
+export interface CircuitIntervalCommitInput {
+  exercise: ExerciseDefinition;
+  sessionId: string;
+  dateKey: string;
+  enteredWeightKg: number;
+  reps: number;
+  repConfidence: RepConfidence;
+  workSec: number;
+  activeDurationSec: number;
+  restDurationSec?: number | null;
+  pausedDurationSec?: number | null;
+  formAssessment?: FormAssessmentResult;
+  advanceQueue?: boolean;
+}
+
 export interface StartWorkoutQueueInput {
   followAlong?: boolean;
   timedPilot?: boolean;
+  circuitMode?: boolean;
+  cameraEnabled?: boolean;
+  waterBreakAfterIndex?: number | null;
+  blockLabelsByIndex?: string[];
+  cameraZonesByIndex?: CameraZone[];
   dateKey: string;
   focusLabel: string;
   items: ResolvedPlanExercise[];
@@ -259,6 +288,9 @@ interface AppStoreContextValue {
   updatePendingSet: (patch: Partial<PendingSetConfirmation>) => void;
   discardPendingSet: () => void;
   confirmSavePendingSet: (weightKg: number, reps: number) => Promise<SavePendingResult>;
+  commitCircuitIntervalLog: (
+    input: CircuitIntervalCommitInput,
+  ) => Promise<{ ok: boolean; record?: WorkoutSetLog; error?: string }>;
   recordRest: (token: string, seconds: number) => void;
   editLoggedSet: (setId: string, weightKg: number, reps: number) => { ok: boolean; error?: string };
   removeLoggedSet: (setId: string) => { ok: boolean; error?: string };
@@ -281,6 +313,7 @@ interface AppStoreContextValue {
   startWorkoutQueue: (queue: StartWorkoutQueueInput) => void;
   setQueueIndex: (index: number) => void;
   setQueueStage: (stage: WorkoutQueueStage) => void;
+  setQueueCameraEnabled: (enabled: boolean) => void;
   setRoutineStepIndex: (index: number) => void;
   clearWorkoutQueue: () => void;
   exportBackup: () => Promise<{ json: string; filename: string; persistOk: boolean; error?: string }>;
@@ -781,6 +814,127 @@ export function AppStoreProvider({
     [pendingSet, isSavingSet, corruptRecoveryActive, enqueue, db],
   );
 
+  const commitCircuitIntervalLog = useCallback(
+    async (
+      input: CircuitIntervalCommitInput,
+    ): Promise<{ ok: boolean; record?: WorkoutSetLog; error?: string }> => {
+      if (corruptRecoveryActive) {
+        const error = 'Restore or dismiss corrupt data recovery before saving sets.';
+        setBanner({ kind: 'error', text: error });
+        return { ok: false, error };
+      }
+      const nowIso = new Date().toISOString();
+      const id = `set_${crypto.randomUUID()}`;
+      const clientToken = `circuit_${input.sessionId}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const safeReps = Math.max(0, Math.round(input.reps));
+      const isUnconfirmed = input.repConfidence === 'unconfirmed' || safeReps <= 0;
+      const trackingMode: TrackingCapability =
+        input.repConfidence === 'camera_auto' && safeReps > 0
+          ? 'pose_ai'
+          : !isUnconfirmed
+            ? 'manual_reps_weight'
+            : 'duration';
+      const metrics = isUnconfirmed
+        ? { volumeKg: 0, estimated1RM: null, bwTier: input.exercise.loadMode === 'bw_tiered' ? ('strict_bw' as const) : undefined }
+        : computeSetMetrics(input.exercise, input.enteredWeightKg, safeReps);
+      const sync = createSyncMetadata(id, nowIso, SCHEMA_VERSION, DEFAULT_OWNER_ID);
+      const candidate: WorkoutSetLog = {
+        id,
+        clientToken,
+        timestampIso: nowIso,
+        dateKey: input.dateKey,
+        exerciseId: input.exercise.id,
+        loadMode: input.exercise.loadMode,
+        enteredWeightKg: input.enteredWeightKg,
+        reps: safeReps,
+        volumeKg: metrics.volumeKg,
+        estimated1RM: metrics.estimated1RM,
+        bwTier: metrics.bwTier,
+        formAssessment: input.formAssessment,
+        ownerId: sync.ownerId,
+        createdAtIso: sync.createdAtIso,
+        updatedAtIso: sync.updatedAtIso,
+        revision: sync.revision,
+        deletedAtIso: sync.deletedAtIso,
+        schemaVersion: sync.schemaVersion,
+        sessionId: input.sessionId,
+        setType: 'working',
+        trackingMode,
+        activeDurationSec: input.activeDurationSec,
+        pausedDurationSec: input.pausedDurationSec ?? 0,
+        restDurationSec: input.restDurationSec ?? null,
+        targetDurationSec: input.workSec,
+        repConfidence: safeReps > 0 ? input.repConfidence : 'unconfirmed',
+      };
+
+      const currentState = stateRef.current;
+      const result = await enqueue(() =>
+        db.commitWorkoutLog(candidate, {
+          focusLabel: activeQueue?.focusLabel ?? 'Circuit Workout',
+          plannedDateKey: input.dateKey,
+          savedWeights: {
+            savedWeightsKg: currentState.savedWeightsKg,
+            lastUsedWeightsKg: currentState.lastUsedWeightsKg,
+          },
+          backupStatus: {
+            lastBackupAtIso: currentState.lastBackupAtIso,
+            setsSinceBackup: currentState.setsSinceBackup,
+          },
+        }),
+      );
+      if (!result.ok) {
+        const error = `Could not save circuit interval (${result.error}).`;
+        setBanner({ kind: 'error', text: error });
+        return { ok: false, error };
+      }
+
+      const latest = stateRef.current;
+      const committed = commitSetLog(latest.workoutLogs, result.record);
+      const nextState: AppState = {
+        ...latest,
+        workoutLogs: committed.nextLogs,
+        ...result.savedWeights,
+        ...result.backupStatus,
+        workoutSessions: result.session
+          ? [result.session, ...(latest.workoutSessions ?? []).filter((s) => s.id !== result.session?.id)]
+          : latest.workoutSessions,
+      };
+      stateRef.current = nextState;
+      setState(nextState);
+
+      setActiveQueue((prev) => {
+        if (!prev || prev.sessionId !== input.sessionId) return prev;
+        const sessionSetIds = prev.sessionSetIds?.includes(result.record.id)
+          ? prev.sessionSetIds
+          : [...(prev.sessionSetIds ?? []), result.record.id];
+        if (input.advanceQueue === false) {
+          return { ...prev, sessionSetIds };
+        }
+        const nextDone = (prev.completedSetsByIndex[prev.currentIndex] ?? 0) + 1;
+        const completedSetsByIndex = { ...prev.completedSetsByIndex, [prev.currentIndex]: nextDone };
+        const hasNext = prev.currentIndex < prev.items.length - 1;
+        if (hasNext) {
+          return {
+            ...prev,
+            sessionSetIds,
+            completedSetsByIndex,
+            currentIndex: prev.currentIndex + 1,
+          };
+        }
+        return {
+          ...prev,
+          sessionSetIds,
+          completedSetsByIndex,
+          stage: prev.cooldown.length > 0 ? 'cooldown' : 'done',
+          routineStepIndex: 0,
+        };
+      });
+
+      return { ok: true, record: result.record };
+    },
+    [corruptRecoveryActive, enqueue, db, activeQueue?.focusLabel],
+  );
+
   const deferredRest = useRef<{token:string;seconds:number}|null>(null);
   const recordRest = useCallback((token: string, seconds: number) => {
     const current = stateRef.current;
@@ -823,7 +977,18 @@ export function AppStoreProvider({
         setId,
         { enteredWeightKg: weightKg, reps },
         exercise,
-      ).map((l) => (l.id === setId ? bumpSyncMetadata(l, l.id, nowIso) : l));
+      ).map((l) => {
+        if (l.id !== setId) return l;
+        const promoted =
+          reps > 0 && (l.repConfidence === 'unconfirmed' || l.trackingMode === 'duration')
+            ? {
+                ...l,
+                repConfidence: 'confirmed' as const,
+                trackingMode: 'manual_reps_weight' as const,
+              }
+            : l;
+        return bumpSyncMetadata(promoted, promoted.id, nowIso);
+      });
       const updatedRecord = updatedLogs.find((l) => l.id === setId);
       const nextSessions = updatedRecord?.sessionId
         ? current.workoutSessions?.map((s) =>
@@ -1141,6 +1306,12 @@ export function AppStoreProvider({
       focusLabel: queue.focusLabel,
       followAlong: queue.followAlong,
       timedPilot: queue.timedPilot,
+      circuitMode: queue.circuitMode,
+      cameraEnabled: queue.cameraEnabled,
+      waterBreakAfterIndex: queue.waterBreakAfterIndex ?? null,
+      blockLabelsByIndex: queue.blockLabelsByIndex,
+      cameraZonesByIndex: queue.cameraZonesByIndex,
+      sessionSetIds: [],
       items: queue.items,
       warmUp,
       cooldown,
@@ -1164,6 +1335,10 @@ export function AppStoreProvider({
       if (!prev) return prev;
       return { ...prev, stage, routineStepIndex: 0 };
     });
+  }, []);
+
+  const setQueueCameraEnabled = useCallback((enabled: boolean) => {
+    setActiveQueue((prev) => (prev ? { ...prev, cameraEnabled: enabled } : prev));
   }, []);
 
   const setRoutineStepIndex = useCallback((index: number) => {
@@ -1413,6 +1588,7 @@ export function AppStoreProvider({
     updatePendingSet,
     discardPendingSet,
     confirmSavePendingSet,
+    commitCircuitIntervalLog,
     recordRest,
     editLoggedSet,
     removeLoggedSet,
@@ -1432,6 +1608,7 @@ export function AppStoreProvider({
     startWorkoutQueue,
     setQueueIndex,
     setQueueStage,
+    setQueueCameraEnabled,
     setRoutineStepIndex,
     clearWorkoutQueue,
     exportBackup,

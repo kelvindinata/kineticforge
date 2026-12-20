@@ -250,7 +250,7 @@ try {
   await until(ready, 'offline reload');
   assert.equal((await read('workoutLogs')).length, 1);
   await click('Exercise Library');
-  await until(()=>evaluate('document.querySelector("dialog[open]")?.innerText.includes("1347 results")'),'offline extended library');
+  await until(()=>evaluate('document.querySelector("dialog[open]")?.innerText.includes("1362 results")'),'offline extended library');
   assert.ok(await evaluate('document.querySelectorAll("dialog[open] [data-muscle-map]").length>10'));
   await evaluate(`const input = document.querySelector('dialog[open] input[type=search]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'3/4 sit-up');
@@ -309,10 +309,14 @@ try {
   await until(()=>evaluate('!!document.querySelector("dialog[open] summary")'),'plan library');
   await evaluate(`const dlg=document.querySelector('dialog[open]');
     dlg.querySelector('input[type=checkbox]').click();`);
-  await until(()=>evaluate('!dlg.innerText.includes("1347 results")'),'equipment filtering');
+  await until(()=>evaluate('!dlg.innerText.includes("1362 results")'),'equipment filtering');
   await evaluate(`dlg.querySelector('input[type=checkbox]').click();`);
-  await until(()=>evaluate('dlg.innerText.includes("1347 results")'),'clear equipment filter');
-  await evaluate(`[...dlg.querySelectorAll('summary')].find(e=>e.textContent.includes('3/4 sit-up')).click()`);
+  await until(()=>evaluate('dlg.innerText.includes("1362 results")'),'clear equipment filter');
+  await evaluate(`const s = dlg.querySelector('input[type=search]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(s,'3/4 sit-up');
+    s.dispatchEvent(new Event('input',{bubbles:true}));`);
+  await until(()=>evaluate('dlg.innerText.includes("1 result")'),'plan search');
+  await evaluate(`dlg.querySelector('summary').click()`);
   await evaluate(`dlg.querySelector('details[open] button').click()`);
   await until(async()=> (await read('documents')).some(d=>d.key==='planConfig'&&JSON.stringify(d).includes('ext_0001')),'persist imported exercise in plan');
   console.log('Offline library search, equipment filtering, Plan, illustrated routines and rotation passed');

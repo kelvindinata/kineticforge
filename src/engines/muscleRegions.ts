@@ -1,4 +1,5 @@
 import type { ExerciseDefinition } from '../data/exercises';
+import { CIRCUIT_EXTRA_MUSCLE_ROLES } from '../data/circuitMoves';
 
 const aliases = {
   chest: ['pectorals','upper chest'], shoulders: ['deltoids','delts','rear deltoids'],
@@ -50,6 +51,7 @@ const curated = new Map<string,Roles>(Object.entries({
   shadow_boxing:[[],['shoulders','obliques']], high_knees:[[],['hip flexors','calves']],
   mountain_climbers:[[],['abs','hip flexors','shoulders']], lateral_skaters:[[],['glutes','quads']],
   burpees:[[],['quads','glutes','chest']],
+  ...CIRCUIT_EXTRA_MUSCLE_ROLES,
 } satisfies Record<string,Roles>));
 
 export function muscleRegions({ id, library }: Pick<ExerciseDefinition, 'id' | 'library'>) {

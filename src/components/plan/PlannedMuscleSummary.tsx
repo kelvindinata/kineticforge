@@ -4,14 +4,14 @@ import { summarizePlannedMuscles } from '../../engines/plannedMuscles';
 import type { ResolvedWorkoutDay } from '../../engines/planEngine';
 import type { Region } from '../../engines/muscleRegions';
 
-export function PlannedMuscleSummary({ day }: { day: ResolvedWorkoutDay }) {
+export function PlannedMuscleSummary({ day, testId = 'planned-muscle-summary' }: { day: ResolvedWorkoutDay; testId?: string }) {
   const summary = useMemo(() => summarizePlannedMuscles(day.exercises), [day.exercises]);
   const pattern = useId();
   const byRegion = new Map(summary.regions.map(r => [r.region, r]));
   const main = summary.regions.filter(r => r.primarySets > 0);
   const assist = summary.regions.filter(r => !r.primarySets && (r.supportingSets || r.conditioningRounds));
   return (
-    <section data-testid="planned-muscle-summary" aria-label="Planned muscle targets"
+    <section data-testid={testId} aria-label="Planned muscle targets"
       className="mb-3 space-y-3 rounded-xl border border-white/10 bg-[#090D16] p-3 text-xs">
       <div className="flex flex-wrap items-center justify-between gap-1">
         <h4 className="text-sm font-bold text-slate-100">Targeted muscles</h4>

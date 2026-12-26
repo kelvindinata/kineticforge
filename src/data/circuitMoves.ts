@@ -1,4 +1,5 @@
 import { EXERCISES, type ExerciseDefinition } from './exercises';
+import { CC0_EXTRA_EXERCISES } from './cc0VideoMoves';
 import type { Region } from '../engines/muscleRegions';
 
 type Roles = [Region[], Region[]];
@@ -399,6 +400,7 @@ export const CIRCUIT_EXTRA_EXERCISES: ExerciseDefinition[] = [
 export const ALL_CURATED_EXERCISES: ExerciseDefinition[] = [
   ...EXERCISES,
   ...CIRCUIT_EXTRA_EXERCISES,
+  ...CC0_EXTRA_EXERCISES,
 ];
 
 export const CIRCUIT_EXTRA_MUSCLE_ROLES: Record<string, Roles> = {

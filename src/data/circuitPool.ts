@@ -15,6 +15,8 @@ export type CameraZone = 'standing' | 'floor' | 'either';
 
 export type CircuitTrackingMode = 'auto_rep' | 'manual_rep' | 'hold';
 
+export type JointStressTag = 'knee' | 'shoulder' | 'low_back' | 'wrist';
+
 export interface CircuitMoveMeta {
   exerciseId: string;
   sourceVideoIds: string[];
@@ -24,6 +26,7 @@ export interface CircuitMoveMeta {
   trackingMode: CircuitTrackingMode;
   defaultWorkSec: number;
   defaultRestSec: number;
+  jointStress?: JointStressTag[];
 }
 
 export interface CircuitSourceBlock {
@@ -49,42 +52,62 @@ export interface CircuitSourceTemplate {
 
 export const CIRCUIT_POOL: CircuitMoveMeta[] = [
   // Standing Bodyweight / Lower / Cardio / HIIT
-  { exerciseId: 'bodyweight_squat', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'auto_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'bodyweight_hinge', sourceVideoIds: ['oliver_30m_hiit', 'oliver_60m_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'auto_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'bodyweight_squat', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'auto_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['knee'] },
+  { exerciseId: 'bodyweight_hinge', sourceVideoIds: ['oliver_30m_hiit', 'oliver_60m_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'auto_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['low_back'] },
   { exerciseId: 'jumping_jacks', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'cardio', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
   { exerciseId: 'shadow_boxing', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'cardio', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'high_knees', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'cardio', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'lateral_skaters', sourceVideoIds: ['oliver_30m_hiit', 'oliver_60m_db'], verifiedInVideo: false, circuitRole: 'functional', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
-  { exerciseId: 'burpees', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'finisher', cameraZone: 'either', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'surfer_jumps', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'cardio', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
+  { exerciseId: 'high_knees', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'cardio', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['knee'] },
+  { exerciseId: 'lateral_skaters', sourceVideoIds: ['oliver_30m_hiit', 'oliver_60m_db'], verifiedInVideo: false, circuitRole: 'functional', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['knee'] },
+  { exerciseId: 'burpees', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'finisher', cameraZone: 'either', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['knee', 'wrist'] },
+  { exerciseId: 'surfer_jumps', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'cardio', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['knee'] },
   { exerciseId: 'side_shuffles', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'cardio', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
 
   // Standing Dumbbell
-  { exerciseId: 'goblet_squat', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'auto_rep', defaultWorkSec: 40, defaultRestSec: 20 },
-  { exerciseId: 'db_rdl', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'auto_rep', defaultWorkSec: 40, defaultRestSec: 20 },
-  { exerciseId: 'db_lunge', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'goblet_squat', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'auto_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['knee'] },
+  { exerciseId: 'db_rdl', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'auto_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['low_back'] },
+  { exerciseId: 'db_lunge', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['knee'] },
   { exerciseId: 'db_calf_raise', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
-  { exerciseId: 'db_overhead_press', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'auto_rep', defaultWorkSec: 40, defaultRestSec: 20 },
-  { exerciseId: 'db_row', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'db_overhead_press', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'auto_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
+  { exerciseId: 'db_row', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['low_back'] },
   { exerciseId: 'db_bicep_curl', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
   { exerciseId: 'db_lateral_raise', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
-  { exerciseId: 'db_thruster', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'functional', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'db_thruster', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'functional', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['knee', 'shoulder'] },
 
   // Floor Upper / Glutes / Core / Finisher
-  { exerciseId: 'pushup', sourceVideoIds: ['oliver_30m_hiit', 'oliver_60m_db'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'auto_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'incline_pushup', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'finisher', cameraZone: 'floor', trackingMode: 'auto_rep', defaultWorkSec: 40, defaultRestSec: 20 },
-  { exerciseId: 'pike_pushup', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: false, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'db_floor_press', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'pushup', sourceVideoIds: ['oliver_30m_hiit', 'oliver_60m_db'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'auto_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['shoulder', 'wrist'] },
+  { exerciseId: 'incline_pushup', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'finisher', cameraZone: 'floor', trackingMode: 'auto_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder', 'wrist'] },
+  { exerciseId: 'pike_pushup', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: false, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['shoulder', 'wrist'] },
+  { exerciseId: 'db_floor_press', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
   { exerciseId: 'glute_bridge', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'lower', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
-  { exerciseId: 'plank_shoulder_tap', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'plank_up_down', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'mountain_climbers', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: false, circuitRole: 'finisher', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'plank_interval', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'hold', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'plank_shoulder_tap', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['shoulder', 'wrist'] },
+  { exerciseId: 'plank_up_down', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['shoulder', 'wrist'] },
+  { exerciseId: 'mountain_climbers', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: false, circuitRole: 'finisher', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['wrist'] },
+  { exerciseId: 'plank_interval', sourceVideoIds: ['oliver_60m_db'], verifiedInVideo: false, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'hold', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
   { exerciseId: 'dead_bug', sourceVideoIds: ['oliver_30m_hiit', 'oliver_60m_db'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'bicycle_crunch', sourceVideoIds: ['oliver_30m_hiit', 'oliver_60m_db'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
-  { exerciseId: 'flutter_kicks', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
+  { exerciseId: 'bicycle_crunch', sourceVideoIds: ['oliver_30m_hiit', 'oliver_60m_db'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['low_back'] },
+  { exerciseId: 'flutter_kicks', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['low_back'] },
   { exerciseId: 'heel_taps', sourceVideoIds: ['oliver_30m_hiit'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
   { exerciseId: 'reverse_crunch', sourceVideoIds: ['oliver_30m_hiit', 'oliver_60m_db'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15 },
+
+  // CC0-1.0 Home / Dumbbell Additions (namnq/workout-free-videos@v2.2.0)
+  { exerciseId: 'db_front_raise', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
+  { exerciseId: 'db_reverse_fly', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['low_back'] },
+  { exerciseId: 'db_hammer_curl', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'db_farmers_walk', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'functional', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'db_shrug', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'db_side_bend', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['low_back'] },
+  { exerciseId: 'db_stiff_leg_deadlift', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['low_back'] },
+  { exerciseId: 'bw_calf_raise', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'bw_jump_squat', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'cardio', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['knee'] },
+  { exerciseId: 'curtsy_lunge', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['knee'] },
+  { exerciseId: 'lateral_lunge_reach', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'functional', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['knee'] },
+  { exerciseId: 'glute_kickback', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'nordic_hamstring_curl', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['knee'] },
+  { exerciseId: 'superman', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'sit_up', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['low_back'] },
+  { exerciseId: 'lying_leg_raise', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['low_back'] },
+  { exerciseId: 'side_plank_hip_dip', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
+  { exerciseId: 'rollover_v_sit', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
 ];
 
 export const CIRCUIT_SOURCE_TEMPLATES: CircuitSourceTemplate[] = [

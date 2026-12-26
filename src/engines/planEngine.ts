@@ -2,6 +2,7 @@ import { GEAR_PRESETS } from '../data/equipment';
 import { imported } from '../data/catalog';
 import { EXERCISES, type ExerciseDefinition } from '../data/exercises';
 import { CIRCUIT_EXTRA_EXERCISES } from '../data/circuitMoves';
+import { CC0_EXTRA_EXERCISES } from '../data/cc0VideoMoves';
 import { exerciseFocus, pickWarmupAndCooldown, type RoutineFocus, type RoutineStep } from '../data/routines';
 import { DAY_WORKOUT_FOCUSES, getSplitTemplateById } from '../data/splits';
 import type {
@@ -80,7 +81,7 @@ function customToExerciseDef(custom: CustomExercise): ExerciseDefinition {
 export function getAllAvailableExercises(plan: PlanState): ExerciseDefinition[] {
   const seen = new Set<string>();
   const out: ExerciseDefinition[] = [];
-  for (const ex of [...EXERCISES, ...CIRCUIT_EXTRA_EXERCISES, ...plan.customExercises.map(customToExerciseDef), ...imported]) {
+  for (const ex of [...EXERCISES, ...CIRCUIT_EXTRA_EXERCISES, ...CC0_EXTRA_EXERCISES, ...plan.customExercises.map(customToExerciseDef), ...imported]) {
     if (seen.has(ex.id)) continue;
     seen.add(ex.id);
     out.push(ex);

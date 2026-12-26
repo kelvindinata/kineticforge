@@ -29,7 +29,7 @@ export default defineConfig(({ mode }) => {
           // Keep initial SW precache small (<850 KiB) so Android Chrome installs & activates in <1s.
           // Large MediaPipe WASM/model and exercise photos are cached permanently via CacheFirst runtimeCaching + background warm-up.
           globPatterns: ['**/*.{js,css,html,png,svg,bin}', 'coach-preview/*.webp'],
-          globIgnores: ['**/mediapipe/**', '**/exercise-guides/**', '**/audio/voice/**', '**/firebase-sync-*.js'],
+          globIgnores: ['**/mediapipe/**', '**/exercise-guides/**', '**/video-guides/**', '**/audio/voice/**', '**/firebase-sync-*.js'],
           clientsClaim: true,
           cleanupOutdatedCaches: true,
           runtimeCaching: [
@@ -67,6 +67,15 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: 'kineticforge-anatomy-v1',
                 expiration: { maxEntries: 160, maxAgeSeconds: 60 * 60 * 24 * 365 },
+                cacheableResponse: { statuses: [200] },
+              },
+            },
+            {
+              urlPattern: /\/video-guides\/.+\.mp4$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'kineticforge-video-guides-v1',
+                expiration: { maxEntries: 64, maxAgeSeconds: 60 * 60 * 24 * 365 },
                 cacheableResponse: { statuses: [200] },
               },
             },

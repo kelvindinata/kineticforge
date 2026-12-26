@@ -39,3 +39,6 @@ Gym visual.
 
 ## Anatomical guide source
 The original Blender character is assembled from MakeHuman Community graphical assets (base mesh, morph targets, skeleton and weights), CC0 1.0 Universal, fixed at commit a8bc2d54ff0ac92e78ff71431b1023eda42bf482. Asset license: https://github.com/makehumancommunity/makehuman/blob/a8bc2d54ff0ac92e78ff71431b1023eda42bf482/LICENSE.ASSETS.md. Newly rendered clips do not use the Gym visual media.
+
+## Home & Dumbbell Exercise Video Guides (CC0)
+Self-hosted bodyweight and dumbbell demonstration loops under `public/video-guides/` (35 clips, excluded from initial Service Worker precache and cached on-demand via `CacheFirst`) are sourced from `namnq/workout-free-videos` tag `v2.2.0` (commit `40ec65fc6587397f1b026e14319780ff7424eb58`): https://github.com/namnq/workout-free-videos. License: **CC0 1.0 Universal (Public Domain Dedication)**. No attribution is required; SHA-256 checksums are recorded in `public/video-guides/manifest.json`.

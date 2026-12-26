@@ -6,6 +6,7 @@ import {
   getCircuitMoveMeta,
   type CameraZone,
   type CircuitRole,
+  type JointStressTag,
 } from '../data/circuitPool';
 import { pickWarmupAndCooldown, type RoutineFocus, type RoutineStep } from '../data/routines';
 import type { PlanState, WorkoutSetLog } from '../types/domain';
@@ -27,6 +28,7 @@ export interface CircuitGeneratorInput {
   logs: WorkoutSetLog[];
   referenceDateKey: string;
   seed?: number;
+  avoidJointStress?: JointStressTag[];
 }
 
 export interface GeneratedCircuitBlock {
@@ -306,12 +308,26 @@ export function generateCircuitWorkout(input: CircuitGeneratorInput): GeneratedC
     weeklyMuscles.sortedRegions.map((r) => [r.region, r.workingExposure]),
   );
 
-  const eligiblePool = CIRCUIT_POOL.filter((meta) => {
+  const avoidStress = new Set<JointStressTag>(input.avoidJointStress ?? []);
+  const jointFilteredPool = CIRCUIT_POOL.filter((meta) => {
     if (excluded.has(meta.exerciseId)) return false;
     const ex = getCircuitExerciseById(meta.exerciseId);
     if (!ex) return false;
-    return allowEquipment(ex.requiredToolIds, input.equipment, owned);
+    if (!allowEquipment(ex.requiredToolIds, input.equipment, owned)) return false;
+    if (avoidStress.size > 0 && meta.jointStress?.some((tag) => avoidStress.has(tag))) return false;
+    return true;
   });
+
+  // Only fall back to ignoring jointStress if filtering eliminated every single move.
+  const eligiblePool =
+    jointFilteredPool.length > 0
+      ? jointFilteredPool
+      : CIRCUIT_POOL.filter((meta) => {
+          if (excluded.has(meta.exerciseId)) return false;
+          const ex = getCircuitExerciseById(meta.exerciseId);
+          if (!ex) return false;
+          return allowEquipment(ex.requiredToolIds, input.equipment, owned);
+        });
 
   const usedIds = new Set<string>();
   const scoreMove = (exerciseId: string): number => {

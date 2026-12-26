@@ -1,5 +1,5 @@
 import { timedPilotReps } from '../../engines/timedPilot';
-import { prefetchAnatomyGuides } from '../../adapters/offlineWarmup';
+import { prefetchAnatomyGuides, prefetchVideoGuides } from '../../adapters/offlineWarmup';
 import type { GeneratedCircuitWorkout } from '../../engines/circuitGenerator';
 import { CircuitPlayer } from './CircuitPlayer';
 import { CircuitStartCard } from './CircuitStartCard';
@@ -1559,6 +1559,9 @@ export function TrainArena({
       ...workout.queueItems.map((i) => i.exercise.id),
       ...workout.cooldown.map((s) => s.id),
     ]);
+    if (!cameraEnabled) {
+      prefetchVideoGuides(workout.queueItems.map((i) => i.exercise.id));
+    }
     startWorkoutQueue({
       followAlong: false,
       circuitMode: true,

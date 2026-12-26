@@ -250,7 +250,7 @@ try {
   await until(ready, 'offline reload');
   assert.equal((await read('workoutLogs')).length, 1);
   await click('Exercise Library');
-  await until(()=>evaluate('document.querySelector("dialog[open]")?.innerText.includes("1362 results")'),'offline extended library');
+  await until(()=>evaluate('document.querySelector("dialog[open]")?.innerText.includes("1388 results")'),'offline extended library');
   assert.ok(await evaluate('document.querySelectorAll("dialog[open] [data-muscle-map]").length>10'));
   await evaluate(`const input = document.querySelector('dialog[open] input[type=search]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,'3/4 sit-up');
@@ -309,9 +309,9 @@ try {
   await until(()=>evaluate('!!document.querySelector("dialog[open] summary")'),'plan library');
   await evaluate(`const dlg=document.querySelector('dialog[open]');
     dlg.querySelector('input[type=checkbox]').click();`);
-  await until(()=>evaluate('!dlg.innerText.includes("1362 results")'),'equipment filtering');
+  await until(()=>evaluate('!dlg.innerText.includes("1388 results")'),'equipment filtering');
   await evaluate(`dlg.querySelector('input[type=checkbox]').click();`);
-  await until(()=>evaluate('dlg.innerText.includes("1362 results")'),'clear equipment filter');
+  await until(()=>evaluate('dlg.innerText.includes("1388 results")'),'clear equipment filter');
   await evaluate(`const s = dlg.querySelector('input[type=search]');
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(s,'3/4 sit-up');
     s.dispatchEvent(new Event('input',{bubbles:true}));`);

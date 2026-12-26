@@ -106,4 +106,22 @@ describe('generateCircuitWorkout', () => {
     expect(workout.blocks.length).toBeGreaterThanOrEqual(6);
     expect(workout.waterBreakAfterIndex).not.toBeNull();
   });
+
+  it('filters out knee-stress moves when avoidJointStress includes knee', () => {
+    const workout = generateCircuitWorkout({
+      focus: 'full_body',
+      equipment: 'dumbbells',
+      durationMin: 30,
+      avoidJointStress: ['knee'],
+      plan: basePlan,
+      logs: [],
+      referenceDateKey: '2026-12-21',
+      seed: 4,
+    });
+    expect(workout.queueItems.length).toBeGreaterThan(0);
+    const ids = new Set(workout.queueItems.map((i) => i.exercise.id));
+    for (const stressed of ['goblet_squat', 'bodyweight_squat', 'bw_jump_squat', 'curtsy_lunge', 'db_lunge']) {
+      expect(ids.has(stressed), `Expected ${stressed} to be excluded for knee-friendly mode`).toBe(false);
+    }
+  });
 });

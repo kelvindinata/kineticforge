@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Camera, Clock, Play, Shuffle, Sparkles } from 'lucide-react';
-import { CIRCUIT_SOURCE_TEMPLATES } from '../../data/circuitPool';
+import { CIRCUIT_SOURCE_TEMPLATES, type JointStressTag } from '../../data/circuitPool';
 import {
   generateCircuitWorkout,
   type CircuitDurationMin,
@@ -50,7 +50,14 @@ export function CircuitStartCard({
   const [durationMin, setDurationMin] = useState<CircuitDurationMin>(30);
   const [sourceTemplateId, setSourceTemplateId] = useState<string | null>(null);
   const [cameraEnabled, setCameraEnabled] = useState(false);
+  const [avoidJointStress, setAvoidJointStress] = useState<JointStressTag[]>([]);
   const [seed, setSeed] = useState(1);
+
+  const toggleJointFilter = (tag: JointStressTag) => {
+    setAvoidJointStress((prev) =>
+      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
+    );
+  };
 
   const workout = useMemo(
     () =>
@@ -59,12 +66,13 @@ export function CircuitStartCard({
         equipment,
         durationMin,
         sourceTemplateId,
+        avoidJointStress,
         plan,
         logs,
         referenceDateKey,
         seed,
       }),
-    [focus, equipment, durationMin, sourceTemplateId, plan, logs, referenceDateKey, seed],
+    [focus, equipment, durationMin, sourceTemplateId, avoidJointStress, plan, logs, referenceDateKey, seed],
   );
 
   const summaryDay = useMemo<ResolvedWorkoutDay>(
@@ -195,6 +203,32 @@ export function CircuitStartCard({
                 {min}m
               </button>
             ))}
+          </div>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Joint-friendly filters">
+            {(
+              [
+                { tag: 'knee', label: 'Knee-friendly' },
+                { tag: 'low_back', label: 'Low-back-friendly' },
+              ] as const
+            ).map(({ tag, label }) => {
+              const active = avoidJointStress.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => toggleJointFilter(tag)}
+                  className={`min-h-[44px] rounded-xl border px-3 text-xs font-semibold ${
+                    active
+                      ? 'border-emerald-400/60 bg-emerald-500/20 text-emerald-100'
+                      : 'border-white/10 bg-[#090D16] text-slate-300 hover:bg-white/5'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
           </div>
         </div>
       )}

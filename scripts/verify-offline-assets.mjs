@@ -64,15 +64,35 @@ if (!fs.existsSync(anatomyManifest)) {
   if (anatomyCount < 25) missing.push('anatomy inventory is incomplete');
 }
 
+// Verify self-hosted CC0 home/dumbbell exercise video guides (cached on demand, not precached).
+const videoGuideManifest = path.join(ROOT, 'public/video-guides/manifest.json');
+let videoGuideCount = 0;
+if (!fs.existsSync(videoGuideManifest)) {
+  missing.push('public/video-guides/manifest.json');
+} else {
+  const vm = JSON.parse(fs.readFileSync(videoGuideManifest, 'utf8'));
+  const entries = Object.values(vm.clips ?? {});
+  videoGuideCount = entries.length;
+  if (videoGuideCount < 35) {
+    missing.push(`public/video-guides/manifest.json (expected >= 35 clips, found ${videoGuideCount})`);
+  }
+  for (const clip of entries) {
+    const rel = clip?.file;
+    if (!rel || !/^video-guides\/[a-z0-9-]+\.mp4$/.test(rel) || !fs.existsSync(path.join(ROOT, 'public', rel)) || fs.statSync(path.join(ROOT, 'public', rel)).size < 512) {
+      missing.push(`public/${rel}`);
+    }
+  }
+}
+
 if (missing.length > 0) {
   console.error('BUILD FAILED — Required offline PWA / MediaPipe / Voice assets are missing:');
   for (const item of missing) {
     console.error(`  - ${item}`);
   }
-  console.error('Run `npm run assets:mediapipe` or `npm run voice:generate` to populate missing assets.');
+  console.error('Run `npm run assets:mediapipe`, `npm run voice:generate`, or `node scripts/fetch-cc0-videos.mjs` to populate missing assets.');
   process.exit(1);
 }
 
 console.log(
-  `Offline asset verification passed (MediaPipe WASM, pose_landmarker_lite.task, PWA icons, ${verifiedVoiceClips} Brian Neural MP3 clips, and ${anatomyCount} anatomical guide mappings present).`,
+  `Offline asset verification passed (MediaPipe WASM, pose_landmarker_lite.task, PWA icons, ${verifiedVoiceClips} Brian Neural MP3 clips, ${anatomyCount} anatomical guide mappings, and ${videoGuideCount} CC0 video guides present).`,
 );

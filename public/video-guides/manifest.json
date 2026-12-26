@@ -1,0 +1,255 @@
+{
+  "source": "https://github.com/namnq/workout-free-videos",
+  "version": "v2.2.0",
+  "commit": "40ec65fc6587397f1b026e14319780ff7424eb58",
+  "license": "CC0-1.0",
+  "count": 35,
+  "totalBytes": 15113864,
+  "clips": {
+    "pushup": {
+      "file": "video-guides/push-up.mp4",
+      "slug": "push-up",
+      "bytes": 454253,
+      "sha256": "ca962fe49ade5e3da1bcb4753c1cc477eecedec94acfad5fd20b8bab0f8d23a7",
+      "durationSec": 6.7
+    },
+    "goblet_squat": {
+      "file": "video-guides/dumbbell-goblet-squat.mp4",
+      "slug": "dumbbell-goblet-squat",
+      "bytes": 306857,
+      "sha256": "39c0a81cbc21d9fc99ceb5e25abafb519eb50e7b88c89e82c4a2a461e1e09cd8",
+      "durationSec": 4.2
+    },
+    "db_rdl": {
+      "file": "video-guides/dumbbell-romanian-deadlift.mp4",
+      "slug": "dumbbell-romanian-deadlift",
+      "bytes": 432524,
+      "sha256": "b98fb5cffd6af912510759e65e478db1bfaab5e52f36adcf76f5a61127464c95",
+      "durationSec": 9.3
+    },
+    "db_row": {
+      "file": "video-guides/bent-over-dumbbell-row.mp4",
+      "slug": "bent-over-dumbbell-row",
+      "bytes": 353855,
+      "sha256": "aa8bfae7fa0cd62065d6ebe61b766738bf4633f5cfa803b5c69f781cdc27d1c3",
+      "durationSec": 6
+    },
+    "db_lateral_raise": {
+      "file": "video-guides/dumbbell-lateral-raise.mp4",
+      "slug": "dumbbell-lateral-raise",
+      "bytes": 317798,
+      "sha256": "a9add5a9e8d0aaa4b5667bc11e3422c802a3a35942011de18cfd04b37d1f3e18",
+      "durationSec": 6.8
+    },
+    "db_bicep_curl": {
+      "file": "video-guides/alternating-standing-dumbbell-curl.mp4",
+      "slug": "alternating-standing-dumbbell-curl",
+      "bytes": 211959,
+      "sha256": "0465b43c0d93f74cb0428bdff85ad026471d08939a388dd43942b98ee482b4dd",
+      "durationSec": 4.8
+    },
+    "dead_bug": {
+      "file": "video-guides/dead-bug.mp4",
+      "slug": "dead-bug",
+      "bytes": 353641,
+      "sha256": "27b74c4a755772f519b1a8a2ddf9539680f64a2ae781c8c4afc1a42d8738eb10",
+      "durationSec": 4.7
+    },
+    "glute_bridge": {
+      "file": "video-guides/bodyweight-glute-bridge.mp4",
+      "slug": "bodyweight-glute-bridge",
+      "bytes": 430006,
+      "sha256": "2ba2116b8447ab7f59cc92d0792673ed8fcf00e5472b177cf95de28f12bd8cbe",
+      "durationSec": 6.5
+    },
+    "db_lunge": {
+      "file": "video-guides/dumbbell-walking-lunge.mp4",
+      "slug": "dumbbell-walking-lunge",
+      "bytes": 1015919,
+      "sha256": "81fe03943392ad354e34973107285a8d5077979eb0c9598baf7e0d5c1a771c06",
+      "durationSec": 12.7
+    },
+    "db_front_raise": {
+      "file": "video-guides/dumbbell-front-raise.mp4",
+      "slug": "dumbbell-front-raise",
+      "bytes": 226708,
+      "sha256": "a2be213665391bac98160f393eeb22001e630615106b1d64707c4a817f1de26b",
+      "durationSec": 4.3
+    },
+    "db_reverse_fly": {
+      "file": "video-guides/bent-over-dumbbell-reverse-fly.mp4",
+      "slug": "bent-over-dumbbell-reverse-fly",
+      "bytes": 326201,
+      "sha256": "aff2bd08d4cb687f3e4f1918c8196b983d72cac1c8b33abe46c7d6ab0dc06b32",
+      "durationSec": 4.5
+    },
+    "db_hammer_curl": {
+      "file": "video-guides/standing-hammer-curl.mp4",
+      "slug": "standing-hammer-curl",
+      "bytes": 268462,
+      "sha256": "f90a9a3afe400bb1a303244763a9ad49a933848c07ebb2f44303a4762594a97d",
+      "durationSec": 5
+    },
+    "db_farmers_walk": {
+      "file": "video-guides/farmers-walk.mp4",
+      "slug": "farmers-walk",
+      "bytes": 727110,
+      "sha256": "469d4731aac5046ee4d9c3a9a71b6338f1f1065139e55519b5cdd54b10bda976",
+      "durationSec": 6.5
+    },
+    "db_shrug": {
+      "file": "video-guides/dumbbell-shrug.mp4",
+      "slug": "dumbbell-shrug",
+      "bytes": 395334,
+      "sha256": "10a75b59e6f8a6fabe17a3d6541da6e252c22edfe266ccaf6765f5e40215d8fb",
+      "durationSec": 8
+    },
+    "db_side_bend": {
+      "file": "video-guides/dumbbell-side-bends.mp4",
+      "slug": "dumbbell-side-bends",
+      "bytes": 218988,
+      "sha256": "2d6bb219329c4b3dfe038215069a9d55bd269b37e78ac72ae05a84cf7dfc9617",
+      "durationSec": 4.5
+    },
+    "db_stiff_leg_deadlift": {
+      "file": "video-guides/dumbbell-stiff-leg-deadlift.mp4",
+      "slug": "dumbbell-stiff-leg-deadlift",
+      "bytes": 320014,
+      "sha256": "4aff17d2508ffb3588ae8e37f2531d68a2be776f96d690a3781aea74fa14eec0",
+      "durationSec": 8.3
+    },
+    "bw_calf_raise": {
+      "file": "video-guides/bodyweight-standing-calf-raise.mp4",
+      "slug": "bodyweight-standing-calf-raise",
+      "bytes": 213477,
+      "sha256": "fea63d7dc052c0947a4e0ca11793498805ce2df7bdd038cc458f9cc548feb751",
+      "durationSec": 3
+    },
+    "bw_jump_squat": {
+      "file": "video-guides/bodyweight-jump-squat.mp4",
+      "slug": "bodyweight-jump-squat",
+      "bytes": 256900,
+      "sha256": "52585247b1c49ff894ecfd5baea108c0572bb4ab55a1262229b2766d383b9f58",
+      "durationSec": 4.3
+    },
+    "curtsy_lunge": {
+      "file": "video-guides/curtsy-lunge.mp4",
+      "slug": "curtsy-lunge",
+      "bytes": 404049,
+      "sha256": "025f18c28b29605cc0702d4bfa92298dcd4e9f5a51d6a5f9971ecb7341503b1e",
+      "durationSec": 5.7
+    },
+    "glute_kickback": {
+      "file": "video-guides/glute-kick-back.mp4",
+      "slug": "glute-kick-back",
+      "bytes": 297297,
+      "sha256": "361cfb0129fc902b2e6cfd7c55e0801501ceb48971c47042a952def48f7958ee",
+      "durationSec": 4.5
+    },
+    "nordic_hamstring_curl": {
+      "file": "video-guides/nordic-hamstring-curl.mp4",
+      "slug": "nordic-hamstring-curl",
+      "bytes": 625988,
+      "sha256": "ebe48b779a3e0d6d05ae6da4c0e169141ad6ac0d8f79b07378d9165082df044a",
+      "durationSec": 8
+    },
+    "superman": {
+      "file": "video-guides/superman.mp4",
+      "slug": "superman",
+      "bytes": 507965,
+      "sha256": "3338ecce8e2991629c79fc7d4315dfd94c679ee18531614c8de716b7466f97bd",
+      "durationSec": 8
+    },
+    "sit_up": {
+      "file": "video-guides/sit-up.mp4",
+      "slug": "sit-up",
+      "bytes": 355090,
+      "sha256": "c627ecaf66037b3b7865dfa611c9d4f1db576758e625bb235bd537f5281bf314",
+      "durationSec": 5
+    },
+    "lying_leg_raise": {
+      "file": "video-guides/lying-floor-leg-raise.mp4",
+      "slug": "lying-floor-leg-raise",
+      "bytes": 593734,
+      "sha256": "00d60f108cf9e28b55ca1871c777d78359f6bfb070ca604ee8074a2028f36716",
+      "durationSec": 8
+    },
+    "side_plank_hip_dip": {
+      "file": "video-guides/side-plank-with-hip-dip.mp4",
+      "slug": "side-plank-with-hip-dip",
+      "bytes": 188361,
+      "sha256": "e4ad2da691c03a946c35188c4d04391ed3d98df93b86f501d1575d94fbed743a",
+      "durationSec": 4
+    },
+    "rollover_v_sit": {
+      "file": "video-guides/rollover-into-v-sits.mp4",
+      "slug": "rollover-into-v-sits",
+      "bytes": 621886,
+      "sha256": "f9305eb3fd9691eb36509e11fe7e50e413f15bbdd98ba18082b00f63393804c1",
+      "durationSec": 6.8
+    },
+    "hip_crossover_90_90": {
+      "file": "video-guides/90-90-hip-crossover.mp4",
+      "slug": "90-90-hip-crossover",
+      "bytes": 349763,
+      "sha256": "fa10251364c4b513314afababd053ac070008a2973b601fec2e1689a5ed8d4c8",
+      "durationSec": 4.5
+    },
+    "lateral_lunge_reach": {
+      "file": "video-guides/alternating-lateral-lunge-with-overhead-reach.mp4",
+      "slug": "alternating-lateral-lunge-with-overhead-reach",
+      "bytes": 756229,
+      "sha256": "d84a87b56c24cc22321ed6984e7966aa89c84583d262fadbb2aa2b94678df06e",
+      "durationSec": 8
+    },
+    "deep_squat_pry": {
+      "file": "video-guides/deep-squat-prying.mp4",
+      "slug": "deep-squat-prying",
+      "bytes": 501514,
+      "sha256": "0fab2ae96ce1b097d64afc1533ffb62c5dbb0eaa9b1e5f0010d92c0ddbe59bf5",
+      "durationSec": 8
+    },
+    "rocking_frog_stretch": {
+      "file": "video-guides/rocking-frog-stretch.mp4",
+      "slug": "rocking-frog-stretch",
+      "bytes": 350385,
+      "sha256": "4cbb82dab9c22c01dc37b088cc13567071ef1a85fa86183361659d713a520f59",
+      "durationSec": 6.5
+    },
+    "cradle_walk": {
+      "file": "video-guides/cradle-walk.mp4",
+      "slug": "cradle-walk",
+      "bytes": 569861,
+      "sha256": "c56eff174eaa9f00bf467203bfb572f1aa4d24fabb51009711d617106b55ed10",
+      "durationSec": 8
+    },
+    "fire_hydrant_circles": {
+      "file": "video-guides/fire-hydrant-circles.mp4",
+      "slug": "fire-hydrant-circles",
+      "bytes": 432945,
+      "sha256": "a0365104831fb9499a64f3d94aa5d92f768548faf63416f78f8566ab9e8153ec",
+      "durationSec": 6.8
+    },
+    "hip_capsule_mob": {
+      "file": "video-guides/kneeling-posterior-hip-capsule-mobilization.mp4",
+      "slug": "kneeling-posterior-hip-capsule-mobilization",
+      "bytes": 449470,
+      "sha256": "86ac4397eeaf99dd4e1ae73c45d458117a9348679d5f1b024395517ec191f468",
+      "durationSec": 6.5
+    },
+    "cradle_walk_lunge": {
+      "file": "video-guides/cradle-walk-to-forward-lunge.mp4",
+      "slug": "cradle-walk-to-forward-lunge",
+      "bytes": 954646,
+      "sha256": "c1be68832a93367c6086b6d2b2225f45ed021cf3750d1ee4872b5f645c3619f7",
+      "durationSec": 10.8
+    },
+    "quadruped_thoracic_rot": {
+      "file": "video-guides/quadruped-extension-rotation.mp4",
+      "slug": "quadruped-extension-rotation",
+      "bytes": 324675,
+      "sha256": "1be7abb60932def2c4c10a4598ce10bcc569462a83e47f6cecb3576af4a13cd5",
+      "durationSec": 4.5
+    }
+  }
+}

@@ -1,4 +1,6 @@
 import { MuscleMap } from './MuscleMap';
+import { ExerciseVideoGuide } from './train/ExerciseVideoGuide';
+import { hasVideoGuide } from '../data/videoGuides';
 import { useRef, useState } from 'react';
 import { BUILT_IN_TOOLS } from '../data/equipment';
 import { getAllAvailableExercises } from '../engines/planEngine';
@@ -17,6 +19,7 @@ export function Library({choose, action, disabled=false}:{choose:(id:string)=>vo
   const [mine,filter]=useState(plan.inventoryConfigured ?? false);
   const [limit,more]=useState(24);
   const [open,setOpen]=useState(false);
+  const [expandedId,setExpandedId]=useState<string|null>(null);
   const catalog=open?getAllAvailableExercises(plan):[];
   const matches=catalog.filter(ex=>{
     const l=ex.library;
@@ -40,10 +43,16 @@ export function Library({choose, action, disabled=false}:{choose:(id:string)=>vo
       </div>
       {!imported.length&&<p>Extended catalog unavailable. Reconnect and reload.</p>}
       {!matches.length&&<p>Clear a filter or turn off My equipment only to see more.</p>}
-      {matches.slice(0,limit).map(ex=><details key={ex.id} className="border-t border-white/10 py-3">
+      {matches.slice(0,limit).map(ex=><details key={ex.id} className="border-t border-white/10 py-3"
+        onToggle={e=>{if(e.currentTarget.open) setExpandedId(ex.id); else if(expandedId===ex.id) setExpandedId(null);}}>
         <summary className="cursor-pointer text-sm font-semibold capitalize"><MuscleMap exercise={ex} small/>{ex.name}
           <span className="mt-1 block text-xs font-normal text-slate-400">{ex.library ? [ex.library.target,ex.library.equipment,ex.library.tier].join(' · ') : ex.formScoringEnabled?'Pose AI':'Manual'}</span>
         </summary>
+        {expandedId===ex.id && hasVideoGuide(ex.id) && (
+          <div className="my-2 aspect-video w-full overflow-hidden rounded-lg bg-slate-950">
+            <ExerciseVideoGuide id={ex.id} title={ex.name} active fallback={<MuscleMap exercise={ex} />} />
+          </div>
+        )}
         <p className="my-2 text-xs text-teal-200">{ex.difficulty??'Unrated'} · {ex.requiredToolIds.map(gearName).join(', ') || ex.library?.equipment || 'No gear'}</p>
         {ex.library&&!ex.library.verified&&<p className="text-xs text-amber-300">Check equipment and setup before training.</p>}
         <ol className="list-decimal space-y-2 pl-5 text-sm">{ex.cues.map((cue,i)=><li key={i}>{cue}</li>)}</ol>

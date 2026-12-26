@@ -54,5 +54,14 @@ describe('circuitPool integrity', () => {
       expect(ids.has(core)).toBe(true);
     }
     expect(ids.has('dead_bug')).toBe(false);
+    expect(ids.has('curtsy_lunge')).toBe(false);
+  });
+
+  it('maps all 26 CC0 extra moves to valid muscle regions', () => {
+    expect(ALL_CURATED_EXERCISES.length).toBeGreaterThanOrEqual(60);
+    for (const ex of ALL_CURATED_EXERCISES) {
+      const roles = resolveMuscleRoles(ex);
+      expect(roles.unmapped, `Unmapped regions on ${ex.id}`).toEqual([]);
+    }
   });
 });

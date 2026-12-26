@@ -2,11 +2,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, CameraOff, Droplets, Pause, Play, SkipForward, X } from 'lucide-react';
 import { playAudioCue, voiceCoach, type VoiceCoachConfig } from '../../adapters/audioCoach';
 import { getCircuitMoveMeta } from '../../data/circuitPool';
+import { hasVideoGuide } from '../../data/videoGuides';
 import type { ExerciseDefinition } from '../../data/exercises';
 import { computeIntervalTarget } from '../../engines/intervalProgression';
 import type { ActiveWorkoutQueue, CircuitIntervalCommitInput } from '../../state/useAppStore';
 import type { FormAssessmentResult, WorkoutSetLog } from '../../types/domain';
 import { AnatomyGuide } from './AnatomyGuide';
+import { ExerciseVideoGuide } from './ExerciseVideoGuide';
 import { CircuitRecapCard } from './CircuitRecapCard';
 import { CircuitRestStrip, type CircuitRestDraft } from './CircuitRestStrip';
 import { RoutineRunnerCard } from './RoutineRunnerCard';
@@ -519,13 +521,30 @@ export function CircuitPlayer({
           </p>
 
           <div className="h-[clamp(150px,26vh,290px)] overflow-hidden rounded-xl bg-slate-950">
-            <AnatomyGuide
-              key={exercise.id}
-              id={exercise.id}
-              title={exercise.name}
-              active={visible && !paused}
-              fallback={<StickFigure id={exercise.id} title={exercise.name} active={!paused} />}
-            />
+            {!queue.cameraEnabled && hasVideoGuide(exercise.id) ? (
+              <ExerciseVideoGuide
+                key={exercise.id}
+                id={exercise.id}
+                title={exercise.name}
+                active={visible && !paused}
+                fallback={
+                  <AnatomyGuide
+                    id={exercise.id}
+                    title={exercise.name}
+                    active={visible && !paused}
+                    fallback={<StickFigure id={exercise.id} title={exercise.name} active={!paused} />}
+                  />
+                }
+              />
+            ) : (
+              <AnatomyGuide
+                key={exercise.id}
+                id={exercise.id}
+                title={exercise.name}
+                active={visible && !paused}
+                fallback={<StickFigure id={exercise.id} title={exercise.name} active={!paused} />}
+              />
+            )}
           </div>
 
           <p className="text-xs text-slate-300">{exercise.cues[0]}</p>

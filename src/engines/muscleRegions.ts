@@ -1,6 +1,7 @@
 import type { ExerciseDefinition } from '../data/exercises';
 import { CIRCUIT_EXTRA_MUSCLE_ROLES } from '../data/circuitMoves';
 import { CC0_EXTRA_MUSCLE_ROLES } from '../data/cc0VideoMoves';
+import { TIFFXDAN_EXTRA_MUSCLE_ROLES } from '../data/tiffxdanMoves';
 
 const aliases = {
   chest: ['pectorals','upper chest'], shoulders: ['deltoids','delts','rear deltoids'],
@@ -54,6 +55,7 @@ const curated = new Map<string,Roles>(Object.entries({
   burpees:[[],['quads','glutes','chest']],
   ...CIRCUIT_EXTRA_MUSCLE_ROLES,
   ...CC0_EXTRA_MUSCLE_ROLES,
+  ...TIFFXDAN_EXTRA_MUSCLE_ROLES,
 } satisfies Record<string,Roles>));
 
 export function muscleRegions({ id, library }: Pick<ExerciseDefinition, 'id' | 'library'>) {

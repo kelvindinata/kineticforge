@@ -126,6 +126,7 @@ export function TrainArena({
     clearWorkoutQueue,
     persistActiveDraft,
     updateSettings,
+    updatePlan,
     logRecoverySession,
     recordRest,
     interruptedDraft,
@@ -1560,7 +1561,11 @@ export function TrainArena({
       ...workout.cooldown.map((s) => s.id),
     ]);
     if (!cameraEnabled) {
-      prefetchVideoGuides(workout.queueItems.map((i) => i.exercise.id));
+      prefetchVideoGuides([
+        ...workout.warmUp.map((s) => s.id),
+        ...workout.queueItems.map((i) => i.exercise.id),
+        ...workout.cooldown.map((s) => s.id),
+      ]);
     }
     startWorkoutQueue({
       followAlong: false,
@@ -1715,6 +1720,19 @@ export function TrainArena({
           referenceDateKey={todayDateKey()}
           disabled={!!interruptedDraft}
           onStartCircuit={handleStartCircuit}
+          onSaveCircuit={(preset) => {
+            updatePlan((prev) => ({
+              ...prev,
+              savedCircuits: [preset, ...(prev.savedCircuits ?? [])].slice(0, 12),
+            }));
+            setBanner({ kind: 'success', text: `Saved favorite circuit: ${preset.title}` });
+          }}
+          onDeleteCircuit={(id) => {
+            updatePlan((prev) => ({
+              ...prev,
+              savedCircuits: (prev.savedCircuits ?? []).filter((c) => c.id !== id),
+            }));
+          }}
         />
       )}
 

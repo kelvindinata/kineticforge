@@ -66,6 +66,16 @@ add('towel_row',3.3,modify(stand,{0:[82,29],1:[77,43],2:[62,76],3:[61,46],4:[58,
 add('mountain_climbers',1.7,long,modify(long,{7:[72,90],9:[50,109]}),long,modify(long,{8:[73,88],10:[51,109]}));
 add('burpees',4.5,stand,squat,long,squat,armsUp);
 add('shadow_boxing',2.2,brace,modify(brace,{3:[44,39],5:[24,37]}),brace,modify(brace,{4:[78,40],6:[100,38]}));
+// CC0 mobility routine fallbacks (shown when offline before video cache warm or in Camera mode)
+add('quadruped_thoracic_rot',5,tabletop,modify(tabletop,{0:[30,52],4:[52,48],6:[48,26]}),tabletop,modify(tabletop,{0:[30,52],3:[52,48],5:[48,26]}));
+add('cradle_walk',3.5,stand,march,stand,mirror(march));
+add('fire_hydrant_circles',4,tabletop,modify(tabletop,{8:[92,88],10:[96,104]}),tabletop,modify(tabletop,{7:[68,88],9:[64,104]}));
+add('cradle_walk_lunge',5,stand,march,lowLunge,reach);
+add('lateral_lunge_reach',4.5,stand,modify(side,{5:[36,12],6:[84,12]}),stand,mirror(modify(side,{5:[36,12],6:[84,12]})));
+add('hip_crossover_90_90',6,seated,modify(seated,{7:[38,94],8:[82,94],9:[24,106],10:[68,106]}),seated,modify(seated,{7:[44,94],8:[88,94],9:[56,106],10:[98,106]}));
+add('deep_squat_pry',6,squat,modify(squat,{3:[30,68],5:[22,82],4:[42,68],6:[50,82]}),squat);
+add('rocking_frog_stretch',6,tabletop,child,tabletop,child);
+add('hip_capsule_mob',6,tabletop,modify(tabletop,{2:[84,74],8:[86,102]}),tabletop,child);
 
 export function demoFrame(id: string, phase: number): Frame | null {
   const demo = demos[id];

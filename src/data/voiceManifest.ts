@@ -10,11 +10,11 @@ export interface VoiceClipMeta {
   preload: boolean;
 }
 
-export const VOICE_MANIFEST_VERSION = "2bd9048d7a9e";
+export const VOICE_MANIFEST_VERSION = "5f12ed633451";
 export const VOICE_ENGINE_ID = "en-US-BrianNeural";
 export const VOICE_LANGUAGE = "en-US";
-export const VOICE_TOTAL_BYTES = 4585968;
-export const VOICE_CLIP_COUNT = 216;
+export const VOICE_TOTAL_BYTES = 7423632;
+export const VOICE_CLIP_COUNT = 285;
 
 export const VOICE_CLIPS: Record<string, VoiceClipMeta> = {
   "test_welcome": {
@@ -1607,6 +1607,606 @@ export const VOICE_CLIPS: Record<string, VoiceClipMeta> = {
     "bytes": 45072,
     "preload": false
   },
+  "ex_db_calf_raise": {
+    "id": "ex_db_calf_raise",
+    "file": "ex_db_calf_raise.mp3",
+    "text": "Dumbbell Calf Raise. Stand tall, drive up onto the balls of your feet, pause briefly, and lower with control.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "ce93106029c08d4d",
+    "bytes": 44496,
+    "preload": false
+  },
+  "ex_db_bicep_curl": {
+    "id": "ex_db_bicep_curl",
+    "file": "ex_db_bicep_curl.mp3",
+    "text": "Dumbbell Bicep Curl. Keep your elbows pinned at your sides, curl up smoothly, and lower with control.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "2c7acdc6733879b3",
+    "bytes": 38880,
+    "preload": false
+  },
+  "ex_db_lateral_raise": {
+    "id": "ex_db_lateral_raise",
+    "file": "ex_db_lateral_raise.mp3",
+    "text": "Dumbbell Lateral Raise. Soften your elbows, raise both arms to shoulder height, and lower steadily.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "2c6cd0afb543784b",
+    "bytes": 38160,
+    "preload": false
+  },
+  "ex_db_thruster": {
+    "id": "ex_db_thruster",
+    "file": "ex_db_thruster.mp3",
+    "text": "Dumbbell Thruster. Rack weights at your shoulders, squat low, then drive up straight into an overhead press.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "b3e2f12a7f07e3a3",
+    "bytes": 39888,
+    "preload": false
+  },
+  "ex_db_floor_press": {
+    "id": "ex_db_floor_press",
+    "file": "ex_db_floor_press.mp3",
+    "text": "Dumbbell Floor Press. Lie on your back with knees bent, touch elbows gently to the floor, and press straight up.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "60991f56841dc920",
+    "bytes": 39888,
+    "preload": false
+  },
+  "ex_glute_bridge": {
+    "id": "ex_glute_bridge",
+    "file": "ex_glute_bridge.mp3",
+    "text": "Glute Bridge. Press through your heels, squeeze your glutes at the top, and lower slowly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "b570e0fd72d432a0",
+    "bytes": 31968,
+    "preload": false
+  },
+  "ex_plank_shoulder_tap": {
+    "id": "ex_plank_shoulder_tap",
+    "file": "ex_plank_shoulder_tap.mp3",
+    "text": "Plank Shoulder Taps. Widen your feet, keep hips steady, and tap opposite shoulders without swaying.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "6e5331f78bb6f985",
+    "bytes": 39600,
+    "preload": false
+  },
+  "ex_plank_up_down": {
+    "id": "ex_plank_up_down",
+    "file": "ex_plank_up_down.mp3",
+    "text": "Plank Up-Downs. Lower from high plank to your forearms, then press back up. Alternate leading arms.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "5616d7e472d809ea",
+    "bytes": 39888,
+    "preload": false
+  },
+  "ex_dead_bug": {
+    "id": "ex_dead_bug",
+    "file": "ex_dead_bug.mp3",
+    "text": "Dead Bugs. Keep your lower back glued to the floor while extending opposite arm and leg slowly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "8b493d84d1376d0c",
+    "bytes": 37296,
+    "preload": false
+  },
+  "ex_bicycle_crunch": {
+    "id": "ex_bicycle_crunch",
+    "file": "ex_bicycle_crunch.mp3",
+    "text": "Bicycle Crunches. Rotate opposite shoulder toward knee cleanly without pulling on your neck.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "8fb7bfaad5134041",
+    "bytes": 37152,
+    "preload": false
+  },
+  "ex_flutter_kicks": {
+    "id": "ex_flutter_kicks",
+    "file": "ex_flutter_kicks.mp3",
+    "text": "Flutter Kicks. Anchor your lower back to the mat and kick straight legs in small steady motions.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "539f4c72d02ee295",
+    "bytes": 37440,
+    "preload": false
+  },
+  "ex_heel_taps": {
+    "id": "ex_heel_taps",
+    "file": "ex_heel_taps.mp3",
+    "text": "Heel Taps. Lift shoulders slightly off the mat and reach smoothly toward each heel side to side.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "9f3375cd80812a68",
+    "bytes": 39456,
+    "preload": false
+  },
+  "ex_reverse_crunch": {
+    "id": "ex_reverse_crunch",
+    "file": "ex_reverse_crunch.mp3",
+    "text": "Reverse Crunches. Curl your hips off the mat using your lower abs, then lower gently.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "f221a77c08fb78cb",
+    "bytes": 33696,
+    "preload": false
+  },
+  "ex_surfer_jumps": {
+    "id": "ex_surfer_jumps",
+    "file": "ex_surfer_jumps.mp3",
+    "text": "Surfer Jumps. Stay low and pivot side to side with soft, quiet landings.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "05e7efcb576d0c99",
+    "bytes": 33408,
+    "preload": false
+  },
+  "ex_side_shuffles": {
+    "id": "ex_side_shuffles",
+    "file": "ex_side_shuffles.mp3",
+    "text": "Lateral Side Shuffles. Stay in an athletic squat and shuffle smoothly side to side.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "7a3e178b2d889ab7",
+    "bytes": 35856,
+    "preload": false
+  },
+  "ex_db_front_raise": {
+    "id": "ex_db_front_raise",
+    "file": "ex_db_front_raise.mp3",
+    "text": "Dumbbell Front Raise. Stand tall, raise arms to shoulder height with soft elbows, and lower slowly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "afc480e54c6c378c",
+    "bytes": 39024,
+    "preload": false
+  },
+  "ex_db_reverse_fly": {
+    "id": "ex_db_reverse_fly",
+    "file": "ex_db_reverse_fly.mp3",
+    "text": "Bent-Over Dumbbell Reverse Fly. Hinge with a flat back, lift weights out wide leading with elbows, and lower steadily.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "5b9964883e515df4",
+    "bytes": 43920,
+    "preload": false
+  },
+  "ex_db_hammer_curl": {
+    "id": "ex_db_hammer_curl",
+    "file": "ex_db_hammer_curl.mp3",
+    "text": "Standing Hammer Curl. Palms facing in, keep elbows tucked, curl smoothly, and lower under control.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "9c0d942ddddb4edd",
+    "bytes": 42480,
+    "preload": false
+  },
+  "ex_db_farmers_walk": {
+    "id": "ex_db_farmers_walk",
+    "file": "ex_db_farmers_walk.mp3",
+    "text": "Dumbbell Farmer's Carry. Pack your shoulders down, brace your core, and walk tall with controlled steps.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "d0b1e95b7013be5c",
+    "bytes": 38592,
+    "preload": false
+  },
+  "ex_db_shrug": {
+    "id": "ex_db_shrug",
+    "file": "ex_db_shrug.mp3",
+    "text": "Dumbbell Shrug. Hold weights at your sides, shrug shoulders straight up, and lower into a full stretch.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "c218747c16ee165d",
+    "bytes": 38880,
+    "preload": false
+  },
+  "ex_db_side_bend": {
+    "id": "ex_db_side_bend",
+    "file": "ex_db_side_bend.mp3",
+    "text": "Dumbbell Side Bend. Stand tall, bend straight sideways without twisting, and pull upright with your obliques.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "0f52f3bf33c0347b",
+    "bytes": 42048,
+    "preload": false
+  },
+  "ex_db_stiff_leg_deadlift": {
+    "id": "ex_db_stiff_leg_deadlift",
+    "file": "ex_db_stiff_leg_deadlift.mp3",
+    "text": "Dumbbell Stiff-Leg Deadlift. Push hips back with soft knees and flat back, then drive hips forward tall.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "6b54d7aa69c1fc5f",
+    "bytes": 40032,
+    "preload": false
+  },
+  "ex_bw_calf_raise": {
+    "id": "ex_bw_calf_raise",
+    "file": "ex_bw_calf_raise.mp3",
+    "text": "Standing Calf Raise. Rise smoothly onto your toes, pause at the top, and lower slowly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "0f942ed9a947c193",
+    "bytes": 35568,
+    "preload": false
+  },
+  "ex_bw_jump_squat": {
+    "id": "ex_bw_jump_squat",
+    "file": "ex_bw_jump_squat.mp3",
+    "text": "Bodyweight Squat Jump. Drop to parallel, explode straight up, and land softly into the next rep.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "f822fd959a37b5e8",
+    "bytes": 38736,
+    "preload": false
+  },
+  "ex_curtsy_lunge": {
+    "id": "ex_curtsy_lunge",
+    "file": "ex_curtsy_lunge.mp3",
+    "text": "Curtsy Lunge. Step diagonally behind the front leg, lower smoothly, and drive up through the front heel.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "b5175c63df174672",
+    "bytes": 41472,
+    "preload": false
+  },
+  "ex_glute_kickback": {
+    "id": "ex_glute_kickback",
+    "file": "ex_glute_kickback.mp3",
+    "text": "Quadruped Glute Kickback. Brace your core on all fours, drive one heel up, and squeeze the glute without arching.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "96e250c5fec60b2a",
+    "bytes": 43344,
+    "preload": false
+  },
+  "ex_nordic_hamstring_curl": {
+    "id": "ex_nordic_hamstring_curl",
+    "file": "ex_nordic_hamstring_curl.mp3",
+    "text": "Nordic Hamstring Curl. Keep hips straight, lower slowly under control, catch softly, and push back up.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "2692be0400cd2484",
+    "bytes": 41472,
+    "preload": false
+  },
+  "ex_superman": {
+    "id": "ex_superman",
+    "file": "ex_superman.mp3",
+    "text": "Superman. Lie face down, lift arms and legs together, pause two seconds, and lower smoothly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "fda35dcff1e47e77",
+    "bytes": 39744,
+    "preload": false
+  },
+  "ex_sit_up": {
+    "id": "ex_sit_up",
+    "file": "ex_sit_up.mp3",
+    "text": "Sit-Up. Curl smoothly upright with control and lower slowly back to the mat.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "273c1bd4a9bdde0e",
+    "bytes": 32112,
+    "preload": false
+  },
+  "ex_lying_leg_raise": {
+    "id": "ex_lying_leg_raise",
+    "file": "ex_lying_leg_raise.mp3",
+    "text": "Lying Leg Raise. Press your lower back flat, raise straight legs to vertical, and lower just above the floor.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "773d07daaeae2cbc",
+    "bytes": 40608,
+    "preload": false
+  },
+  "ex_side_plank_hip_dip": {
+    "id": "ex_side_plank_hip_dip",
+    "file": "ex_side_plank_hip_dip.mp3",
+    "text": "Side Plank with Hip Dip. Stack elbow under shoulder, dip hip gently, and lift squeezing your obliques.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "0422a731963620db",
+    "bytes": 39456,
+    "preload": false
+  },
+  "ex_rollover_v_sit": {
+    "id": "ex_rollover_v_sit",
+    "file": "ex_rollover_v_sit.mp3",
+    "text": "Rollover Into V-Sit. Roll smoothly back, then forward into a wide V-sit stretch with steady rhythm.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "af5110447511a29e",
+    "bytes": 41472,
+    "preload": false
+  },
+  "ex_hip_crossover_90_90": {
+    "id": "ex_hip_crossover_90_90",
+    "file": "ex_hip_crossover_90_90.mp3",
+    "text": "90/90 Hip Crossover. Keep shoulders grounded and slowly sweep both knees side to side.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "4e1d829bd446e34d",
+    "bytes": 40176,
+    "preload": false
+  },
+  "ex_lateral_lunge_reach": {
+    "id": "ex_lateral_lunge_reach",
+    "file": "ex_lateral_lunge_reach.mp3",
+    "text": "Lateral Lunge with Reach. Step wide into one hip, reach overhead, and alternate smoothly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "cf705cb04666289f",
+    "bytes": 35856,
+    "preload": false
+  },
+  "ex_deep_squat_pry": {
+    "id": "ex_deep_squat_pry",
+    "file": "ex_deep_squat_pry.mp3",
+    "text": "Deep Squat Pry. Sit low with heels down, press knees open with elbows, and shift slowly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "6f7e2dfc521a4918",
+    "bytes": 37008,
+    "preload": false
+  },
+  "ex_rocking_frog_stretch": {
+    "id": "ex_rocking_frog_stretch",
+    "file": "ex_rocking_frog_stretch.mp3",
+    "text": "Rocking Frog Stretch. Spread knees wide and rock hips gently back and forth.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "7d4d0d2178c02dd3",
+    "bytes": 31680,
+    "preload": false
+  },
+  "ex_cradle_walk": {
+    "id": "ex_cradle_walk",
+    "file": "ex_cradle_walk.mp3",
+    "text": "Cradle Walk. Hug one shin toward your chest, rise tall, then step and switch sides.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "08b39af900908483",
+    "bytes": 35280,
+    "preload": false
+  },
+  "ex_fire_hydrant_circles": {
+    "id": "ex_fire_hydrant_circles",
+    "file": "ex_fire_hydrant_circles.mp3",
+    "text": "Fire Hydrant Circles. Keep your torso steady and draw big smooth circles with each knee.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "c643602d78f6a595",
+    "bytes": 36144,
+    "preload": false
+  },
+  "ex_hip_capsule_mob": {
+    "id": "ex_hip_capsule_mob",
+    "file": "ex_hip_capsule_mob.mp3",
+    "text": "Kneeling Hip Capsule Mobilization. Shift hips back gently and breathe into the outer hip stretch.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "48b57d2a99f614f9",
+    "bytes": 37008,
+    "preload": false
+  },
+  "ex_cradle_walk_lunge": {
+    "id": "ex_cradle_walk_lunge",
+    "file": "ex_cradle_walk_lunge.mp3",
+    "text": "Cradle Walk to Forward Lunge. Open the hip, step forward into a tall lunge, and switch sides.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "1cddf5b1cea49a73",
+    "bytes": 39456,
+    "preload": false
+  },
+  "ex_quadruped_thoracic_rot": {
+    "id": "ex_quadruped_thoracic_rot",
+    "file": "ex_quadruped_thoracic_rot.mp3",
+    "text": "Quadruped Thoracic Rotation. Keep hips steady, rotate elbow toward the ceiling, and return smoothly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "79ee90592b5db2a9",
+    "bytes": 42768,
+    "preload": false
+  },
+  "ex_db_tricep_extension": {
+    "id": "ex_db_tricep_extension",
+    "file": "ex_db_tricep_extension.mp3",
+    "text": "Overhead Dumbbell Tricep Extension. Brace your core, keep elbows close to your head, lower behind your neck, and extend straight up.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "697fa5d5d6bce4a3",
+    "bytes": 50544,
+    "preload": false
+  },
+  "ex_close_grip_pushup": {
+    "id": "ex_close_grip_pushup",
+    "file": "ex_close_grip_pushup.mp3",
+    "text": "Close-Grip Push-Up. Place hands inside shoulder width, keep elbows tucked tight to your ribs, and press tall.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "afba1d6075d14aa3",
+    "bytes": 40608,
+    "preload": false
+  },
+  "ex_renegade_row": {
+    "id": "ex_renegade_row",
+    "file": "ex_renegade_row.mp3",
+    "text": "Dumbbell Renegade Row. Set your feet wide in a strong plank, keep hips square, and row one dumbbell to your hip at a time.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "df39c3a11d02ba2a",
+    "bytes": 45792,
+    "preload": false
+  },
+  "ex_db_single_arm_row": {
+    "id": "ex_db_single_arm_row",
+    "file": "ex_db_single_arm_row.mp3",
+    "text": "Single-Arm Dumbbell Row. Hinge with a flat back, pull the dumbbell toward your hip, pause briefly, and lower smoothly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "45bb326c269a8680",
+    "bytes": 43632,
+    "preload": false
+  },
+  "ex_db_floor_chest_fly": {
+    "id": "ex_db_floor_chest_fly",
+    "file": "ex_db_floor_chest_fly.mp3",
+    "text": "Dumbbell Floor Chest Fly. Keep soft elbows, open arms wide until triceps lightly touch the floor, then squeeze back together.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "865b08ceaf8dfeab",
+    "bytes": 50976,
+    "preload": false
+  },
+  "ex_glute_bridge_chest_press": {
+    "id": "ex_glute_bridge_chest_press",
+    "file": "ex_glute_bridge_chest_press.mp3",
+    "text": "Glute Bridge Chest Press. Hold your hips high, touch elbows gently to the mat at forty-five degrees, and press straight up.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "e12a7744eea9460b",
+    "bytes": 46368,
+    "preload": false
+  },
+  "ex_db_arnold_press": {
+    "id": "ex_db_arnold_press",
+    "file": "ex_db_arnold_press.mp3",
+    "text": "Dumbbell Arnold Press. Start palms facing you, rotate palms outward as you press overhead, and reverse down under control.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "768f5808f1eb0b99",
+    "bytes": 50544,
+    "preload": false
+  },
+  "ex_blast_off_pushup": {
+    "id": "ex_blast_off_pushup",
+    "file": "ex_blast_off_pushup.mp3",
+    "text": "Blast-Off Push-Up. Push hips back toward your heels with knees hovering, shoot forward into a plank, and perform a clean push-up.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "293a5a61b54aebca",
+    "bytes": 48528,
+    "preload": false
+  },
+  "ex_db_cross_body_curl": {
+    "id": "ex_db_cross_body_curl",
+    "file": "ex_db_cross_body_curl.mp3",
+    "text": "Alternating Cross-Body Curl. Curl one dumbbell across toward your opposite shoulder, lower under control, and switch sides.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "19d1693fbd3d683f",
+    "bytes": 48960,
+    "preload": false
+  },
+  "ex_db_curl_to_press": {
+    "id": "ex_db_curl_to_press",
+    "file": "ex_db_curl_to_press.mp3",
+    "text": "Dumbbell Curl to Press. Curl to your shoulders, press straight overhead with a braced core, then lower smoothly back down.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "69c14bf3db821091",
+    "bytes": 46512,
+    "preload": false
+  },
+  "ex_db_swing": {
+    "id": "ex_db_swing",
+    "file": "ex_db_swing.mp3",
+    "text": "Dumbbell Swing. Hinge your hips back with a flat spine, then snap hips forward to float the weight to chest height.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "d9ba48c9ec5a16b2",
+    "bytes": 42480,
+    "preload": false
+  },
+  "ex_db_sumo_squat": {
+    "id": "ex_db_sumo_squat",
+    "file": "ex_db_sumo_squat.mp3",
+    "text": "Dumbbell Sumo Squat. Take a wide stance with toes turned out, drop straight down keeping knees wide, and drive up tall.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "63d3ed9af45f5a2e",
+    "bytes": 45360,
+    "preload": false
+  },
+  "ex_db_hip_thrust": {
+    "id": "ex_db_hip_thrust",
+    "file": "ex_db_hip_thrust.mp3",
+    "text": "Weighted Hip Thrust. Rest the dumbbell across your hips, drive through your heels, squeeze glutes at the top, and lower with control.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "e3e6210666ea8075",
+    "bytes": 47952,
+    "preload": false
+  },
+  "ex_single_leg_glute_bridge": {
+    "id": "ex_single_leg_glute_bridge",
+    "file": "ex_single_leg_glute_bridge.mp3",
+    "text": "Single-Leg Glute Bridge. Keep hips level, drive up through one heel, squeeze your glute, and lower smoothly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "15b34ab052171c02",
+    "bytes": 39600,
+    "preload": false
+  },
+  "ex_db_russian_twist": {
+    "id": "ex_db_russian_twist",
+    "file": "ex_db_russian_twist.mp3",
+    "text": "Dumbbell Russian Twist. Lean back with a tall spine and rotate your shoulders smoothly from side to side.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "ad546bbe7ade70ba",
+    "bytes": 41616,
+    "preload": false
+  },
+  "ex_starfish_crunch": {
+    "id": "ex_starfish_crunch",
+    "file": "ex_starfish_crunch.mp3",
+    "text": "Starfish Crunch. Start wide on your back, lift opposite hand and leg together smoothly, then alternate sides.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "a9ab3ccb2573927b",
+    "bytes": 44928,
+    "preload": false
+  },
+  "ex_plank_knee_tuck": {
+    "id": "ex_plank_knee_tuck",
+    "file": "ex_plank_knee_tuck.mp3",
+    "text": "Plank Knee Tuck. From a strong high plank, pull your knee toward your chest and out toward your elbow with control.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "cb6ecfc01c4e5025",
+    "bytes": 40752,
+    "preload": false
+  },
+  "ex_bulgarian_split_squat": {
+    "id": "ex_bulgarian_split_squat",
+    "file": "ex_bulgarian_split_squat.mp3",
+    "text": "Bulgarian Split Squat. Place your rear foot on a sturdy chair, lower your back knee smoothly, and drive through your front foot.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "eab8352535b09b8a",
+    "bytes": 45216,
+    "preload": false
+  },
+  "ex_step_up_knee_drive": {
+    "id": "ex_step_up_knee_drive",
+    "file": "ex_step_up_knee_drive.mp3",
+    "text": "Step-Up to Knee Drive. Step firmly onto the sturdy chair through your front heel, drive the opposite knee up, and step down softly.",
+    "category": "instruction",
+    "profile": "exercise_demo",
+    "hash": "ca970f2d4c72e8b6",
+    "bytes": 48096,
+    "preload": false
+  },
   "form_chest_up": {
     "id": "form_chest_up",
     "file": "form_chest_up.mp3",
@@ -1985,6 +2585,96 @@ export const VOICE_CLIPS: Record<string, VoiceClipMeta> = {
     "profile": "exercise_demo",
     "hash": "d2cdccff10b2620b",
     "bytes": 54288,
+    "preload": true
+  },
+  "routine_cradle_walk": {
+    "id": "routine_cradle_walk",
+    "file": "routine_cradle_walk.mp3",
+    "text": "Cradle Walk. Lift one shin and hug it toward the chest, rise tall onto your standing toes, then switch sides.",
+    "category": "workout",
+    "profile": "exercise_demo",
+    "hash": "a262829cf0f1f701",
+    "bytes": 43776,
+    "preload": true
+  },
+  "routine_cradle_walk_lunge": {
+    "id": "routine_cradle_walk_lunge",
+    "file": "routine_cradle_walk_lunge.mp3",
+    "text": "Cradle Walk to Forward Lunge. Pull one shin toward chest to open the hip, then step into a controlled forward lunge. Alternate sides.",
+    "category": "workout",
+    "profile": "exercise_demo",
+    "hash": "55807cc8f21e84d4",
+    "bytes": 53424,
+    "preload": true
+  },
+  "routine_deep_squat_pry": {
+    "id": "routine_deep_squat_pry",
+    "file": "routine_deep_squat_pry.mp3",
+    "text": "Deep Squat Pry. Sink low with heels down, press knees open with elbows, and shift slowly.",
+    "category": "workout",
+    "profile": "exercise_demo",
+    "hash": "abfae27e3b4cf976",
+    "bytes": 37152,
+    "preload": true
+  },
+  "routine_fire_hydrant_circles": {
+    "id": "routine_fire_hydrant_circles",
+    "file": "routine_fire_hydrant_circles.mp3",
+    "text": "Fire Hydrant Circles. On hands and knees, keep torso still and draw big controlled circles with each knee.",
+    "category": "workout",
+    "profile": "exercise_demo",
+    "hash": "45169a59034fcb4f",
+    "bytes": 42480,
+    "preload": true
+  },
+  "routine_hip_capsule_mob": {
+    "id": "routine_hip_capsule_mob",
+    "file": "routine_hip_capsule_mob.mp3",
+    "text": "Kneeling Hip Capsule Mobilization. Shift hips back gently and breathe deeply into the outer hip stretch.",
+    "category": "workout",
+    "profile": "exercise_demo",
+    "hash": "22bf3d2379c8ea88",
+    "bytes": 39024,
+    "preload": true
+  },
+  "routine_hip_crossover_90_90": {
+    "id": "routine_hip_crossover_90_90",
+    "file": "routine_hip_crossover_90_90.mp3",
+    "text": "90/90 Hip Crossover. Keep shoulders grounded and slowly sweep both knees side to side.",
+    "category": "workout",
+    "profile": "exercise_demo",
+    "hash": "4e1d829bd446e34d",
+    "bytes": 40176,
+    "preload": true
+  },
+  "routine_lateral_lunge_reach": {
+    "id": "routine_lateral_lunge_reach",
+    "file": "routine_lateral_lunge_reach.mp3",
+    "text": "Lateral Lunge with Reach. Step wide and sit into one hip while reaching both arms overhead. Alternate sides with control.",
+    "category": "workout",
+    "profile": "exercise_demo",
+    "hash": "97b2c37ef5c671bb",
+    "bytes": 48384,
+    "preload": true
+  },
+  "routine_quadruped_thoracic_rot": {
+    "id": "routine_quadruped_thoracic_rot",
+    "file": "routine_quadruped_thoracic_rot.mp3",
+    "text": "Quadruped Thoracic Rotation. Keep hips steady, rotate elbow toward the ceiling, and return smoothly.",
+    "category": "workout",
+    "profile": "exercise_demo",
+    "hash": "79ee90592b5db2a9",
+    "bytes": 42768,
+    "preload": true
+  },
+  "routine_rocking_frog_stretch": {
+    "id": "routine_rocking_frog_stretch",
+    "file": "routine_rocking_frog_stretch.mp3",
+    "text": "Rocking Frog Stretch. Spread knees wide and rock hips gently back and forth for a smooth groin stretch.",
+    "category": "workout",
+    "profile": "exercise_demo",
+    "hash": "05891e7a7830c1cd",
+    "bytes": 40608,
     "preload": true
   },
   "routine_side": {

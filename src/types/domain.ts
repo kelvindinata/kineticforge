@@ -131,6 +131,25 @@ export interface DayPlanOverride {
   isRestDay?: boolean;
 }
 
+export interface SavedCircuitPreset {
+  id: string;
+  title: string;
+  focus: 'full_body' | 'hiit' | 'upper' | 'lower' | 'core';
+  equipment: 'none' | 'dumbbells' | 'all_owned';
+  durationMin: number;
+  workSec: number;
+  restSec: number;
+  blocks: Array<{
+    id: string;
+    label: string;
+    role: string;
+    cameraZone: 'standing' | 'floor' | 'either';
+    rounds: number;
+    exerciseIds: string[];
+  }>;
+  createdAtIso: string;
+}
+
 export interface PlanState {
   inventoryConfigured?: boolean;
   gearDetails?: Record<string,{quantity?:number;options?:string}>;
@@ -143,6 +162,7 @@ export interface PlanState {
   maxHomeWeightKg: number | null;
   excludedExerciseIds: string[];
   dateOverrides: Record<string, DayPlanOverride>; // keyed strictly by YYYY-MM-DD
+  savedCircuits?: SavedCircuitPreset[];
 }
 
 export interface MacroTotals {

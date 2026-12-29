@@ -43,7 +43,7 @@ export interface CircuitSourceTemplate {
   creator: string;
   videoId: string;
   equipment: 'none' | 'dumbbells';
-  durationMin: 30 | 60;
+  durationMin: 10 | 20 | 25 | 30 | 40 | 60;
   workSec: number;
   restSec: number;
   waterBreakAfterBlockIndex: number;
@@ -108,6 +108,27 @@ export const CIRCUIT_POOL: CircuitMoveMeta[] = [
   { exerciseId: 'lying_leg_raise', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 45, defaultRestSec: 15, jointStress: ['low_back'] },
   { exerciseId: 'side_plank_hip_dip', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
   { exerciseId: 'rollover_v_sit', sourceVideoIds: ['cc0_workout_free_videos'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+
+  // TIFFxDAN Deduplicated Additions (6 reference workouts)
+  { exerciseId: 'db_tricep_extension', sourceVideoIds: ['tiffxdan_25m_upper_db'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
+  { exerciseId: 'close_grip_pushup', sourceVideoIds: ['tiffxdan_25m_upper_db'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder', 'wrist'] },
+  { exerciseId: 'renegade_row', sourceVideoIds: ['tiffxdan_30m_supersets', 'tiffxdan_30m_compound'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['wrist', 'shoulder'] },
+  { exerciseId: 'db_single_arm_row', sourceVideoIds: ['tiffxdan_25m_upper_db'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['low_back'] },
+  { exerciseId: 'db_floor_chest_fly', sourceVideoIds: ['tiffxdan_25m_upper_db', 'tiffxdan_30m_compound'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
+  { exerciseId: 'glute_bridge_chest_press', sourceVideoIds: ['tiffxdan_30m_supersets', 'tiffxdan_30m_compound'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
+  { exerciseId: 'db_arnold_press', sourceVideoIds: ['tiffxdan_25m_upper_db', 'tiffxdan_30m_compound'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
+  { exerciseId: 'blast_off_pushup', sourceVideoIds: ['tiffxdan_20m_hiit'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 35, defaultRestSec: 15, jointStress: ['shoulder', 'wrist', 'knee'] },
+  { exerciseId: 'db_cross_body_curl', sourceVideoIds: ['tiffxdan_25m_upper_db'], verifiedInVideo: true, circuitRole: 'upper', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'db_curl_to_press', sourceVideoIds: ['tiffxdan_30m_compound'], verifiedInVideo: true, circuitRole: 'functional', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['shoulder'] },
+  { exerciseId: 'db_swing', sourceVideoIds: ['tiffxdan_30m_supersets', 'tiffxdan_30m_compound'], verifiedInVideo: true, circuitRole: 'functional', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['low_back'] },
+  { exerciseId: 'db_sumo_squat', sourceVideoIds: ['tiffxdan_40m_lower_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['knee'] },
+  { exerciseId: 'db_hip_thrust', sourceVideoIds: ['tiffxdan_40m_lower_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'single_leg_glute_bridge', sourceVideoIds: ['tiffxdan_40m_lower_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20 },
+  { exerciseId: 'db_russian_twist', sourceVideoIds: ['tiffxdan_30m_supersets'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['low_back'] },
+  { exerciseId: 'starfish_crunch', sourceVideoIds: ['tiffxdan_10m_abs', 'tiffxdan_30m_supersets'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 50, defaultRestSec: 10 },
+  { exerciseId: 'plank_knee_tuck', sourceVideoIds: ['tiffxdan_10m_abs'], verifiedInVideo: true, circuitRole: 'core', cameraZone: 'floor', trackingMode: 'manual_rep', defaultWorkSec: 50, defaultRestSec: 10, jointStress: ['wrist', 'shoulder'] },
+  { exerciseId: 'bulgarian_split_squat', sourceVideoIds: ['tiffxdan_40m_lower_db'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['knee'] },
+  { exerciseId: 'step_up_knee_drive', sourceVideoIds: ['tiffxdan_40m_lower_db', 'tiffxdan_30m_compound'], verifiedInVideo: true, circuitRole: 'lower', cameraZone: 'standing', trackingMode: 'manual_rep', defaultWorkSec: 40, defaultRestSec: 20, jointStress: ['knee'] },
 ];
 
 export const CIRCUIT_SOURCE_TEMPLATES: CircuitSourceTemplate[] = [
@@ -218,6 +239,121 @@ export const CIRCUIT_SOURCE_TEMPLATES: CircuitSourceTemplate[] = [
         cameraZone: 'floor',
         rounds: 1,
         exerciseIds: ['pushup', 'incline_pushup'],
+      },
+    ],
+  },
+  {
+    id: 'tiffxdan_25m_upper_db',
+    title: 'TIFFxDAN 25m Upper DB',
+    creator: 'TIFFxDAN',
+    videoId: 'N3zJWu8XNYE',
+    equipment: 'dumbbells',
+    durationMin: 25,
+    workSec: 40,
+    restSec: 20,
+    waterBreakAfterBlockIndex: 0,
+    blocks: [
+      {
+        label: 'Block 1 · Standing Upper',
+        role: 'upper',
+        cameraZone: 'standing',
+        rounds: 2,
+        exerciseIds: ['db_single_arm_row', 'db_arnold_press', 'db_cross_body_curl', 'db_row', 'db_reverse_fly', 'db_lateral_raise'],
+      },
+      {
+        label: 'Block 2 · Floor Push & Press',
+        role: 'upper',
+        cameraZone: 'floor',
+        rounds: 2,
+        exerciseIds: ['db_floor_press', 'db_floor_chest_fly', 'close_grip_pushup'],
+      },
+      {
+        label: 'Finisher · Arms',
+        role: 'finisher',
+        cameraZone: 'standing',
+        rounds: 1,
+        exerciseIds: ['db_bicep_curl', 'db_tricep_extension', 'db_overhead_press'],
+      },
+    ],
+  },
+  {
+    id: 'tiffxdan_10m_abs',
+    title: 'TIFFxDAN 10m Abs',
+    creator: 'TIFFxDAN',
+    videoId: '1lwdHYBTNHQ',
+    equipment: 'none',
+    durationMin: 10,
+    workSec: 50,
+    restSec: 10,
+    waterBreakAfterBlockIndex: -1,
+    blocks: [
+      {
+        label: 'No-Repeat Core Circuit',
+        role: 'core',
+        cameraZone: 'floor',
+        rounds: 1,
+        exerciseIds: ['bicycle_crunch', 'reverse_crunch', 'flutter_kicks', 'sit_up', 'heel_taps', 'plank_knee_tuck', 'starfish_crunch', 'dead_bug'],
+      },
+    ],
+  },
+  {
+    id: 'tiffxdan_20m_hiit',
+    title: 'TIFFxDAN 20m Cardio HIIT',
+    creator: 'TIFFxDAN',
+    videoId: 'aB85Y6GA5NA',
+    equipment: 'none',
+    durationMin: 20,
+    workSec: 35,
+    restSec: 15,
+    waterBreakAfterBlockIndex: 0,
+    blocks: [
+      {
+        label: 'Circuit A · Standing HIIT',
+        role: 'cardio',
+        cameraZone: 'standing',
+        rounds: 2,
+        exerciseIds: ['bodyweight_squat', 'lateral_skaters', 'curtsy_lunge', 'jumping_jacks', 'high_knees', 'burpees'],
+      },
+      {
+        label: 'Circuit B · Floor Push & Core',
+        role: 'core',
+        cameraZone: 'floor',
+        rounds: 1,
+        exerciseIds: ['blast_off_pushup', 'bicycle_crunch', 'plank_up_down', 'reverse_crunch', 'flutter_kicks', 'mountain_climbers', 'pushup'],
+      },
+    ],
+  },
+  {
+    id: 'tiffxdan_40m_lower_db',
+    title: 'TIFFxDAN 40m Lower DB',
+    creator: 'TIFFxDAN',
+    videoId: 'lXyecHbGYiA',
+    equipment: 'dumbbells',
+    durationMin: 40,
+    workSec: 40,
+    restSec: 20,
+    waterBreakAfterBlockIndex: 1,
+    blocks: [
+      {
+        label: 'Circuit 1 · Quads & Posterior',
+        role: 'lower',
+        cameraZone: 'standing',
+        rounds: 1,
+        exerciseIds: ['goblet_squat', 'db_rdl', 'db_lunge', 'db_sumo_squat', 'db_calf_raise'],
+      },
+      {
+        label: 'Circuit 2 · Single-Leg & Power',
+        role: 'lower',
+        cameraZone: 'standing',
+        rounds: 1,
+        exerciseIds: ['curtsy_lunge', 'db_stiff_leg_deadlift', 'db_swing', 'db_calf_raise'],
+      },
+      {
+        label: 'Circuit 3 · Floor Glutes & Core',
+        role: 'lower',
+        cameraZone: 'floor',
+        rounds: 1,
+        exerciseIds: ['db_hip_thrust', 'single_leg_glute_bridge', 'glute_bridge', 'bicycle_crunch', 'flutter_kicks', 'reverse_crunch'],
       },
     ],
   },

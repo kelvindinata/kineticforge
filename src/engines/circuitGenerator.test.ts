@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { generateCircuitWorkout } from './circuitGenerator';
+import { generateCircuitWorkout, materializeSavedCircuit, swapCircuitExercise } from './circuitGenerator';
 import { CIRCUIT_POOL } from '../data/circuitPool';
 import type { WorkoutSetLog } from '../types/domain';
 
@@ -123,5 +123,39 @@ describe('generateCircuitWorkout', () => {
     for (const stressed of ['goblet_squat', 'bodyweight_squat', 'bw_jump_squat', 'curtsy_lunge', 'db_lunge']) {
       expect(ids.has(stressed), `Expected ${stressed} to be excluded for knee-friendly mode`).toBe(false);
     }
+  });
+
+  it('swaps a single move in place while preserving cameraZone grouping and updates saved preset materialization', () => {
+    const workout = generateCircuitWorkout({
+      focus: 'full_body',
+      equipment: 'dumbbells',
+      durationMin: 30,
+      plan: basePlan,
+      logs: [],
+      referenceDateKey: '2026-12-29',
+      seed: 1,
+    });
+    const targetBlock = workout.blocks[0];
+    const oldId = targetBlock.exerciseIds[0];
+    const swapped = swapCircuitExercise(workout, targetBlock.id, 0, basePlan);
+    const newId = swapped.blocks[0].exerciseIds[0];
+    expect(newId).not.toBe(oldId);
+    expect(swapped.blocks[0].cameraZone).toBe(targetBlock.cameraZone);
+    expect(swapped.queueItems.length).toBeGreaterThan(0);
+
+    const preset = {
+      id: 'fav_1',
+      title: 'My Custom Circuit',
+      focus: swapped.focus,
+      equipment: swapped.equipment,
+      durationMin: swapped.durationMin,
+      workSec: swapped.workSec,
+      restSec: swapped.restSec,
+      blocks: swapped.blocks,
+      createdAtIso: '2026-12-29T15:00:00.000Z',
+    };
+    const loaded = materializeSavedCircuit(preset, basePlan);
+    expect(loaded.title).toBe('My Custom Circuit');
+    expect(loaded.blocks[0].exerciseIds[0]).toBe(newId);
   });
 });

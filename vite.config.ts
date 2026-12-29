@@ -85,7 +85,7 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: 'kineticforge-voice-brian-v1',
                 expiration: {
-                  maxEntries: 256,
+                  maxEntries: 512,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
@@ -137,7 +137,7 @@ export default defineConfig(({ mode }) => {
               options: {
                 cacheName: 'kineticforge-voice-brian-v1',
                 expiration: {
-                  maxEntries: 256,
+                  maxEntries: 512,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {

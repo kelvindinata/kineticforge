@@ -19,6 +19,8 @@ import {
 } from '../../adapters/audioCoach';
 import { getCountdownClipId, VOICE_CLIPS } from '../../data/voiceManifest';
 import { RoutineFigure } from './RoutineFigure';
+import { ExerciseVideoGuide } from './ExerciseVideoGuide';
+import { hasVideoGuide } from '../../data/videoGuides';
 import type { RoutineStep } from '../../data/routines';
 import { createCountdownTimer, tickTimer, type WallClockTimer } from '../../engines/timerEngine';
 
@@ -209,7 +211,19 @@ export function RoutineRunnerCard({
           <canvas ref={camera.attachCanvas} className="block aspect-[3/4] max-h-[60vh] w-full" aria-label="Live routine skeleton tracking" />
         )}
         <div className={camera.active ? 'absolute right-2 top-2 w-1/4 max-w-28 overflow-hidden rounded-lg [&_svg]:h-auto' : ''}>
-          <RoutineFigure id={step.id} title={title ?? step.name} active={!paused}/>
+          {!camera.active && hasVideoGuide(step.id) ? (
+            <div className="aspect-video w-full overflow-hidden rounded-xl bg-slate-950">
+              <ExerciseVideoGuide
+                key={step.id}
+                id={step.id}
+                title={title ?? step.name}
+                active={!paused}
+                fallback={<RoutineFigure id={step.id} title={title ?? step.name} active={!paused} />}
+              />
+            </div>
+          ) : (
+            <RoutineFigure id={step.id} title={title ?? step.name} active={!paused}/>
+          )}
         </div>
       </div>
       <div className="mb-2 flex flex-wrap items-center gap-2">

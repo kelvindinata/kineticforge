@@ -3,7 +3,12 @@ import path from 'node:path';
 import ts from 'typescript';
 
 const ROOT = process.cwd();
-const EXERCISES_PATH = path.join(ROOT, 'src', 'data', 'exercises.ts');
+const EXERCISE_SOURCES = [
+  { file: path.join(ROOT, 'src', 'data', 'exercises.ts'), varName: 'EXERCISES' },
+  { file: path.join(ROOT, 'src', 'data', 'circuitMoves.ts'), varName: 'CIRCUIT_EXTRA_EXERCISES' },
+  { file: path.join(ROOT, 'src', 'data', 'cc0VideoMoves.ts'), varName: 'CC0_EXTRA_EXERCISES' },
+  { file: path.join(ROOT, 'src', 'data', 'tiffxdanMoves.ts'), varName: 'TIFFXDAN_EXTRA_EXERCISES' },
+];
 const OUT_PATH = path.join(ROOT, 'scripts', 'voice-inventory.json');
 
 const VOICE = 'en-US-BrianNeural';
@@ -50,33 +55,39 @@ function readSpokenEn(obj) {
 }
 
 function extractBuiltInExercises() {
-  const sourceText = fs.readFileSync(EXERCISES_PATH, 'utf8');
-  const sf = ts.createSourceFile(EXERCISES_PATH, sourceText, ts.ScriptTarget.Latest, true);
   const results = [];
+  const seenIds = new Set();
 
-  function visit(node) {
-    if (
-      ts.isVariableDeclaration(node) &&
-      ts.isIdentifier(node.name) &&
-      node.name.text === 'EXERCISES' &&
-      node.initializer &&
-      ts.isArrayLiteralExpression(node.initializer)
-    ) {
-      for (const el of node.initializer.elements) {
-        if (!ts.isObjectLiteralExpression(el)) continue;
-        const id = readPropertyString(el, 'id');
-        const spokenEn = readSpokenEn(el);
-        if (id && spokenEn) {
-          results.push({ id, text: spokenEn });
+  for (const { file, varName } of EXERCISE_SOURCES) {
+    const sourceText = fs.readFileSync(file, 'utf8');
+    const sf = ts.createSourceFile(file, sourceText, ts.ScriptTarget.Latest, true);
+
+    function visit(node) {
+      if (
+        ts.isVariableDeclaration(node) &&
+        ts.isIdentifier(node.name) &&
+        node.name.text === varName &&
+        node.initializer &&
+        ts.isArrayLiteralExpression(node.initializer)
+      ) {
+        for (const el of node.initializer.elements) {
+          if (!ts.isObjectLiteralExpression(el)) continue;
+          const id = readPropertyString(el, 'id');
+          const spokenEn = readSpokenEn(el);
+          if (id && spokenEn && !seenIds.has(id)) {
+            seenIds.add(id);
+            results.push({ id, text: spokenEn });
+          }
         }
       }
+      ts.forEachChild(node, visit);
     }
-    ts.forEachChild(node, visit);
+
+    visit(sf);
   }
 
-  visit(sf);
-  if (results.length < 20) {
-    throw new Error(`Expected >= 20 built-in exercises in ${EXERCISES_PATH}, found ${results.length}`);
+  if (results.length < 80) {
+    throw new Error(`Expected >= 80 curated exercises across sources, found ${results.length}`);
   }
   return results;
 }

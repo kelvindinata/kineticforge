@@ -7,7 +7,7 @@ import { resolveMuscleRoles } from '../engines/muscleRegions';
 describe('circuitPool integrity', () => {
   it('resolves every pool entry to a curated exercise with mapped muscles and honest tracking mode', () => {
     const byId = new Map(ALL_CURATED_EXERCISES.map((ex) => [ex.id, ex]));
-    expect(CIRCUIT_POOL.length).toBeGreaterThanOrEqual(30);
+    expect(CIRCUIT_POOL.length).toBeGreaterThanOrEqual(69);
     for (const meta of CIRCUIT_POOL) {
       const ex = byId.get(meta.exerciseId);
       expect(ex, `Missing exercise ${meta.exerciseId}`).toBeDefined();
@@ -20,9 +20,16 @@ describe('circuitPool integrity', () => {
     }
   });
 
-  it('includes both Oliver Sjostrom reference templates with valid exercise references', () => {
+  it('includes Oliver and TIFFxDAN reference templates with valid exercise references', () => {
     const ids = CIRCUIT_SOURCE_TEMPLATES.map((t) => t.id);
-    expect(ids).toEqual(['oliver_30m_hiit', 'oliver_60m_db']);
+    expect(ids).toEqual([
+      'oliver_30m_hiit',
+      'oliver_60m_db',
+      'tiffxdan_25m_upper_db',
+      'tiffxdan_10m_abs',
+      'tiffxdan_20m_hiit',
+      'tiffxdan_40m_lower_db',
+    ]);
     const hiit = CIRCUIT_SOURCE_TEMPLATES.find((t) => t.id === 'oliver_30m_hiit')!;
     expect(hiit.workSec).toBe(45);
     expect(hiit.restSec).toBe(15);

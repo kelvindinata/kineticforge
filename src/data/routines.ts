@@ -52,6 +52,26 @@ const WARMUP_ROUTINES: Record<RoutineFocus, RoutineStep[]> = {
         'id-ID': 'Lakukan squat berat badan perlahan dengan jeda dua detik di bawah sambil mendorong lutut keluar.',
       },
     },
+    {
+      id: 'cradle_walk',
+      name: 'Cradle Walk',
+      nameId: 'Cradle Walk',
+      durationSec: 40,
+      cue: {
+        'en-US': 'Lift one shin and hug it toward the chest, rise tall onto your standing toes, then switch sides.',
+        'id-ID': 'Peluk satu tulang kering ke arah dada, naik tinggi, lalu melangkah ganti sisi.',
+      },
+    },
+    {
+      id: 'fire_hydrant_circles',
+      name: 'Fire Hydrant Circles',
+      nameId: 'Fire Hydrant Circles',
+      durationSec: 40,
+      cue: {
+        'en-US': 'On hands and knees, keep torso still and draw big controlled circles with each knee.',
+        'id-ID': 'Posisi merangkak, jaga tubuh stabil dan putar lutut membentuk lingkaran besar.',
+      },
+    },
   ],
   upper: [
     {
@@ -92,6 +112,16 @@ const WARMUP_ROUTINES: Record<RoutineFocus, RoutineStep[]> = {
       cue: {
         'en-US': 'Rock gently over wrists, then keep elbows straight while protracting and retracting your shoulder blades.',
         'id-ID': 'Ayunkan beban pelan ke pergelangan tangan, lalu gerakkan belikat maju-mundur dengan siku tetap lurus.',
+      },
+    },
+    {
+      id: 'quadruped_thoracic_rot',
+      name: 'Quadruped Thoracic Rotation',
+      nameId: 'Rotasi Dada Merangkak',
+      durationSec: 45,
+      cue: {
+        'en-US': 'Keep hips steady on all fours, open one elbow toward the ceiling following with your eyes, then switch sides.',
+        'id-ID': 'Jaga pinggul stabil pada posisi merangkak, putar siku ke atas langit-langit, lalu kembali perlahan.',
       },
     },
   ],
@@ -136,6 +166,16 @@ const WARMUP_ROUTINES: Record<RoutineFocus, RoutineStep[]> = {
         'id-ID': 'Squat nyaman lalu raih kedua tangan ke atas untuk melatih postur squat dan bahu.',
       },
     },
+    {
+      id: 'cradle_walk_lunge',
+      name: 'Cradle Walk to Forward Lunge',
+      nameId: 'Cradle Walk ke Lunge Depan',
+      durationSec: 45,
+      cue: {
+        'en-US': 'Pull one shin toward chest to open the hip, then step into a controlled forward lunge. Alternate sides.',
+        'id-ID': 'Peluk satu tulang kering ke dada untuk membuka pinggul, lalu melangkah lunge dengan dada tegak.',
+      },
+    },
   ],
   cardio_hiit: [
     {
@@ -176,6 +216,16 @@ const WARMUP_ROUTINES: Record<RoutineFocus, RoutineStep[]> = {
       cue: {
         'en-US': 'Loose rhythmic torso rotations and shoulder swings — shake out tension before Round 1.',
         'id-ID': 'Putaran pinggang santai dan ayunan bahu — lepaskan ketegangan sebelum Ronde 1.',
+      },
+    },
+    {
+      id: 'lateral_lunge_reach',
+      name: 'Lateral Lunge with Reach',
+      nameId: 'Lunge Samping + Raih Atas',
+      durationSec: 45,
+      cue: {
+        'en-US': 'Step wide and sit into one hip while reaching both arms overhead. Alternate sides with control.',
+        'id-ID': 'Langkah lebar ke samping, raih kedua tangan ke atas, dan ganti sisi dengan terkontrol.',
       },
     },
   ],
@@ -356,12 +406,17 @@ const stretch = (id:string,name:string,nameId:string,en:string,idCue:string):Rou
   id,name,nameId,durationSec:45,cue:{'en-US':en,'id-ID':idCue}
 });
 const upper=[
+  stretch('quadruped_thoracic_rot','Quadruped Thoracic Rotation','Rotasi Dada Merangkak','Keep hips steady, rotate elbow toward the ceiling, and return smoothly.','Jaga pinggul stabil, putar siku ke arah langit-langit, lalu kembali pelan.'),
   stretch('triceps','Overhead triceps stretch','Peregangan trisep','Reach behind your head. Support the elbow lightly and switch halfway.','Tekuk siku di belakang kepala. Topang perlahan lalu ganti sisi.'),
   stretch('wrist','Wrist and forearm release','Peregangan lengan bawah','Reach forward, palm out. Gently guide fingers back and switch sides.','Luruskan lengan, telapak ke depan. Tarik jari perlahan lalu ganti sisi.'),
   stretch('bend','Standing lat reach','Peregangan sisi tubuh','Reach overhead and lean gently to the opposite side. Switch halfway.','Angkat lengan dan miringkan badan perlahan ke sisi berlawanan. Ganti sisi.'),
   ...COOLDOWN_ROUTINES.upper
 ];
 const lower=[
+  stretch('hip_crossover_90_90','90/90 Hip Crossover','90/90 Hip Crossover','Keep shoulders grounded and slowly sweep both knees side to side.','Jaga bahu tetap di lantai dan ayunkan kedua lutut perlahan ke kiri dan kanan.'),
+  stretch('deep_squat_pry','Deep Squat Pry','Deep Squat Pry','Sink low with heels down, press knees open with elbows, and shift slowly.','Jongkok dalam dengan tumit menempel, buka lutut dengan siku, geser perlahan.'),
+  stretch('rocking_frog_stretch','Rocking Frog Stretch','Rocking Frog Stretch','Spread knees wide and rock hips gently back and forth for a smooth groin stretch.','Lebarkan lutut lalu ayunkan pinggul pelan ke belakang dan depan.'),
+  stretch('hip_capsule_mob','Kneeling Hip Capsule Mobilization','Mobilitas Kapsul Pinggul Berlutut','Shift hips back gently and breathe deeply into the outer hip stretch.','Dorong pinggul perlahan ke belakang dan bernapas dalam.'),
   stretch('butterfly','Seated butterfly','Peregangan kupu-kupu','Bring soles together and sit tall. Let knees relax without pressing.','Satukan telapak kaki dan duduk tegak. Rilekskan lutut tanpa ditekan.'),
   stretch('side','Standing inner thigh stretch','Peregangan paha dalam','Shift weight to one bent knee, other leg long. Switch sides slowly.','Tekuk satu lutut, luruskan kaki lainnya. Ganti sisi perlahan.'),
   COOLDOWN_ROUTINES.full_body[1],...COOLDOWN_ROUTINES.lower

@@ -1,15 +1,21 @@
 import { useMemo, useState } from 'react';
-import { Camera, Clock, Play, Shuffle, Sparkles } from 'lucide-react';
-import { CIRCUIT_SOURCE_TEMPLATES, type JointStressTag } from '../../data/circuitPool';
+import { Bookmark, Camera, Check, Clock, Play, RefreshCw, Shuffle, Sparkles, X } from 'lucide-react';
+import {
+  CIRCUIT_SOURCE_TEMPLATES,
+  getCircuitExerciseById,
+  type JointStressTag,
+} from '../../data/circuitPool';
 import {
   generateCircuitWorkout,
+  materializeSavedCircuit,
+  swapCircuitExercise,
   type CircuitDurationMin,
   type CircuitEquipmentMode,
   type CircuitFocus,
   type GeneratedCircuitWorkout,
 } from '../../engines/circuitGenerator';
 import type { ResolvedWorkoutDay } from '../../engines/planEngine';
-import type { PlanState, WorkoutSetLog } from '../../types/domain';
+import type { PlanState, SavedCircuitPreset, WorkoutSetLog } from '../../types/domain';
 import { PlannedMuscleSummary } from '../plan/PlannedMuscleSummary';
 
 interface CircuitStartCardProps {
@@ -18,6 +24,8 @@ interface CircuitStartCardProps {
   referenceDateKey: string;
   disabled?: boolean;
   onStartCircuit: (workout: GeneratedCircuitWorkout, cameraEnabled: boolean) => void;
+  onSaveCircuit?: (preset: SavedCircuitPreset) => void;
+  onDeleteCircuit?: (id: string) => void;
 }
 
 const FOCUS_OPTIONS: Array<{ id: CircuitFocus; label: string }> = [
@@ -42,6 +50,8 @@ export function CircuitStartCard({
   referenceDateKey,
   disabled = false,
   onStartCircuit,
+  onSaveCircuit,
+  onDeleteCircuit,
 }: CircuitStartCardProps) {
   const [focus, setFocus] = useState<CircuitFocus>('full_body');
   const [equipment, setEquipment] = useState<CircuitEquipmentMode>(
@@ -49,31 +59,87 @@ export function CircuitStartCard({
   );
   const [durationMin, setDurationMin] = useState<CircuitDurationMin>(30);
   const [sourceTemplateId, setSourceTemplateId] = useState<string | null>(null);
+  const [selectedSavedId, setSelectedSavedId] = useState<string | null>(null);
+  const [customWorkout, setCustomWorkout] = useState<GeneratedCircuitWorkout | null>(null);
+  const [justSaved, setJustSaved] = useState(false);
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [avoidJointStress, setAvoidJointStress] = useState<JointStressTag[]>([]);
   const [seed, setSeed] = useState(1);
 
+  const savedCircuits = plan.savedCircuits ?? [];
+
+  const resetCustom = () => {
+    setCustomWorkout(null);
+    setJustSaved(false);
+  };
+
   const toggleJointFilter = (tag: JointStressTag) => {
+    resetCustom();
     setAvoidJointStress((prev) =>
       prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag],
     );
   };
 
-  const workout = useMemo(
-    () =>
-      generateCircuitWorkout({
-        focus,
-        equipment,
-        durationMin,
-        sourceTemplateId,
-        avoidJointStress,
-        plan,
-        logs,
-        referenceDateKey,
-        seed,
-      }),
-    [focus, equipment, durationMin, sourceTemplateId, avoidJointStress, plan, logs, referenceDateKey, seed],
-  );
+  const generatedWorkout = useMemo(() => {
+    if (selectedSavedId) {
+      const preset = savedCircuits.find((p) => p.id === selectedSavedId);
+      if (preset) return materializeSavedCircuit(preset, plan);
+    }
+    return generateCircuitWorkout({
+      focus,
+      equipment,
+      durationMin,
+      sourceTemplateId,
+      avoidJointStress,
+      plan,
+      logs,
+      referenceDateKey,
+      seed,
+    });
+  }, [
+    selectedSavedId,
+    savedCircuits,
+    focus,
+    equipment,
+    durationMin,
+    sourceTemplateId,
+    avoidJointStress,
+    plan,
+    logs,
+    referenceDateKey,
+    seed,
+  ]);
+
+  const workout = customWorkout ?? generatedWorkout;
+
+  const handleSwapMove = (blockId: string, exerciseIndex: number) => {
+    setJustSaved(false);
+    setCustomWorkout(swapCircuitExercise(workout, blockId, exerciseIndex, plan, avoidJointStress));
+  };
+
+  const handleSaveFavorite = () => {
+    if (!onSaveCircuit) return;
+    const preset: SavedCircuitPreset = {
+      id: `fav_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      title: workout.title,
+      focus: workout.focus,
+      equipment: workout.equipment,
+      durationMin: workout.durationMin,
+      workSec: workout.workSec,
+      restSec: workout.restSec,
+      blocks: workout.blocks.map((b) => ({
+        id: b.id,
+        label: b.label,
+        role: b.role,
+        cameraZone: b.cameraZone,
+        rounds: b.rounds,
+        exerciseIds: [...b.exerciseIds],
+      })),
+      createdAtIso: new Date().toISOString(),
+    };
+    onSaveCircuit(preset);
+    setJustSaved(true);
+  };
 
   const summaryDay = useMemo<ResolvedWorkoutDay>(
     () => ({
@@ -126,13 +192,17 @@ export function CircuitStartCard({
         </button>
       </div>
 
-      {/* Saved Video Reference Templates vs Mix & Match */}
+      {/* Saved Video Reference Templates vs Mix & Match vs Favorites */}
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
-          onClick={() => setSourceTemplateId(null)}
+          onClick={() => {
+            setSelectedSavedId(null);
+            setSourceTemplateId(null);
+            resetCustom();
+          }}
           className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold ${
-            sourceTemplateId === null
+            sourceTemplateId === null && selectedSavedId === null
               ? 'bg-amber-500 text-[#090D16]'
               : 'border border-white/10 bg-[#090D16] text-slate-300 hover:bg-white/5'
           }`}
@@ -143,9 +213,13 @@ export function CircuitStartCard({
           <button
             key={tpl.id}
             type="button"
-            onClick={() => setSourceTemplateId(tpl.id)}
+            onClick={() => {
+              setSelectedSavedId(null);
+              setSourceTemplateId(tpl.id);
+              resetCustom();
+            }}
             className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold ${
-              sourceTemplateId === tpl.id
+              sourceTemplateId === tpl.id && selectedSavedId === null
                 ? 'bg-amber-500 text-[#090D16]'
                 : 'border border-white/10 bg-[#090D16] text-slate-300 hover:bg-white/5'
             }`}
@@ -153,16 +227,54 @@ export function CircuitStartCard({
             {tpl.title}
           </button>
         ))}
+        {savedCircuits.map((fav) => (
+          <div
+            key={fav.id}
+            className={`flex min-h-[44px] items-center rounded-xl text-xs font-semibold ${
+              selectedSavedId === fav.id
+                ? 'bg-emerald-500 text-[#090D16]'
+                : 'border border-emerald-500/40 bg-[#090D16] text-emerald-200'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => {
+                setSourceTemplateId(null);
+                setSelectedSavedId(fav.id);
+                resetCustom();
+              }}
+              className="min-h-[44px] px-2.5"
+            >
+              ★ {fav.title}
+            </button>
+            {onDeleteCircuit && (
+              <button
+                type="button"
+                aria-label={`Remove saved circuit ${fav.title}`}
+                onClick={() => {
+                  if (selectedSavedId === fav.id) setSelectedSavedId(null);
+                  onDeleteCircuit(fav.id);
+                }}
+                className="flex min-h-[44px] min-w-[36px] items-center justify-center pr-1.5 opacity-80 hover:opacity-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
+          </div>
+        ))}
       </div>
 
-      {sourceTemplateId === null && (
+      {sourceTemplateId === null && selectedSavedId === null && (
         <div className="space-y-2">
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Circuit focus">
             {FOCUS_OPTIONS.map((opt) => (
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setFocus(opt.id)}
+                onClick={() => {
+                  resetCustom();
+                  setFocus(opt.id);
+                }}
                 className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold ${
                   focus === opt.id
                     ? 'border border-teal-400/60 bg-teal-500/20 text-teal-100'
@@ -179,7 +291,10 @@ export function CircuitStartCard({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setEquipment(opt.id)}
+                onClick={() => {
+                  resetCustom();
+                  setEquipment(opt.id);
+                }}
                 className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold ${
                   equipment === opt.id
                     ? 'border border-amber-400/60 bg-amber-500/20 text-amber-100'
@@ -193,7 +308,10 @@ export function CircuitStartCard({
               <button
                 key={min}
                 type="button"
-                onClick={() => setDurationMin(min)}
+                onClick={() => {
+                  resetCustom();
+                  setDurationMin(min);
+                }}
                 className={`min-h-[44px] rounded-xl px-3 text-xs font-semibold tabular-nums ${
                   durationMin === min
                     ? 'border border-amber-400/60 bg-amber-500/20 text-amber-100'
@@ -253,13 +371,33 @@ export function CircuitStartCard({
                     Water Break · 60s (optional: tilt phone down for floor moves)
                   </li>
                 )}
-                <li className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate font-medium text-slate-100">
-                    {block.label}
-                  </span>
-                  <span className="shrink-0 text-[11px] text-slate-400 tabular-nums">
-                    {block.exerciseIds.length}×{block.rounds} · {block.cameraZone === 'floor' ? 'Floor' : 'Standing'}
-                  </span>
+                <li className="space-y-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-medium text-slate-100">
+                      {block.label}
+                    </span>
+                    <span className="shrink-0 text-[11px] text-slate-400 tabular-nums">
+                      {block.exerciseIds.length}×{block.rounds} · {block.cameraZone === 'floor' ? 'Floor' : 'Standing'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {block.exerciseIds.map((exId, exIdx) => {
+                      const exName = getCircuitExerciseById(exId)?.name ?? exId;
+                      return (
+                        <button
+                          key={`${block.id}_${exIdx}_${exId}`}
+                          type="button"
+                          disabled={disabled}
+                          aria-label={`Swap ${exName}`}
+                          onClick={() => handleSwapMove(block.id, exIdx)}
+                          className="inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-white/10 bg-[#111827] px-2 text-[11px] text-slate-200 hover:border-amber-400/50 hover:text-amber-100 disabled:opacity-40"
+                        >
+                          <span className="truncate max-w-[140px]">{exName}</span>
+                          <RefreshCw className="h-3 w-3 shrink-0 text-amber-300" />
+                        </button>
+                      );
+                    })}
+                  </div>
                 </li>
               </div>
             );
@@ -274,15 +412,30 @@ export function CircuitStartCard({
       <PlannedMuscleSummary day={summaryDay} testId="circuit-muscle-summary" />
 
       <div className="flex flex-wrap gap-2">
-        {sourceTemplateId === null && (
+        {sourceTemplateId === null && selectedSavedId === null && (
           <button
             type="button"
-            onClick={() => setSeed((s) => s + 1)}
+            onClick={() => {
+              resetCustom();
+              setSeed((s) => s + 1);
+            }}
             disabled={disabled}
             className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-[#090D16] px-4 text-sm font-semibold text-slate-100 hover:bg-white/5 disabled:opacity-40"
           >
             <Shuffle className="h-4 w-4" />
             Shuffle
+          </button>
+        )}
+        {onSaveCircuit && (
+          <button
+            type="button"
+            data-testid="save-circuit-btn"
+            disabled={disabled || workout.queueItems.length === 0}
+            onClick={handleSaveFavorite}
+            className="flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border border-emerald-400/45 bg-emerald-500/15 px-3 text-xs font-semibold text-emerald-100 hover:bg-emerald-500/25 disabled:opacity-40"
+          >
+            {justSaved ? <Check className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
+            {justSaved ? 'Saved!' : 'Save Favorite'}
           </button>
         )}
         <button

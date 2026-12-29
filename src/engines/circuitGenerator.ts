@@ -9,7 +9,7 @@ import {
   type JointStressTag,
 } from '../data/circuitPool';
 import { pickWarmupAndCooldown, type RoutineFocus, type RoutineStep } from '../data/routines';
-import type { PlanState, WorkoutSetLog } from '../types/domain';
+import type { PlanState, SavedCircuitPreset, WorkoutSetLog } from '../types/domain';
 import { computeMuscleAnalytics } from './muscleAnalytics';
 import { resolveMuscleRoles } from './muscleRegions';
 import { createDefaultPlanState, type ResolvedPlanExercise } from './planEngine';
@@ -45,7 +45,7 @@ export interface GeneratedCircuitWorkout {
   title: string;
   focus: CircuitFocus;
   equipment: CircuitEquipmentMode;
-  durationMin: CircuitDurationMin;
+  durationMin: number;
   workSec: number;
   restSec: number;
   warmUp: RoutineStep[];
@@ -419,6 +419,115 @@ export function generateCircuitWorkout(input: CircuitGeneratorInput): GeneratedC
     blockLabelsByIndex: flat.blockLabelsByIndex,
     cameraZonesByIndex: flat.cameraZonesByIndex,
     cooldown,
+    muscleSummary: summarizePlannedMuscles(flat.queueItems),
+  };
+}
+
+/**
+ * Swap a single exercise inside a block with another eligible pool move in the
+ * same cameraZone so standing/floor grouping and Water Break placement stay intact.
+ */
+export function swapCircuitExercise(
+  workout: GeneratedCircuitWorkout,
+  blockId: string,
+  exerciseIndex: number,
+  plan: Pick<PlanState, 'ownedToolIds' | 'excludedExerciseIds'>,
+  avoidJointStress: JointStressTag[] = [],
+): GeneratedCircuitWorkout {
+  const block = workout.blocks.find((b) => b.id === blockId);
+  if (!block || exerciseIndex < 0 || exerciseIndex >= block.exerciseIds.length) return workout;
+
+  const currentId = block.exerciseIds[exerciseIndex];
+  const owned = new Set(plan.ownedToolIds);
+  const excluded = new Set(plan.excludedExerciseIds);
+  const avoid = new Set(avoidJointStress);
+  const inBlock = new Set(block.exerciseIds);
+  const usedAnywhere = new Set(workout.blocks.flatMap((b) => b.exerciseIds));
+
+  const zoneMatch = (zone: CameraZone) =>
+    block.cameraZone === 'floor' ? zone === 'floor' : zone !== 'floor';
+
+  const candidates = CIRCUIT_POOL.filter((meta) => {
+    if (meta.exerciseId === currentId || inBlock.has(meta.exerciseId)) return false;
+    if (excluded.has(meta.exerciseId)) return false;
+    if (avoid.size > 0 && meta.jointStress?.some((tag) => avoid.has(tag))) return false;
+    if (!zoneMatch(meta.cameraZone)) return false;
+    const ex = getCircuitExerciseById(meta.exerciseId);
+    if (!ex) return false;
+    return allowEquipment(ex.requiredToolIds, workout.equipment, owned);
+  });
+
+  if (candidates.length === 0) return workout;
+
+  // Prefer matching role & not already used in another block
+  const ranked = [...candidates].sort((a, b) => {
+    const aRole = a.circuitRole === block.role ? 0 : 1;
+    const bRole = b.circuitRole === block.role ? 0 : 1;
+    const aUsed = usedAnywhere.has(a.exerciseId) ? 1 : 0;
+    const bUsed = usedAnywhere.has(b.exerciseId) ? 1 : 0;
+    return aRole - bRole || aUsed - bUsed || a.exerciseId.localeCompare(b.exerciseId);
+  });
+
+  const replacementId = ranked[0].exerciseId;
+  const nextBlocks = workout.blocks.map((b) =>
+    b.id !== blockId
+      ? b
+      : {
+          ...b,
+          exerciseIds: b.exerciseIds.map((id, idx) => (idx === exerciseIndex ? replacementId : id)),
+        },
+  );
+  const flat = flattenBlocks(nextBlocks, workout.workSec, workout.restSec);
+  return {
+    ...workout,
+    blocks: nextBlocks,
+    waterBreakAfterIndex: flat.waterBreakAfterIndex,
+    queueItems: flat.queueItems,
+    blockLabelsByIndex: flat.blockLabelsByIndex,
+    cameraZonesByIndex: flat.cameraZonesByIndex,
+    muscleSummary: summarizePlannedMuscles(flat.queueItems),
+  };
+}
+
+/** Rebuild a runnable workout from a user's saved favorite circuit preset. */
+export function materializeSavedCircuit(
+  preset: SavedCircuitPreset,
+  plan: Pick<PlanState, 'excludedExerciseIds'>,
+): GeneratedCircuitWorkout {
+  const excluded = new Set(plan.excludedExerciseIds);
+  const routineBase = pickWarmupAndCooldown(routineFocusFor(preset.focus));
+  const warmupCount = preset.durationMin <= 20 ? 2 : preset.durationMin <= 30 ? 3 : 4;
+  const cooldownCount = preset.durationMin <= 20 ? 2 : 3;
+
+  const blocks: GeneratedCircuitBlock[] = preset.blocks
+    .map((block) => ({
+      id: block.id,
+      label: block.label,
+      role: block.role as CircuitRole,
+      cameraZone: block.cameraZone,
+      rounds: block.rounds,
+      exerciseIds: block.exerciseIds.filter(
+        (id) => !excluded.has(id) && Boolean(getCircuitExerciseById(id)),
+      ),
+    }))
+    .filter((b) => b.exerciseIds.length > 0);
+
+  const flat = flattenBlocks(blocks, preset.workSec, preset.restSec);
+  return {
+    id: preset.id,
+    title: preset.title,
+    focus: preset.focus,
+    equipment: preset.equipment,
+    durationMin: preset.durationMin,
+    workSec: preset.workSec,
+    restSec: preset.restSec,
+    warmUp: routineBase.warmUp.slice(0, warmupCount),
+    blocks,
+    waterBreakAfterIndex: flat.waterBreakAfterIndex,
+    queueItems: flat.queueItems,
+    blockLabelsByIndex: flat.blockLabelsByIndex,
+    cameraZonesByIndex: flat.cameraZonesByIndex,
+    cooldown: routineBase.cooldown.slice(0, cooldownCount),
     muscleSummary: summarizePlannedMuscles(flat.queueItems),
   };
 }

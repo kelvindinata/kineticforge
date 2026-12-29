@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { EXERCISES } from './exercises';
+import { ALL_CURATED_EXERCISES } from './circuitMoves';
 import {
   VOICE_CLIP_COUNT,
   VOICE_CLIPS,
@@ -41,8 +41,8 @@ describe('Brian Neural Voice Manifest (M_Voice)', () => {
     );
   });
 
-  it('covers every built-in exercise in src/data/exercises.ts with verified non-empty MP3 files on disk', () => {
-    for (const ex of EXERCISES) {
+  it('covers every curated exercise with verified non-empty MP3 files on disk', () => {
+    for (const ex of ALL_CURATED_EXERCISES) {
       const clipId = getExerciseClipId(ex.id);
       expect(clipId).toBe(`ex_${ex.id}`);
       expect(VOICE_CLIPS[clipId!].text).toBe(ex.spokenInstructions['en-US']);
